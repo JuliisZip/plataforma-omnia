@@ -13,6 +13,8 @@ import type {
   StatusAtividade,
 } from "../../types/atividade.types";
 
+import { useTituloPagina } from "../../hooks/useTituloPagina";
+
 type FiltroStatus =
   | StatusAtividade
   | "todas";
@@ -46,6 +48,7 @@ const OPCOES_FILTRO: OpcaoFiltro[] = [
 ];
 
 export function MinhasAtividadesPage() {
+  useTituloPagina("Minhas Atividades");
   const [atividades, setAtividades] = useState<
     Atividade[]
   >([]);
@@ -106,12 +109,12 @@ export function MinhasAtividadesPage() {
     });
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-8">
+    <main className="px-4 py-8 sm:px-8">
       <section className="mx-auto max-w-6xl">
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="text-sm font-semibold text-indigo-600">
-              Plataforma Omnia
+              Omnia
             </span>
 
             <h1 className="mt-1 text-3xl font-bold text-gray-900">

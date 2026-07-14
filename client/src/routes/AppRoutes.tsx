@@ -5,6 +5,8 @@ import {
   Routes,
 } from "react-router-dom";
 
+import { SistemaLayout } from "../components/shared/SistemaLayout";
+
 import { MinhasAtividadesPage } from "../pages/professor/MinhasAtividadesPage";
 import { DetalhesAtividadePage } from "../pages/professor/DetalhesAtividadePage";
 import { AplicarAtividadePage } from "../pages/professor/AplicarAtividadePage";
@@ -28,8 +30,8 @@ import { PainelInteligentePage } from "../pages/comum/PainelInteligentePage";
 
 function PaginaNaoEncontrada() {
   return (
-    <main className="min-h-screen bg-gray-50 p-8">
-      <section className="mx-auto max-w-4xl rounded-lg bg-white p-8 shadow-sm">
+    <main className="px-4 py-8 sm:px-8">
+      <section className="mx-auto max-w-4xl rounded-xl bg-white p-8 shadow-sm">
         <h1 className="text-2xl font-bold text-gray-900">
           Página não encontrada
         </h1>
@@ -46,95 +48,97 @@ export function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route
-          path="/"
-          element={<Navigate to="/painel" replace />}
-        />
+        <Route element={<SistemaLayout />}>
+          <Route
+            path="/"
+            element={<Navigate to="/painel" replace />}
+          />
 
-        <Route
-          path="/professor/atividades"
-          element={<MinhasAtividadesPage />}
-        />
+          <Route
+            path="/professor/atividades"
+            element={<MinhasAtividadesPage />}
+          />
 
-        <Route
-          path="/professor/atividades/:id"
-          element={<DetalhesAtividadePage />}
-        />
+          <Route
+            path="/professor/atividades/:id"
+            element={<DetalhesAtividadePage />}
+          />
 
-        <Route
-          path="/professor/atividades/:id/aplicar"
-          element={<AplicarAtividadePage />}
-        />
+          <Route
+            path="/professor/atividades/:id/aplicar"
+            element={<AplicarAtividadePage />}
+          />
 
-        <Route
-          path="/psicologo/curadoria"
-          element={<FilaDeCuradoriaPage />}
-        />
+          <Route
+            path="/psicologo/curadoria"
+            element={<FilaDeCuradoriaPage />}
+          />
 
-        <Route
-          path="/psicologo/curadoria/:id"
-          element={<RevisaoAtividadePage />}
-        />
+          <Route
+            path="/psicologo/curadoria/:id"
+            element={<RevisaoAtividadePage />}
+          />
 
-        <Route
-          path="/psicologo/curadoria/:id/ajustes"
-          element={<SolicitarAjustesPage />}
-        />
+          <Route
+            path="/psicologo/curadoria/:id/ajustes"
+            element={<SolicitarAjustesPage />}
+          />
 
-        <Route
-          path="/psicologo/historico"
-          element={<HistoricoValidacoesPage />}
-        />
+          <Route
+            path="/psicologo/historico"
+            element={<HistoricoValidacoesPage />}
+          />
 
-        <Route
-          path="/aluno/painel"
-          element={<PainelAlunoPage />}
-        />
+          <Route
+            path="/aluno/painel"
+            element={<PainelAlunoPage />}
+          />
 
-        <Route
-          path="/aluno/atividades/:id/executar"
-          element={<ExecutarAtividadePage />}
-        />
+          <Route
+            path="/aluno/atividades/:id/executar"
+            element={<ExecutarAtividadePage />}
+          />
 
-        <Route
-          path="/aluno/atividades/:id/feedback"
-          element={<FeedbackAtividadePage />}
-        />
+          <Route
+            path="/aluno/atividades/:id/feedback"
+            element={<FeedbackAtividadePage />}
+          />
 
-        <Route
-          path="/recomendacoes"
-          element={<RecomendacaoInteligentePage />}
-        />
+          <Route
+            path="/recomendacoes"
+            element={<RecomendacaoInteligentePage />}
+          />
 
-        <Route
-          path="/administracao"
-          element={<PainelAdministrativoPage />}
-        />
+          <Route
+            path="/administracao"
+            element={<PainelAdministrativoPage />}
+          />
 
-        <Route
-          path="/perfil"
-          element={<PerfilContaPage />}
-        />
+          <Route
+            path="/perfil"
+            element={<PerfilContaPage />}
+          />
 
-        <Route
-          path="/notificacoes"
-          element={<CentralNotificacoesPage />}
-        />
+          <Route
+            path="/notificacoes"
+            element={<CentralNotificacoesPage />}
+          />
 
-        <Route
-          path="/conversas"
-          element={<ConversasPage />}
-        />
+          <Route
+            path="/conversas"
+            element={<ConversasPage />}
+          />
 
-        <Route
-          path="/painel"
-          element={<PainelInteligentePage />}
-        />
+          <Route
+            path="/painel"
+            element={<PainelInteligentePage />}
+          />
 
-        <Route
-          path="*"
-          element={<PaginaNaoEncontrada />}
-        />
+          <Route
+            path="*"
+            element={<PaginaNaoEncontrada />}
+          />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

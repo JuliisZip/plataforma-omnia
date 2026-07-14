@@ -1,0 +1,16 @@
+node_modules/
+client/node_modules/
+server/node_modules/
+
+dist/
+client/dist/
+server/dist/
+
+.env
+client/.env
+server/.env
+
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
