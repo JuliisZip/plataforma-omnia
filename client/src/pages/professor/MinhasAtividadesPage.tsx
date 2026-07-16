@@ -15,6 +15,12 @@ import type {
 
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
+import { AtividadeFavoritaCard } from "../../components/shared/AtividadeFavoritaCard";
+
+import {
+  getAtividadesFavoritas,
+} from "../../utils/favoritosAtividade";
+
 type FiltroStatus =
   | StatusAtividade
   | "todas";
@@ -53,6 +59,10 @@ export function MinhasAtividadesPage() {
     Atividade[]
   >([]);
 
+  const [atividadesFavoritas,setAtividadesFavoritas,] = useState<
+    Atividade[]
+  >([]);
+
   const [statusSelecionado, setStatusSelecionado] =
     useState<FiltroStatus>("todas");
 
@@ -85,9 +95,45 @@ export function MinhasAtividadesPage() {
     [statusSelecionado],
   );
 
+  const carregarFavoritos =
+    useCallback(async () => {
+      try {
+        const idsFavoritos =
+          getAtividadesFavoritas();
+
+        if (idsFavoritos.length === 0) {
+          setAtividadesFavoritas([]);
+          return;
+        }
+
+        const todasAtividades =
+          await getAtividades({
+            status: "todas",
+          });
+
+        const favoritas =
+          todasAtividades.filter(
+            (atividade) =>
+              idsFavoritos.includes(
+                atividade.id,
+              ),
+          );
+
+        setAtividadesFavoritas(
+          favoritas,
+        );
+      } catch {
+        setAtividadesFavoritas([]);
+      }
+    }, []);
+
   useEffect(() => {
     void carregarAtividades();
   }, [carregarAtividades]);
+
+  useEffect(() => {
+    void carregarFavoritos();
+  }, [carregarFavoritos]);
 
   const buscaNormalizada =
     termoBusca.trim().toLowerCase();
@@ -113,10 +159,6 @@ export function MinhasAtividadesPage() {
       <section className="mx-auto max-w-6xl">
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <span className="text-sm font-semibold text-indigo-600">
-              Omnia
-            </span>
-
             <h1 className="mt-1 text-3xl font-bold text-gray-900">
               Minhas atividades
             </h1>
@@ -133,6 +175,46 @@ export function MinhasAtividadesPage() {
             Nova atividade
           </button>
         </header>
+
+        {atividadesFavoritas.length > 0 && (
+          <section
+            className="mt-8"
+            aria-labelledby="titulo-favoritos"
+          >
+            <div className="flex items-center gap-3">
+              <span
+                className="text-2xl text-amber-500"
+                aria-hidden="true"
+              >
+                ★
+              </span>
+
+              <div>
+                <h2
+                  id="titulo-favoritos"
+                  className="text-xl font-bold text-gray-900"
+                >
+                  Atividades Favoritas
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-600">
+                  Acesse rapidamente as atividades que você salvou.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {atividadesFavoritas.map(
+                (atividade) => (
+                  <AtividadeFavoritaCard
+                    key={atividade.id}
+                    atividade={atividade}
+                  />
+                ),
+              )}
+            </div>
+          </section>
+        )}
 
         <div className="mt-8 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <label
@@ -186,15 +268,16 @@ export function MinhasAtividadesPage() {
           </div>
         </div>
 
-        <section className="mt-6">
-          {isLoading && (
-            <div
-              className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-600"
-              role="status"
-            >
-              Carregando atividades...
-            </div>
-          )}
+        <section className="mt-8">
+          <div className="mb-5">
+            <h2 className="text-xl font-bold text-gray-900">
+              Minhas Atividades
+            </h2>
+
+            <p className="mt-1 text-sm text-gray-600">
+              Acompanhe as atividades enviadas e seus respectivos status.
+            </p>
+          </div>
 
           {!isLoading && hasError && (
             <div
