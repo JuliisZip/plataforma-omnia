@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 
 import type {
   Atividade,
-  Atipicidade,
 } from "../../types/atividade.types";
 
 import { StatusAtividadeBadge } from "./StatusAtividadeBadge";
