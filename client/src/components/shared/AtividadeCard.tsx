@@ -6,16 +6,11 @@ import type {
   Atividade,
 } from "../../types/atividade.types";
 
+import { AtipicidadeBadge } from "./AtipicidadeBadge";
+
 interface AtividadeCardProps {
   atividade: Atividade;
 }
-
-const ROTULO_ATIPICIDADE = {
-  tdah: "TDAH",
-  tea: "TEA",
-  dislexia: "Dislexia",
-  geral: "Geral",
-};
 
 function formatarData(dataIso: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -33,9 +28,9 @@ export function AtividadeCard({
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              {ROTULO_ATIPICIDADE[atividade.atipicidade]}
-            </span>
+            <AtipicidadeBadge
+              atipicidade={atividade.atipicidade}
+            />
 
             <StatusAtividadeBadge
               status={atividade.status}

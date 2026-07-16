@@ -41,3 +41,25 @@ export interface AtividadeDetalhada extends Atividade {
   validadaPor?: string;
   validadaEm?: string;
 }
+
+export type TipoDestinatario =
+  | "turma_completa"
+  | "alunos_especificos";
+
+export interface AplicarAtividadePayload {
+  atividadeId: string;
+  turmaId: string;
+  tipoDestinatario: TipoDestinatario;
+  alunosIds: string[];
+  dataInicio: string;
+  dataEncerramento: string;
+  observacoes?: string;
+  enviarNotificacao: boolean;
+}
+
+export interface AplicacaoAtividade {
+  id: string;
+  atividadeId: string;
+  turmaId: string;
+  aplicadaEm: string;
+}

@@ -5,29 +5,13 @@ import type {
   Atipicidade,
 } from "../../types/atividade.types";
 
+import { StatusAtividadeBadge } from "./StatusAtividadeBadge";
+
+import { AtipicidadeBadge } from "./AtipicidadeBadge";
+
 interface AtividadeFavoritaCardProps {
   atividade: Atividade;
 }
-
-const ROTULO_ATIPICIDADE: Record<
-  Atipicidade,
-  string
-> = {
-  tdah: "TDAH",
-  tea: "TEA",
-  dislexia: "Dislexia",
-  geral: "Geral",
-};
-
-const CLASSE_ATIPICIDADE: Record<
-  Atipicidade,
-  string
-> = {
-  tdah: "bg-violet-100 text-violet-700",
-  tea: "bg-cyan-100 text-cyan-700",
-  dislexia: "bg-orange-100 text-orange-700",
-  geral: "bg-gray-100 text-gray-700",
-};
 
 export function AtividadeFavoritaCard({
   atividade,
@@ -36,21 +20,15 @@ export function AtividadeFavoritaCard({
     <article className="flex h-full flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow-md">
       <div>
         <div className="flex items-start justify-between gap-3">
-          <span
-            className={[
-              "rounded-full px-3 py-1",
-              "text-xs font-semibold",
-              CLASSE_ATIPICIDADE[
-                atividade.atipicidade
-              ],
-            ].join(" ")}
-          >
-            {
-              ROTULO_ATIPICIDADE[
-                atividade.atipicidade
-              ]
-            }
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <AtipicidadeBadge
+              atipicidade={atividade.atipicidade}
+            />
+
+            <StatusAtividadeBadge
+              status={atividade.status}
+            />
+          </div>
 
           <span
             className="text-xl text-amber-500"

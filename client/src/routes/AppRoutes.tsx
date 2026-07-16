@@ -28,6 +28,9 @@ import { PerfilContaPage } from "../pages/comum/PerfilContaPage";
 import { CentralNotificacoesPage } from "../pages/comum/CentralNotificacoesPage";
 import { PainelInteligentePage } from "../pages/comum/PainelInteligentePage";
 
+import { ConfirmacaoEnvioPage } from "../pages/professor/ConfirmacaoEnvioPage";
+import { ErroSalvarAtividadePage } from "../pages/professor/ErroSalvarAtividadePage";
+
 function PaginaNaoEncontrada() {
   return (
     <main className="px-4 py-8 sm:px-8">
@@ -62,6 +65,16 @@ export function AppRoutes() {
           <Route
             path="/professor/atividades/:id"
             element={<DetalhesAtividadePage />}
+          />
+
+          <Route
+            path="/professor/atividades/:id/aplicar/sucesso"
+            element={<ConfirmacaoEnvioPage />}
+          />
+
+          <Route
+            path="/professor/atividades/:id/aplicar/erro"
+            element={<ErroSalvarAtividadePage />}
           />
 
           <Route

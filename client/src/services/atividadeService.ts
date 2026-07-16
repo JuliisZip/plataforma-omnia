@@ -6,6 +6,8 @@ import {
 } from "../mocks/atividadeMocks";
 
 import type {
+  AplicacaoAtividade,
+  AplicarAtividadePayload,
   Atividade,
   AtividadeDetalhada,
   FiltrosAtividade,
@@ -100,6 +102,46 @@ export async function getAtividadeById(
   const response =
     await api.get<RespostaAtividade>(
       `/atividades/${id}`,
+    );
+
+  return response.data.data;
+}
+
+const SIMULAR_ERRO_APLICACAO =
+  import.meta.env.VITE_SIMULAR_ERRO_APLICACAO === "true";
+
+interface RespostaAplicacaoAtividade {
+  success: boolean;
+  data: AplicacaoAtividade;
+  message?: string;
+}
+
+export async function applyAtividade(
+  payload: AplicarAtividadePayload,
+): Promise<AplicacaoAtividade> {
+  if (USAR_MOCK) {
+    await aguardar(700);
+
+    if (
+      SIMULAR_ERRO_APLICACAO
+    ) {
+      throw new Error(
+        "ERRO_SIMULADO_APLICACAO",
+      );
+    }
+
+    return {
+      id: crypto.randomUUID(),
+      atividadeId: payload.atividadeId,
+      turmaId: payload.turmaId,
+      aplicadaEm: new Date().toISOString(),
+    };
+  }
+
+  const response =
+    await api.post<RespostaAplicacaoAtividade>(
+      `/atividades/${payload.atividadeId}/aplicacoes`,
+      payload,
     );
 
   return response.data.data;
