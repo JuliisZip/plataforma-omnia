@@ -25,3 +25,19 @@ export interface FiltrosAtividade {
   status?: StatusAtividade | "todas";
   busca?: string;
 }
+
+export interface AnexoAtividade {
+  id: string;
+  nome: string;
+  tipo: string;
+  tamanho: string;
+}
+
+export interface AtividadeDetalhada extends Atividade {
+  descricao: string;
+  objetivosAprendizagem: string[];
+  instrucoesAplicacao: string[];
+  anexos: AnexoAtividade[];
+  validadaPor?: string;
+  validadaEm?: string;
+}

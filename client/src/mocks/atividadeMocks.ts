@@ -1,4 +1,7 @@
-import type { Atividade } from "../types/atividade.types";
+import type {
+  Atividade,
+  AtividadeDetalhada,
+} from "../types/atividade.types";
 
 export const mockAtividades: Atividade[] = [
   {
@@ -52,3 +55,57 @@ export const mockAtividades: Atividade[] = [
     enviadaEm: "2026-07-05T09:00:00.000Z",
   },
 ];
+
+const DETALHES_PADRAO = {
+  descricao:
+    "Atividade pedagógica adaptada para oferecer uma experiência de aprendizagem mais acessível, organizada e previsível para os estudantes.",
+
+  objetivosAprendizagem: [
+    "Compreender os principais conceitos apresentados na atividade.",
+    "Participar ativamente da proposta utilizando diferentes formas de aprendizagem.",
+    "Desenvolver autonomia durante a execução das etapas.",
+  ],
+
+  instrucoesAplicacao: [
+    "Apresente o objetivo da atividade antes de iniciar.",
+    "Explique cada etapa utilizando instruções curtas e objetivas.",
+    "Permita que os alunos realizem pausas quando necessário.",
+    "Ao final, reserve alguns minutos para feedback e discussão.",
+  ],
+
+  anexos: [
+    {
+      id: "anexo-1",
+      nome: "Guia de aplicação.pdf",
+      tipo: "PDF",
+      tamanho: "1,2 MB",
+    },
+    {
+      id: "anexo-2",
+      nome: "Material de apoio.pdf",
+      tipo: "PDF",
+      tamanho: "860 KB",
+    },
+  ],
+};
+
+export const mockAtividadesDetalhadas: AtividadeDetalhada[] =
+  mockAtividades.map((atividade) => ({
+    ...atividade,
+    ...DETALHES_PADRAO,
+
+    descricao:
+      atividade.id === "1"
+        ? "Esta atividade apresenta o ciclo da água por meio de etapas curtas, recursos visuais e momentos de participação. A proposta foi estruturada para reduzir a sobrecarga de informações e favorecer a manutenção da atenção durante o aprendizado."
+        : DETALHES_PADRAO.descricao,
+
+    validadaPor:
+      atividade.status === "validada"
+        ? "Equipe de Curadoria Omnia"
+        : undefined,
+
+    validadaEm:
+      atividade.status === "validada"
+        ? "2026-07-08T14:00:00.000Z"
+        : undefined,
+  }));

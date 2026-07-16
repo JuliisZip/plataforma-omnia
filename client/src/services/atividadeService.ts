@@ -1,9 +1,13 @@
 import api from "./api";
 
-import { mockAtividades } from "../mocks/atividadeMocks";
+import {
+  mockAtividades,
+  mockAtividadesDetalhadas,
+} from "../mocks/atividadeMocks";
 
 import type {
   Atividade,
+  AtividadeDetalhada,
   FiltrosAtividade,
 } from "../types/atividade.types";
 
@@ -62,6 +66,40 @@ export async function getAtividades(
       {
         params: filtros,
       },
+    );
+
+  return response.data.data;
+}
+
+interface RespostaAtividade {
+  success: boolean;
+  data: AtividadeDetalhada;
+  message?: string;
+}
+
+export async function getAtividadeById(
+  id: string,
+): Promise<AtividadeDetalhada> {
+  if (USAR_MOCK) {
+    await aguardar(400);
+
+    const atividade =
+      mockAtividadesDetalhadas.find(
+        (item) => item.id === id,
+      );
+
+    if (!atividade) {
+      throw new Error(
+        "ATIVIDADE_NAO_ENCONTRADA",
+      );
+    }
+
+    return atividade;
+  }
+
+  const response =
+    await api.get<RespostaAtividade>(
+      `/atividades/${id}`,
     );
 
   return response.data.data;
