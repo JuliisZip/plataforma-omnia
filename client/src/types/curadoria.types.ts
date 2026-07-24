@@ -16,15 +16,13 @@ export interface DefinicaoCriterioValidacao {
 }
 
 export interface AvaliacaoCriterioCuradoria {
-  criterioId: CriterioValidacaoId;
+  criterioId:
+    CriterioValidacaoId;
+
   titulo: string;
   atendido: boolean;
   parecer: string;
 
-  /**
-   * Será preenchido futuramente pelo professor
-   * quando a atividade retornar com ajustes solicitados.
-   */
   respostaProfessor?: string;
 }
 
@@ -36,13 +34,6 @@ export interface ItemFilaCuradoria {
   disciplina: string;
   atipicidade: Atipicidade;
   enviadoEm: string;
-
-  /**
-   * 0 = Novo
-   * 1 = 1 reenvio
-   * 2 = 2 reenvios
-   * etc.
-   */
   quantidadeReenvios: number;
 }
 
@@ -51,7 +42,8 @@ export type FiltroAtipicidadeCuradoria =
   | "todas";
 
 export interface FiltrosFilaCuradoria {
-  atipicidade?: FiltroAtipicidadeCuradoria;
+  atipicidade?:
+    FiltroAtipicidadeCuradoria;
 }
 
 export type DecisaoValidacao =
@@ -64,43 +56,94 @@ export interface RegistroValidacaoCuradoria {
   atividadeId: string;
   tituloAtividade: string;
 
-  decisao: DecisaoValidacao;
+  decisao:
+    DecisaoValidacao;
 
   avaliacoesCriterios:
     AvaliacaoCriterioCuradoria[];
 
   responsavelNome: string;
   validadoEm: string;
-
-  /**
-   * Primeira análise = 1
-   * Após primeiro reenvio = 2
-   * Após segundo reenvio = 3
-   */
   rodada: number;
+}
+
+export interface ConteudoAtividadeReenviado {
+  descricao: string;
+
+  objetivosAprendizagem:
+    string[];
+
+  instrucoesAplicacao:
+    string[];
+}
+
+export interface RespostaAjusteProfessor {
+  criterioId:
+    CriterioValidacaoId;
+
+  titulo: string;
+  resposta: string;
+}
+
+export interface RegistroReenvioProfessor {
+  id: string;
+  atividadeId: string;
+  professorNome: string;
+
+  respostasAjustes:
+    RespostaAjusteProfessor[];
+
+  conteudoAtualizado:
+    ConteudoAtividadeReenviado;
+
+  reenviadoEm: string;
+  numeroReenvio: number;
+}
+
+export interface SolicitacaoAjustesProfessor {
+  registroValidacaoId: string;
+  atividadeId: string;
+  tituloAtividade: string;
+  solicitadoEm: string;
+  rodada: number;
+
+  criteriosPendentes:
+    AvaliacaoCriterioCuradoria[];
+}
+
+export interface ReenviarAtividadePayload {
+  atividadeId: string;
+  professorNome: string;
+
+  respostasAjustes:
+    RespostaAjusteProfessor[];
+
+  conteudoAtualizado:
+    ConteudoAtividadeReenviado;
 }
 
 export interface AtividadeRevisaoCuradoria
   extends ItemFilaCuradoria {
   nivelEnsino: string;
-  tempoEstimadoMinutos: number;
+
+  tempoEstimadoMinutos:
+    number;
 
   descricao: string;
 
-  objetivosAprendizagem: string[];
+  objetivosAprendizagem:
+    string[];
 
-  instrucoesAplicacao: string[];
+  instrucoesAplicacao:
+    string[];
 
-  adaptacoesPropostas: string[];
+  adaptacoesPropostas:
+    string[];
 
   anexos: AnexoAtividade[];
 
   observacoesProfessor?: string;
 
-  /**
-   * Será utilizado nos reenvios para apresentar
-   * as avaliações anteriores ao psicólogo.
-   */
   historicoRevisoes?:
     RegistroValidacaoCuradoria[];
 }

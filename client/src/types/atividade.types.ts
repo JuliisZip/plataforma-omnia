@@ -2,7 +2,8 @@ export type StatusAtividade =
   | "rascunho"
   | "em_analise"
   | "ajustes_solicitados"
-  | "validada";
+  | "validada"
+  | "recusada";
 
 export type Atipicidade =
   | "tdah"
@@ -22,7 +23,10 @@ export interface Atividade {
 }
 
 export interface FiltrosAtividade {
-  status?: StatusAtividade | "todas";
+  status?:
+    | StatusAtividade
+    | "todas";
+
   busca?: string;
 }
 
@@ -42,14 +46,23 @@ export interface SolicitacaoAjuste {
   solicitadoEm: string;
 }
 
-export interface AtividadeDetalhada extends Atividade {
+export interface AtividadeDetalhada
+  extends Atividade {
   descricao: string;
-  objetivosAprendizagem: string[];
-  instrucoesAplicacao: string[];
+
+  objetivosAprendizagem:
+    string[];
+
+  instrucoesAplicacao:
+    string[];
+
   anexos: AnexoAtividade[];
+
   validadaPor?: string;
   validadaEm?: string;
-  solicitacaoAjuste?: SolicitacaoAjuste;
+
+  solicitacaoAjuste?:
+    SolicitacaoAjuste;
 }
 
 export type TipoDestinatario =
@@ -59,11 +72,17 @@ export type TipoDestinatario =
 export interface AplicarAtividadePayload {
   atividadeId: string;
   turmaId: string;
-  tipoDestinatario: TipoDestinatario;
+
+  tipoDestinatario:
+    TipoDestinatario;
+
   alunosIds: string[];
+
   dataInicio: string;
   dataEncerramento: string;
+
   observacoes?: string;
+
   enviarNotificacao: boolean;
 }
 

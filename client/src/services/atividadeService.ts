@@ -5,6 +5,11 @@ import {
   mockAtividadesDetalhadas,
 } from "../mocks/atividadeMocks";
 
+import {
+  getConteudoAtualizadoAtividadeMock,
+  getStatusAtividadePeloFluxoMock,
+} from "./curadoriaService";
+
 import type {
   AplicacaoAtividade,
   AplicarAtividadePayload,
@@ -13,57 +18,159 @@ import type {
   FiltrosAtividade,
 } from "../types/atividade.types";
 
-interface RespostaListaAtividades {
+interface RespostaAtividades {
   success: boolean;
   data: Atividade[];
   message?: string;
 }
 
-const USAR_MOCK =
-  import.meta.env.VITE_USE_MOCK === "true";
+interface RespostaAtividadeDetalhada {
+  success: boolean;
+  data: AtividadeDetalhada;
+  message?: string;
+}
 
-function aguardar(tempoMilissegundos: number) {
-  return new Promise<void>((resolve) => {
-    window.setTimeout(resolve, tempoMilissegundos);
+interface RespostaAplicacao {
+  success: boolean;
+  data: AplicacaoAtividade;
+  message?: string;
+}
+
+const USAR_MOCK =
+  import.meta.env.VITE_USE_MOCK ===
+  "true";
+
+const SIMULAR_ERRO_APLICACAO =
+  import.meta.env
+    .VITE_SIMULAR_ERRO_APLICACAO ===
+  "true";
+
+function aguardar(
+  tempoMilissegundos: number,
+): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(
+      resolve,
+      tempoMilissegundos,
+    );
   });
+}
+
+function aplicarFluxoCuradoria(
+  atividade: Atividade,
+): Atividade {
+  const statusFluxo =
+    getStatusAtividadePeloFluxoMock(
+      atividade.id,
+    );
+
+  if (!statusFluxo) {
+    return atividade;
+  }
+
+  return {
+    ...atividade,
+    status: statusFluxo,
+  };
+}
+
+function aplicarFluxoCuradoriaDetalhado(
+  atividade:
+    AtividadeDetalhada,
+): AtividadeDetalhada {
+  const statusFluxo =
+    getStatusAtividadePeloFluxoMock(
+      atividade.id,
+    );
+
+  const conteudoAtualizado =
+    getConteudoAtualizadoAtividadeMock(
+      atividade.id,
+    );
+
+  return {
+    ...atividade,
+
+    status:
+      statusFluxo ??
+      atividade.status,
+
+    descricao:
+      conteudoAtualizado
+        ?.descricao ??
+      atividade.descricao,
+
+    objetivosAprendizagem:
+      conteudoAtualizado
+        ?.objetivosAprendizagem ??
+      atividade
+        .objetivosAprendizagem,
+
+    instrucoesAplicacao:
+      conteudoAtualizado
+        ?.instrucoesAplicacao ??
+      atividade
+        .instrucoesAplicacao,
+  };
 }
 
 function filtrarAtividadesMock(
-  filtros: FiltrosAtividade,
+  filtros:
+    FiltrosAtividade,
 ): Atividade[] {
-  const buscaNormalizada =
-    filtros.busca?.trim().toLowerCase() ?? "";
+  return mockAtividades
+    .map(
+      aplicarFluxoCuradoria,
+    )
 
-  return mockAtividades.filter((atividade) => {
-    const correspondeStatus =
-      !filtros.status ||
-      filtros.status === "todas" ||
-      atividade.status === filtros.status;
+    .filter((atividade) => {
+      if (
+        filtros.status &&
+        filtros.status !==
+          "todas" &&
+        atividade.status !==
+          filtros.status
+      ) {
+        return false;
+      }
 
-    const correspondeBusca =
-      !buscaNormalizada ||
-      atividade.titulo
-        .toLowerCase()
-        .includes(buscaNormalizada) ||
-      atividade.disciplina
-        .toLowerCase()
-        .includes(buscaNormalizada);
+      if (filtros.busca) {
+        const busca =
+          filtros.busca
+            .trim()
+            .toLowerCase();
 
-    return correspondeStatus && correspondeBusca;
-  });
+        if (
+          busca &&
+          !atividade.titulo
+            .toLowerCase()
+            .includes(busca) &&
+          !atividade.disciplina
+            .toLowerCase()
+            .includes(busca)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
 }
 
 export async function getAtividades(
-  filtros: FiltrosAtividade = {},
+  filtros:
+    FiltrosAtividade = {},
 ): Promise<Atividade[]> {
   if (USAR_MOCK) {
-    await aguardar(400);
+    await aguardar(500);
 
-    return filtrarAtividadesMock(filtros);
+    return filtrarAtividadesMock(
+      filtros,
+    );
   }
 
   const response =
-    await api.get<RespostaListaAtividades>(
+    await api.get<RespostaAtividades>(
       "/atividades",
       {
         params: filtros,
@@ -71,12 +178,6 @@ export async function getAtividades(
     );
 
   return response.data.data;
-}
-
-interface RespostaAtividade {
-  success: boolean;
-  data: AtividadeDetalhada;
-  message?: string;
 }
 
 export async function getAtividadeById(
@@ -87,7 +188,8 @@ export async function getAtividadeById(
 
     const atividade =
       mockAtividadesDetalhadas.find(
-        (item) => item.id === id,
+        (item) =>
+          item.id === id,
       );
 
     if (!atividade) {
@@ -96,28 +198,22 @@ export async function getAtividadeById(
       );
     }
 
-    return atividade;
+    return aplicarFluxoCuradoriaDetalhado(
+      atividade,
+    );
   }
 
   const response =
-    await api.get<RespostaAtividade>(
+    await api.get<RespostaAtividadeDetalhada>(
       `/atividades/${id}`,
     );
 
   return response.data.data;
 }
 
-const SIMULAR_ERRO_APLICACAO =
-  import.meta.env.VITE_SIMULAR_ERRO_APLICACAO === "true";
-
-interface RespostaAplicacaoAtividade {
-  success: boolean;
-  data: AplicacaoAtividade;
-  message?: string;
-}
-
 export async function applyAtividade(
-  payload: AplicarAtividadePayload,
+  payload:
+    AplicarAtividadePayload,
 ): Promise<AplicacaoAtividade> {
   if (USAR_MOCK) {
     await aguardar(700);
@@ -132,14 +228,20 @@ export async function applyAtividade(
 
     return {
       id: crypto.randomUUID(),
-      atividadeId: payload.atividadeId,
-      turmaId: payload.turmaId,
-      aplicadaEm: new Date().toISOString(),
+
+      atividadeId:
+        payload.atividadeId,
+
+      turmaId:
+        payload.turmaId,
+
+      aplicadaEm:
+        new Date().toISOString(),
     };
   }
 
   const response =
-    await api.post<RespostaAplicacaoAtividade>(
+    await api.post<RespostaAplicacao>(
       `/atividades/${payload.atividadeId}/aplicacoes`,
       payload,
     );

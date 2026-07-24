@@ -8,10 +8,18 @@ import {
 import type {
   AtividadeRevisaoCuradoria,
   AvaliacaoCriterioCuradoria,
+  ConteudoAtividadeReenviado,
   FiltrosFilaCuradoria,
   ItemFilaCuradoria,
+  ReenviarAtividadePayload,
+  RegistroReenvioProfessor,
   RegistroValidacaoCuradoria,
+  SolicitacaoAjustesProfessor,
 } from "../types/curadoria.types";
+
+import type {
+  StatusAtividade,
+} from "../types/atividade.types";
 
 interface RespostaFilaCuradoria {
   success: boolean;
@@ -21,8 +29,38 @@ interface RespostaFilaCuradoria {
 
 interface RespostaAtividadeRevisao {
   success: boolean;
-  data: AtividadeRevisaoCuradoria;
+
+  data:
+    AtividadeRevisaoCuradoria;
+
   message?: string;
+}
+
+interface RespostaSolicitacaoAjustes {
+  success: boolean;
+
+  data:
+    SolicitacaoAjustesProfessor | null;
+
+  message?: string;
+}
+
+interface NotificacaoMock {
+  id: string;
+
+  perfilDestino:
+    "psicologo";
+
+  tipo:
+    "atividade_reenviada";
+
+  titulo: string;
+  mensagem: string;
+
+  atividadeId: string;
+
+  lida: boolean;
+  criadaEm: string;
 }
 
 const USAR_MOCK =
@@ -31,6 +69,12 @@ const USAR_MOCK =
 
 const CHAVE_VALIDACOES_MOCK =
   "omnia:validacoes-curadoria";
+
+const CHAVE_REENVIOS_MOCK =
+  "omnia:reenvios-professor";
+
+const CHAVE_NOTIFICACOES_MOCK =
+  "omnia:notificacoes";
 
 function aguardar(
   tempoMilissegundos: number,
@@ -41,6 +85,27 @@ function aguardar(
       tempoMilissegundos,
     );
   });
+}
+
+function ordenarPorDataDescendente<
+  T extends object,
+>(
+  itens: T[],
+  campo: keyof T,
+): T[] {
+  return [...itens].sort(
+    (itemA, itemB) => {
+      const dataA = new Date(
+        String(itemA[campo]),
+      ).getTime();
+
+      const dataB = new Date(
+        String(itemB[campo]),
+      ).getTime();
+
+      return dataB - dataA;
+    },
+  );
 }
 
 function getValidacoesMock():
@@ -63,6 +128,16 @@ function getValidacoesMock():
   }
 }
 
+function setValidacoesMock(
+  registros:
+    RegistroValidacaoCuradoria[],
+): void {
+  localStorage.setItem(
+    CHAVE_VALIDACOES_MOCK,
+    JSON.stringify(registros),
+  );
+}
+
 function saveValidacaoMock(
   registro:
     RegistroValidacaoCuradoria,
@@ -70,8 +145,41 @@ function saveValidacaoMock(
   const registros =
     getValidacoesMock();
 
+  setValidacoesMock([
+    registro,
+    ...registros,
+  ]);
+}
+
+function getReenviosMock():
+  RegistroReenvioProfessor[] {
+  try {
+    const dados =
+      localStorage.getItem(
+        CHAVE_REENVIOS_MOCK,
+      );
+
+    if (!dados) {
+      return [];
+    }
+
+    return JSON.parse(
+      dados,
+    ) as RegistroReenvioProfessor[];
+  } catch {
+    return [];
+  }
+}
+
+function saveReenvioMock(
+  registro:
+    RegistroReenvioProfessor,
+): void {
+  const registros =
+    getReenviosMock();
+
   localStorage.setItem(
-    CHAVE_VALIDACOES_MOCK,
+    CHAVE_REENVIOS_MOCK,
     JSON.stringify([
       registro,
       ...registros,
@@ -79,33 +187,153 @@ function saveValidacaoMock(
   );
 }
 
-function getHistoricoAtividadeMock(
+function saveNotificacaoMock(
+  notificacao:
+    NotificacaoMock,
+): void {
+  try {
+    const dados =
+      localStorage.getItem(
+        CHAVE_NOTIFICACOES_MOCK,
+      );
+
+    const notificacoes =
+      dados
+        ? (JSON.parse(
+            dados,
+          ) as NotificacaoMock[])
+        : [];
+
+    localStorage.setItem(
+      CHAVE_NOTIFICACOES_MOCK,
+      JSON.stringify([
+        notificacao,
+        ...notificacoes,
+      ]),
+    );
+  } catch {
+    localStorage.setItem(
+      CHAVE_NOTIFICACOES_MOCK,
+      JSON.stringify([
+        notificacao,
+      ]),
+    );
+  }
+}
+
+function getValidacoesAtividadeMock(
   atividadeId: string,
 ): RegistroValidacaoCuradoria[] {
-  return getValidacoesMock()
-    .filter(
+  const registros =
+    getValidacoesMock().filter(
       (registro) =>
         registro.atividadeId ===
         atividadeId,
-    )
-    .sort(
-      (registroA, registroB) =>
-        new Date(
-          registroB.validadoEm,
-        ).getTime() -
-        new Date(
-          registroA.validadoEm,
-        ).getTime(),
     );
+
+  return ordenarPorDataDescendente(
+    registros,
+    "validadoEm",
+  );
 }
 
-function atividadePossuiDecisao(
+function getReenviosAtividadeMock(
+  atividadeId: string,
+): RegistroReenvioProfessor[] {
+  const registros =
+    getReenviosMock().filter(
+      (registro) =>
+        registro.atividadeId ===
+        atividadeId,
+    );
+
+  return ordenarPorDataDescendente(
+    registros,
+    "reenviadoEm",
+  );
+}
+
+function getUltimaValidacaoMock(
+  atividadeId: string,
+): RegistroValidacaoCuradoria | null {
+  return (
+    getValidacoesAtividadeMock(
+      atividadeId,
+    )[0] ?? null
+  );
+}
+
+function getUltimoReenvioMock(
+  atividadeId: string,
+): RegistroReenvioProfessor | null {
+  return (
+    getReenviosAtividadeMock(
+      atividadeId,
+    )[0] ?? null
+  );
+}
+
+function getQuantidadeReenviosMock(
+  atividadeId: string,
+): number {
+  return getReenviosAtividadeMock(
+    atividadeId,
+  ).length;
+}
+
+function reenvioAconteceuDepoisDaValidacao(
   atividadeId: string,
 ): boolean {
-  return getValidacoesMock().some(
-    (registro) =>
-      registro.atividadeId ===
+  const ultimaValidacao =
+    getUltimaValidacaoMock(
       atividadeId,
+    );
+
+  const ultimoReenvio =
+    getUltimoReenvioMock(
+      atividadeId,
+    );
+
+  if (
+    !ultimaValidacao ||
+    !ultimoReenvio
+  ) {
+    return false;
+  }
+
+  return (
+    new Date(
+      ultimoReenvio.reenviadoEm,
+    ).getTime() >
+    new Date(
+      ultimaValidacao.validadoEm,
+    ).getTime()
+  );
+}
+
+function deveAparecerNaFilaMock(
+  atividadeId: string,
+): boolean {
+  const ultimaValidacao =
+    getUltimaValidacaoMock(
+      atividadeId,
+    );
+
+  if (!ultimaValidacao) {
+    return true;
+  }
+
+  if (
+    ultimaValidacao.decisao ===
+      "aprovada" ||
+    ultimaValidacao.decisao ===
+      "recusada"
+  ) {
+    return false;
+  }
+
+  return reenvioAconteceuDepoisDaValidacao(
+    atividadeId,
   );
 }
 
@@ -114,12 +342,32 @@ function filtrarFilaMock(
     FiltrosFilaCuradoria,
 ): ItemFilaCuradoria[] {
   return mockFilaCuradoria
-    .filter(
-      (item) =>
-        !atividadePossuiDecisao(
-          item.atividadeId,
-        ),
+    .filter((item) =>
+      deveAparecerNaFilaMock(
+        item.atividadeId,
+      ),
     )
+
+    .map((item) => {
+      const ultimoReenvio =
+        getUltimoReenvioMock(
+          item.atividadeId,
+        );
+
+      return {
+        ...item,
+
+        enviadoEm:
+          ultimoReenvio
+            ?.reenviadoEm ??
+          item.enviadoEm,
+
+        quantidadeReenvios:
+          getQuantidadeReenviosMock(
+            item.atividadeId,
+          ),
+      };
+    })
 
     .filter((item) => {
       if (
@@ -200,6 +448,101 @@ function criarRegistroMock(
   };
 }
 
+function getSolicitacaoPendenteMock(
+  atividadeId: string,
+): SolicitacaoAjustesProfessor | null {
+  const ultimaValidacao =
+    getUltimaValidacaoMock(
+      atividadeId,
+    );
+
+  if (
+    !ultimaValidacao ||
+    ultimaValidacao.decisao !==
+      "ajustes_solicitados"
+  ) {
+    return null;
+  }
+
+  if (
+    reenvioAconteceuDepoisDaValidacao(
+      atividadeId,
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    registroValidacaoId:
+      ultimaValidacao.id,
+
+    atividadeId,
+
+    tituloAtividade:
+      ultimaValidacao.tituloAtividade,
+
+    solicitadoEm:
+      ultimaValidacao.validadoEm,
+
+    rodada:
+      ultimaValidacao.rodada,
+
+    criteriosPendentes:
+      ultimaValidacao.avaliacoesCriterios.filter(
+        (avaliacao) =>
+          !avaliacao.atendido,
+      ),
+  };
+}
+
+export function getStatusAtividadePeloFluxoMock(
+  atividadeId: string,
+): StatusAtividade | null {
+  const ultimaValidacao =
+    getUltimaValidacaoMock(
+      atividadeId,
+    );
+
+  if (!ultimaValidacao) {
+    return null;
+  }
+
+  if (
+    ultimaValidacao.decisao ===
+    "aprovada"
+  ) {
+    return "validada";
+  }
+
+  if (
+    ultimaValidacao.decisao ===
+    "recusada"
+  ) {
+    return "recusada";
+  }
+
+  if (
+    reenvioAconteceuDepoisDaValidacao(
+      atividadeId,
+    )
+  ) {
+    return "em_analise";
+  }
+
+  return "ajustes_solicitados";
+}
+
+export function getConteudoAtualizadoAtividadeMock(
+  atividadeId: string,
+): ConteudoAtividadeReenviado | null {
+  return (
+    getUltimoReenvioMock(
+      atividadeId,
+    )?.conteudoAtualizado ??
+    null
+  );
+}
+
 export async function getFilaCuradoria(
   filtros:
     FiltrosFilaCuradoria = {},
@@ -229,24 +572,61 @@ export async function getAtividadeParaRevisao(
   if (USAR_MOCK) {
     await aguardar(400);
 
-    const atividade =
+    const atividadeBase =
       mockAtividadesRevisao.find(
         (item) =>
           item.atividadeId ===
           atividadeId,
       );
 
-    if (!atividade) {
+    if (!atividadeBase) {
       throw new Error(
         "ATIVIDADE_NAO_ENCONTRADA",
       );
     }
 
+    const conteudoAtualizado =
+      getConteudoAtualizadoAtividadeMock(
+        atividadeId,
+      );
+
+    const ultimoReenvio =
+      getUltimoReenvioMock(
+        atividadeId,
+      );
+
     return {
-      ...atividade,
+      ...atividadeBase,
+
+      descricao:
+        conteudoAtualizado
+          ?.descricao ??
+        atividadeBase.descricao,
+
+      objetivosAprendizagem:
+        conteudoAtualizado
+          ?.objetivosAprendizagem ??
+        atividadeBase
+          .objetivosAprendizagem,
+
+      instrucoesAplicacao:
+        conteudoAtualizado
+          ?.instrucoesAplicacao ??
+        atividadeBase
+          .instrucoesAplicacao,
+
+      enviadoEm:
+        ultimoReenvio
+          ?.reenviadoEm ??
+        atividadeBase.enviadoEm,
+
+      quantidadeReenvios:
+        getQuantidadeReenviosMock(
+          atividadeId,
+        ),
 
       historicoRevisoes:
-        getHistoricoAtividadeMock(
+        getValidacoesAtividadeMock(
           atividadeId,
         ),
     };
@@ -255,6 +635,25 @@ export async function getAtividadeParaRevisao(
   const response =
     await api.get<RespostaAtividadeRevisao>(
       `/curadoria/atividades/${atividadeId}`,
+    );
+
+  return response.data.data;
+}
+
+export async function getSolicitacaoAjustesProfessor(
+  atividadeId: string,
+): Promise<SolicitacaoAjustesProfessor | null> {
+  if (USAR_MOCK) {
+    await aguardar(350);
+
+    return getSolicitacaoPendenteMock(
+      atividadeId,
+    );
+  }
+
+  const response =
+    await api.get<RespostaSolicitacaoAjustes>(
+      `/atividades/${atividadeId}/ajustes-pendentes`,
     );
 
   return response.data.data;
@@ -399,5 +798,189 @@ export async function recusarAtividade(
       avaliacoesCriterios:
         avaliacoes,
     },
+  );
+}
+
+export async function reenviarAtividadeAjustada(
+  payload:
+    ReenviarAtividadePayload,
+): Promise<void> {
+  const respostasInvalidas =
+    payload.respostasAjustes.some(
+      (resposta) =>
+        !resposta.resposta.trim(),
+    );
+
+  const conteudoInvalido =
+    !payload.conteudoAtualizado
+      .descricao.trim() ||
+    payload.conteudoAtualizado
+      .objetivosAprendizagem
+      .length === 0 ||
+    payload.conteudoAtualizado
+      .instrucoesAplicacao
+      .length === 0;
+
+  if (
+    respostasInvalidas ||
+    conteudoInvalido
+  ) {
+    throw new Error(
+      "REENVIO_INVALIDO",
+    );
+  }
+
+  if (USAR_MOCK) {
+    await aguardar(700);
+
+    const solicitacao =
+      getSolicitacaoPendenteMock(
+        payload.atividadeId,
+      );
+
+    if (!solicitacao) {
+      throw new Error(
+        "SOLICITACAO_AJUSTES_NAO_ENCONTRADA",
+      );
+    }
+
+    const respostasPorCriterio =
+      new Map(
+        payload.respostasAjustes.map(
+          (resposta) => [
+            resposta.criterioId,
+            resposta.resposta.trim(),
+          ],
+        ),
+      );
+
+    const possuiRespostaFaltante =
+      solicitacao.criteriosPendentes.some(
+        (criterio) =>
+          !respostasPorCriterio.get(
+            criterio.criterioId,
+          ),
+      );
+
+    if (possuiRespostaFaltante) {
+      throw new Error(
+        "RESPOSTAS_OBRIGATORIAS",
+      );
+    }
+
+    const validacoes =
+      getValidacoesMock();
+
+    const validacoesAtualizadas =
+      validacoes.map(
+        (registro) => {
+          if (
+            registro.id !==
+            solicitacao.registroValidacaoId
+          ) {
+            return registro;
+          }
+
+          return {
+            ...registro,
+
+            avaliacoesCriterios:
+              registro.avaliacoesCriterios.map(
+                (avaliacao) => {
+                  const resposta =
+                    respostasPorCriterio.get(
+                      avaliacao.criterioId,
+                    );
+
+                  if (!resposta) {
+                    return avaliacao;
+                  }
+
+                  return {
+                    ...avaliacao,
+                    respostaProfessor:
+                      resposta,
+                  };
+                },
+              ),
+          };
+        },
+      );
+
+    setValidacoesMock(
+      validacoesAtualizadas,
+    );
+
+    const numeroReenvio =
+      getQuantidadeReenviosMock(
+        payload.atividadeId,
+      ) + 1;
+
+    const reenviadoEm =
+      new Date().toISOString();
+
+    saveReenvioMock({
+      id: crypto.randomUUID(),
+
+      atividadeId:
+        payload.atividadeId,
+
+      professorNome:
+        payload.professorNome,
+
+      respostasAjustes:
+        payload.respostasAjustes.map(
+          (resposta) => ({
+            ...resposta,
+            resposta:
+              resposta.resposta.trim(),
+          }),
+        ),
+
+      conteudoAtualizado:
+        payload.conteudoAtualizado,
+
+      reenviadoEm,
+      numeroReenvio,
+    });
+
+    const atividade =
+      mockAtividadesRevisao.find(
+        (item) =>
+          item.atividadeId ===
+          payload.atividadeId,
+      );
+
+    saveNotificacaoMock({
+      id: crypto.randomUUID(),
+
+      perfilDestino:
+        "psicologo",
+
+      tipo:
+        "atividade_reenviada",
+
+      titulo:
+        "Atividade reenviada para validação",
+
+      mensagem:
+        `${payload.professorNome} reenviou “${
+          atividade?.titulo ??
+          solicitacao.tituloAtividade
+        }” após realizar os ajustes solicitados.`,
+
+      atividadeId:
+        payload.atividadeId,
+
+      lida: false,
+      criadaEm: reenviadoEm,
+    });
+
+    return;
+  }
+
+  await api.post(
+    `/atividades/${payload.atividadeId}/reenviar`,
+    payload,
   );
 }
