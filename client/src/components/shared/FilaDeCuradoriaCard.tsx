@@ -13,20 +13,24 @@ interface FilaDeCuradoriaCardProps {
 function calcularTempoDesdeEnvio(
   dataIso: string,
 ): string {
-  const agora = new Date();
-  const envio = new Date(dataIso);
+  const agora =
+    new Date();
+
+  const envio =
+    new Date(dataIso);
 
   const diferencaMilissegundos =
     agora.getTime() -
     envio.getTime();
 
-  const diferencaHoras = Math.max(
-    0,
-    Math.floor(
-      diferencaMilissegundos /
-        (1000 * 60 * 60),
-    ),
-  );
+  const diferencaHoras =
+    Math.max(
+      0,
+      Math.floor(
+        diferencaMilissegundos /
+          (1000 * 60 * 60),
+      ),
+    );
 
   if (diferencaHoras < 1) {
     return "Enviada há menos de 1 hora";
@@ -34,7 +38,9 @@ function calcularTempoDesdeEnvio(
 
   if (diferencaHoras < 24) {
     return `Enviada há ${diferencaHoras} hora${
-      diferencaHoras === 1 ? "" : "s"
+      diferencaHoras === 1
+        ? ""
+        : "s"
     }`;
   }
 
@@ -44,7 +50,25 @@ function calcularTempoDesdeEnvio(
     );
 
   return `Enviada há ${diferencaDias} dia${
-    diferencaDias === 1 ? "" : "s"
+    diferencaDias === 1
+      ? ""
+      : "s"
+  }`;
+}
+
+function getRotuloReenvio(
+  quantidadeReenvios: number,
+): string {
+  if (
+    quantidadeReenvios === 0
+  ) {
+    return "Novo";
+  }
+
+  return `${quantidadeReenvios} ${
+    quantidadeReenvios === 1
+      ? "reenvio"
+      : "reenvios"
   }`;
 }
 
@@ -55,11 +79,19 @@ export function FilaDeCuradoriaCard({
     <article className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow-md">
       <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
         <div className="min-w-0 flex-1">
-          <AtipicidadeBadge
-            atipicidade={
-              item.atipicidade
-            }
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <AtipicidadeBadge
+              atipicidade={
+                item.atipicidade
+              }
+            />
+
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700">
+              {getRotuloReenvio(
+                item.quantidadeReenvios,
+              )}
+            </span>
+          </div>
 
           <h2 className="mt-3 text-lg font-semibold text-gray-900">
             {item.titulo}
