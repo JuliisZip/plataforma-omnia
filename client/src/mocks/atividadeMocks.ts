@@ -94,6 +94,30 @@ export const mockAtividadesDetalhadas: AtividadeDetalhada[] =
     ...atividade,
     ...DETALHES_PADRAO,
 
+    solicitacaoAjuste:
+      atividade.status === "ajustes_solicitados"
+        ? {
+            id: "ajuste-1",
+
+            categorias: [
+              "Clareza das instruções",
+              "Carga cognitiva",
+            ],
+
+            ajustesObrigatorios:
+              "As instruções apresentam muitas informações simultaneamente. Divida a segunda etapa em partes menores e utilize comandos mais curtos e objetivos.",
+
+            sugestaoPratica:
+              "Apresente uma instrução por vez e inclua uma pausa entre as etapas para que o aluno possa confirmar a conclusão antes de continuar.",
+
+            solicitadoPor:
+              "Equipe de Curadoria Omnia",
+
+            solicitadoEm:
+              "2026-07-15T14:30:00.000Z",
+          }
+        : undefined,
+
     descricao:
       atividade.id === "1"
         ? "Esta atividade apresenta o ciclo da água por meio de etapas curtas, recursos visuais e momentos de participação. A proposta foi estruturada para reduzir a sobrecarga de informações e favorecer a manutenção da atenção durante o aprendizado."

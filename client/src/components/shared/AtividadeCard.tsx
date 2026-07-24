@@ -1,12 +1,9 @@
 import { Link } from "react-router-dom";
 
+import { AtipicidadeBadge } from "./AtipicidadeBadge";
 import { StatusAtividadeBadge } from "./StatusAtividadeBadge";
 
-import type {
-  Atividade,
-} from "../../types/atividade.types";
-
-import { AtipicidadeBadge } from "./AtipicidadeBadge";
+import type { Atividade } from "../../types/atividade.types";
 
 interface AtividadeCardProps {
   atividade: Atividade;
@@ -23,6 +20,11 @@ function formatarData(dataIso: string): string {
 export function AtividadeCard({
   atividade,
 }: AtividadeCardProps) {
+  const rotuloAcao =
+    atividade.status === "ajustes_solicitados"
+      ? "Ver Ajustes"
+      : "Ver Detalhes";
+
   return (
     <article className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:shadow-md">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -57,9 +59,9 @@ export function AtividadeCard({
         <Link
           to={`/professor/atividades/${atividade.id}`}
           className="inline-flex min-h-11 items-center justify-center rounded-lg border border-indigo-600 px-4 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-          aria-label={`Ver detalhes da atividade ${atividade.titulo}`}
+          aria-label={`${rotuloAcao} da atividade ${atividade.titulo}`}
         >
-          Ver detalhes
+          {rotuloAcao}
         </Link>
       </div>
     </article>

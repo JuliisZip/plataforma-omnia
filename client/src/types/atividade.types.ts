@@ -33,6 +33,15 @@ export interface AnexoAtividade {
   tamanho: string;
 }
 
+export interface SolicitacaoAjuste {
+  id: string;
+  categorias: string[];
+  ajustesObrigatorios: string;
+  sugestaoPratica?: string;
+  solicitadoPor: string;
+  solicitadoEm: string;
+}
+
 export interface AtividadeDetalhada extends Atividade {
   descricao: string;
   objetivosAprendizagem: string[];
@@ -40,6 +49,7 @@ export interface AtividadeDetalhada extends Atividade {
   anexos: AnexoAtividade[];
   validadaPor?: string;
   validadaEm?: string;
+  solicitacaoAjuste?: SolicitacaoAjuste;
 }
 
 export type TipoDestinatario =

@@ -320,6 +320,86 @@ export function DetalhesAtividadePage() {
 
           <div className="space-y-10 p-6 sm:p-8">
             <section>
+              {atividade.status === "ajustes_solicitados" &&
+                  atividade.solicitacaoAjuste && (
+                    <section className="mb-8 rounded-xl border border-amber-300 bg-amber-50 p-6">
+                      <div className="flex items-start gap-4">
+                        <div
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xl"
+                          aria-hidden="true"
+                        >
+                          ⚠
+                        </div>
+
+                        <div className="flex-1">
+                          <h2 className="text-xl font-bold text-amber-950">
+                            Ajustes Solicitados
+                          </h2>
+
+                          <p className="mt-2 text-sm leading-6 text-amber-900">
+                            A equipe de curadoria identificou alguns pontos que precisam ser
+                            revisados antes que esta atividade possa ser validada.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-6 border-t border-amber-200 pt-6">
+                        <h3 className="font-semibold text-gray-900">
+                          Pontos para Revisão
+                        </h3>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {atividade.solicitacaoAjuste.categorias.map(
+                            (categoria) => (
+                              <span
+                                key={categoria}
+                                className="rounded-full border border-amber-300 bg-white px-3 py-1 text-sm font-medium text-amber-900"
+                              >
+                                {categoria}
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-6">
+                        <h3 className="font-semibold text-gray-900">
+                          Ajustes Obrigatórios
+                        </h3>
+
+                        <p className="mt-2 leading-7 text-gray-700">
+                          {atividade.solicitacaoAjuste.ajustesObrigatorios}
+                        </p>
+                      </div>
+
+                      {atividade.solicitacaoAjuste.sugestaoPratica && (
+                        <div className="mt-6 rounded-lg bg-white p-5">
+                          <h3 className="font-semibold text-gray-900">
+                            Sugestão da Curadoria
+                          </h3>
+
+                          <p className="mt-2 leading-7 text-gray-600">
+                            {atividade.solicitacaoAjuste.sugestaoPratica}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-6 border-t border-amber-200 pt-4 text-sm text-gray-600">
+                        <p>
+                          <strong>Solicitado por:</strong>{" "}
+                          {atividade.solicitacaoAjuste.solicitadoPor}
+                        </p>
+
+                        <p className="mt-1">
+                          <strong>Data:</strong>{" "}
+                          {formatarData(
+                            atividade.solicitacaoAjuste.solicitadoEm,
+                          )}
+                        </p>
+                      </div>
+                    </section>
+                  )}
+
               <h2 className="text-xl font-bold text-gray-900">
                 Sobre a Atividade
               </h2>
