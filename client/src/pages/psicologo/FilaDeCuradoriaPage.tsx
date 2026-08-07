@@ -1,8 +1,19 @@
-﻿import {
+/*
+ * Página responsável por exibir as atividades que aguardam revisão da curadoria.
+ * Permite filtrar por neurodivergência, acessar cada atividade para revisão
+ * e consultar o histórico das validações já realizadas.
+ */
+
+import {
   useCallback,
   useEffect,
   useState,
 } from "react";
+
+import {
+  Link,
+  useLocation,
+} from "react-router-dom";
 
 import {
   FilaDeCuradoriaCard,
@@ -26,20 +37,27 @@ interface OpcaoFiltro {
   valor: FiltroAtipicidadeCuradoria;
 }
 
+interface EstadoNavegacao {
+  mensagem?: string;
+}
+
 const OPCOES_FILTRO:
   OpcaoFiltro[] = [
     {
       rotulo: "Todas",
       valor: "todas",
     },
+
     {
       rotulo: "TDAH",
       valor: "tdah",
     },
+
     {
       rotulo: "TEA",
       valor: "tea",
     },
+
     {
       rotulo: "Dislexia",
       valor: "dislexia",
@@ -51,12 +69,21 @@ export function FilaDeCuradoriaPage() {
     "Fila de Curadoria",
   );
 
+  const location =
+    useLocation();
+
+  const estadoNavegacao =
+    location.state as
+      | EstadoNavegacao
+      | null;
+
   const [
     filaCuradoria,
     setFilaCuradoria,
-  ] = useState<ItemFilaCuradoria[]>(
-    [],
-  );
+  ] =
+    useState<
+      ItemFilaCuradoria[]
+    >([]);
 
   const [
     filtroSelecionado,
@@ -76,6 +103,7 @@ export function FilaDeCuradoriaPage() {
     setHasError,
   ] = useState(false);
 
+  /* Carrega a fila conforme o filtro selecionado. */
   const carregarFila =
     useCallback(async () => {
       setIsLoading(true);
@@ -96,7 +124,9 @@ export function FilaDeCuradoriaPage() {
       } finally {
         setIsLoading(false);
       }
-    }, [filtroSelecionado]);
+    }, [
+      filtroSelecionado,
+    ]);
 
   useEffect(() => {
     void carregarFila();
@@ -116,18 +146,40 @@ export function FilaDeCuradoriaPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
-            <p className="text-sm text-gray-500">
-              Pendências
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+            {/* Botão abre o histórico de validações. */}
+            <Link
+              to="/psicologo/historico"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-indigo-600 bg-white px-5 py-3 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+            >
+              Ver Histórico
+            </Link>
 
-            <p className="mt-1 text-3xl font-bold text-gray-900">
-              {isLoading
-                ? "—"
-                : filaCuradoria.length}
-            </p>
+            <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+              <p className="text-sm text-gray-500">
+                Pendências
+              </p>
+
+              <p className="mt-1 text-3xl font-bold text-gray-900">
+                {isLoading
+                  ? "—"
+                  : filaCuradoria.length}
+              </p>
+            </div>
           </div>
         </header>
+
+        {estadoNavegacao
+          ?.mensagem && (
+          <div
+            className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800"
+            role="status"
+          >
+            {
+              estadoNavegacao.mensagem
+            }
+          </div>
+        )}
 
         <section className="mt-8 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-gray-800">
@@ -145,8 +197,11 @@ export function FilaDeCuradoriaPage() {
                   filtroSelecionado;
 
                 return (
+                  /* Botão filtra a fila pela neurodivergência. */
                   <button
-                    key={opcao.valor}
+                    key={
+                      opcao.valor
+                    }
                     type="button"
                     onClick={() => {
                       setFiltroSelecionado(
@@ -163,12 +218,17 @@ export function FilaDeCuradoriaPage() {
                       "focus:outline-none focus:ring-2",
                       "focus:ring-indigo-500",
                       "focus:ring-offset-2",
+
                       isSelecionado
                         ? "bg-indigo-600 text-white"
                         : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50",
-                    ].join(" ")}
+                    ].join(
+                      " ",
+                    )}
                   >
-                    {opcao.rotulo}
+                    {
+                      opcao.rotulo
+                    }
                   </button>
                 );
               },
@@ -200,6 +260,7 @@ export function FilaDeCuradoriaPage() {
                   Tente novamente em alguns instantes.
                 </p>
 
+                {/* Botão tenta carregar a fila novamente. */}
                 <button
                   type="button"
                   onClick={() => {
@@ -235,8 +296,12 @@ export function FilaDeCuradoriaPage() {
                 {filaCuradoria.map(
                   (item) => (
                     <FilaDeCuradoriaCard
-                      key={item.id}
-                      item={item}
+                      key={
+                        item.id
+                      }
+                      item={
+                        item
+                      }
                     />
                   ),
                 )}

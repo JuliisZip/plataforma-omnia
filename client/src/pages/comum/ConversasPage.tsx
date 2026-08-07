@@ -1,5 +1,10 @@
+/*
+ * Página de conversas do sistema. Apresenta o espaço destinado à comunicação entre professores, psicólogos e demais usuários.
+ */
+
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
+/* Página de conversas */
 export function ConversasPage() {
   useTituloPagina("Conversas");
 

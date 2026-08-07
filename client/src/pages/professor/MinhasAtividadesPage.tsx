@@ -1,4 +1,8 @@
-﻿import {
+/*
+ * Página principal de atividades do professor. Lista atividades, favoritos, busca e filtros por status, além de tratar carregamento, erro e lista vazia.
+ */
+
+import {
   useCallback,
   useEffect,
   useState,
@@ -53,6 +57,7 @@ const OPCOES_FILTRO: OpcaoFiltro[] = [
   },
 ];
 
+/* Página de atividades do professor */
 export function MinhasAtividadesPage() {
   useTituloPagina("Minhas Atividades");
   const [atividades, setAtividades] = useState<
@@ -75,6 +80,7 @@ export function MinhasAtividadesPage() {
   const [hasError, setHasError] =
     useState(false);
 
+  /* Carrega atividades conforme o filtro */
   const carregarAtividades = useCallback(
     async () => {
       setIsLoading(true);
@@ -95,6 +101,7 @@ export function MinhasAtividadesPage() {
     [statusSelecionado],
   );
 
+  /* Carrega atividades favoritas */
   const carregarFavoritos =
     useCallback(async () => {
       try {
@@ -127,6 +134,8 @@ export function MinhasAtividadesPage() {
       }
     }, []);
 
+  /* Atualiza atividades ao alterar o filtro */
+  /* Atualiza favoritos ao abrir ou retornar para a página */
   useEffect(() => {
     void carregarAtividades();
   }, [carregarAtividades]);
@@ -168,6 +177,7 @@ export function MinhasAtividadesPage() {
             </p>
           </div>
 
+          {/* Botão para criar nova atividade */}
           <button
             type="button"
             className="min-h-11 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -243,6 +253,7 @@ export function MinhasAtividadesPage() {
               const isSelecionado =
                 opcao.valor === statusSelecionado;
 
+              /* Botão de filtro por status */
               return (
                 <button
                   key={opcao.valor}
@@ -292,6 +303,7 @@ export function MinhasAtividadesPage() {
                 Tente novamente em alguns instantes.
               </p>
 
+              {/* Botão para tentar carregar novamente */}
               <button
                 type="button"
                 onClick={() => {

@@ -1,4 +1,8 @@
-﻿import {
+/*
+ * Página de revisão e validação do psicólogo. Apresenta a atividade completa, registra a avaliação e o parecer individual de cada critério e conclui automaticamente como aprovação, solicitação de ajustes ou recusa conforme os critérios atendidos.
+ */
+
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -111,6 +115,7 @@ const ESTADO_INICIAL_AVALIACOES:
     },
   };
 
+/* Página de revisão da atividade */
 export function RevisaoAtividadePage() {
   useTituloPagina(
     "Revisão e Validação",
@@ -172,6 +177,7 @@ export function RevisaoAtividadePage() {
   ] =
     useState("");
 
+  /* Carrega atividade para revisão */
   const carregarAtividade =
     useCallback(
       async () => {
@@ -203,10 +209,12 @@ export function RevisaoAtividadePage() {
       [id],
     );
 
+  /* Carrega atividade ao abrir a página */
   useEffect(() => {
     void carregarAtividade();
   }, [carregarAtividade]);
 
+  /* Conta critérios atendidos */
   const quantidadeAtendidos =
     useMemo(
       () =>
@@ -219,6 +227,7 @@ export function RevisaoAtividadePage() {
       [avaliacoes],
     );
 
+  /* Define decisão conforme os critérios */
   const decisaoAtual =
     useMemo(() => {
       if (
@@ -237,6 +246,7 @@ export function RevisaoAtividadePage() {
       return "ajustes_solicitados";
     }, [quantidadeAtendidos]);
 
+  /* Recupera revisão anterior */
   const ultimaRevisao =
     useMemo(() => {
       if (
@@ -251,6 +261,7 @@ export function RevisaoAtividadePage() {
         .historicoRevisoes[0];
     }, [atividade]);
 
+  /* Atualiza avaliação de um critério */
   function atualizarCriterio(
     criterioId:
       CriterioValidacaoId,
@@ -293,6 +304,7 @@ export function RevisaoAtividadePage() {
     }
   }
 
+  /* Valida pareceres dos critérios */
   function validarPareceres():
     boolean {
     const novosErros:
@@ -344,6 +356,7 @@ export function RevisaoAtividadePage() {
     return true;
   }
 
+  /* Monta avaliações da revisão */
   function montarAvaliacoes():
     AvaliacaoCriterioCuradoria[] {
     return CRITERIOS_VALIDACAO.map(
@@ -367,6 +380,7 @@ export function RevisaoAtividadePage() {
     );
   }
 
+  /* Conclui revisão da atividade */
   async function handleConcluirRevisao() {
     if (!atividade) {
       return;
@@ -460,6 +474,7 @@ export function RevisaoAtividadePage() {
     }
   }
 
+  /* Define texto da ação final */
   function getRotuloAcao():
     string {
     if (
@@ -479,6 +494,7 @@ export function RevisaoAtividadePage() {
     return "Recusar Atividade";
   }
 
+  /* Define estilo da ação final */
   function getClasseBotao():
     string {
     if (
@@ -525,6 +541,7 @@ export function RevisaoAtividadePage() {
             Não foi possível carregar a atividade
           </h1>
 
+          {/* Botão para voltar à fila de curadoria */}
           <button
             type="button"
             onClick={() => {
@@ -544,6 +561,7 @@ export function RevisaoAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-7xl">
+        {/* Botão para voltar à fila de curadoria */}
         <button
           type="button"
           onClick={() => {
@@ -1029,6 +1047,7 @@ export function RevisaoAtividadePage() {
                 </p>
               )}
 
+              {/* Botão para concluir revisão */}
               <button
                 type="button"
                 onClick={() => {

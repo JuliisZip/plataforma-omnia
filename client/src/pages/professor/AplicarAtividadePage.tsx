@@ -1,4 +1,8 @@
-﻿import {
+/*
+ * Página utilizada pelo professor para aplicar uma atividade validada. Permite escolher turma e alunos, definir período de disponibilização, observações e notificação antes de enviar a aplicação.
+ */
+
+import {
   type FormEvent,
   useCallback,
   useEffect,
@@ -42,6 +46,7 @@ interface ErrosFormulario {
   dataEncerramento?: string;
 }
 
+/* Página de aplicação da atividade */
 export function AplicarAtividadePage() {
   useTituloPagina("Aplicar Atividade");
 
@@ -141,6 +146,7 @@ export function AplicarAtividadePage() {
     setHasError,
   ] = useState(false);
 
+  /* Carrega atividade, turmas e rascunho */
   const carregarDados =
     useCallback(async () => {
       if (!id) {
@@ -170,6 +176,7 @@ export function AplicarAtividadePage() {
       }
     }, [id]);
 
+  /* Carrega dados ao abrir a página */
   useEffect(() => {
     void carregarDados();
   }, [carregarDados]);
@@ -180,6 +187,7 @@ export function AplicarAtividadePage() {
         turma.id === turmaId,
     );
 
+  /* Seleciona ou remove aluno */
   function toggleAluno(
     alunoId: string,
   ) {
@@ -197,6 +205,7 @@ export function AplicarAtividadePage() {
     );
   }
 
+  /* Valida formulário */
   function validarFormulario(): boolean {
     const novosErros:
       ErrosFormulario = {};
@@ -242,6 +251,7 @@ export function AplicarAtividadePage() {
     );
   }
 
+  /* Envia aplicação da atividade */
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
@@ -334,6 +344,7 @@ export function AplicarAtividadePage() {
             Não foi possível carregar a atividade
           </h1>
 
+          {/* Botão para voltar às atividades */}
           <button
             type="button"
             onClick={() => {
@@ -365,6 +376,7 @@ export function AplicarAtividadePage() {
             Apenas atividades validadas podem ser disponibilizadas aos alunos.
           </p>
 
+          {/* Botão para voltar aos detalhes */}
           <button
             type="button"
             onClick={() => {
@@ -384,6 +396,7 @@ export function AplicarAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
+        {/* Botão para voltar aos detalhes */}
         <button
           type="button"
           onClick={() => {
@@ -424,6 +437,7 @@ export function AplicarAtividadePage() {
           </p>
         </section>
 
+        {/* Formulário de aplicação da atividade */}
         <form
           onSubmit={handleSubmit}
           className="space-y-6"
@@ -708,6 +722,7 @@ export function AplicarAtividadePage() {
           </section>
 
           <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+            {/* Botão para cancelar aplicação */}
             <button
               type="button"
               onClick={() => {
@@ -720,6 +735,7 @@ export function AplicarAtividadePage() {
               Cancelar
             </button>
 
+            {/* Botão para aplicar atividade */}
             <button
               type="submit"
               disabled={isSubmitting}

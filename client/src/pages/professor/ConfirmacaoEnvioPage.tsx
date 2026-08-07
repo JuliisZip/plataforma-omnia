@@ -1,3 +1,7 @@
+/*
+ * Página de confirmação exibida após a aplicação bem-sucedida de uma atividade. Resume os dados do envio e oferece atalhos para as atividades ou para o painel.
+ */
+
 import {
   useLocation,
   useNavigate,
@@ -14,6 +18,7 @@ interface ConfirmacaoEnvioState {
   turmaNome?: string;
 }
 
+/* Formata data e hora */
 function formatarDataHora(
   data: string | undefined,
 ): string {
@@ -33,6 +38,7 @@ function formatarDataHora(
   ).format(new Date(data));
 }
 
+/* Página de confirmação do envio */
 export function ConfirmacaoEnvioPage() {
   useTituloPagina(
     "Atividade Aplicada",
@@ -49,6 +55,7 @@ export function ConfirmacaoEnvioPage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-4xl">
+        {/* Botão para voltar às atividades */}
         <button
           type="button"
           onClick={() => {
@@ -134,6 +141,7 @@ export function ConfirmacaoEnvioPage() {
           )}
 
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            {/* Botão para ver atividades */}
             <button
               type="button"
               onClick={() => {
@@ -146,6 +154,7 @@ export function ConfirmacaoEnvioPage() {
               Ver Minhas Atividades
             </button>
 
+            {/* Botão para voltar ao painel */}
             <button
               type="button"
               onClick={() => {

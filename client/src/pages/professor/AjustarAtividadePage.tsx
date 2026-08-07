@@ -1,3 +1,7 @@
+/*
+ * Página utilizada pelo professor para corrigir uma atividade após uma solicitação da curadoria. Exibe os critérios apontados, permite editar o conteúdo, exige a descrição das alterações realizadas e reenviar a atividade para nova validação.
+ */
+
 import {
   useCallback,
   useEffect,
@@ -47,6 +51,7 @@ type ErrosRespostas =
     >
   >;
 
+/* Converte texto em lista */
 function converterTextoEmLista(
   texto: string,
 ): string[] {
@@ -56,6 +61,7 @@ function converterTextoEmLista(
     .filter(Boolean);
 }
 
+/* Página de correção da atividade */
 export function AjustarAtividadePage() {
   useTituloPagina(
     "Corrigir Atividade",
@@ -141,6 +147,7 @@ export function AjustarAtividadePage() {
     setHasError,
   ] = useState(false);
 
+  /* Carrega atividade e solicitação de ajustes */
   const carregarDados =
     useCallback(async () => {
       if (!id) {
@@ -217,10 +224,12 @@ export function AjustarAtividadePage() {
       }
     }, [id]);
 
+  /* Carrega dados ao abrir a página */
   useEffect(() => {
     void carregarDados();
   }, [carregarDados]);
 
+  /* Atualiza resposta de um ajuste */
   function atualizarResposta(
     criterioId:
       CriterioValidacaoId,
@@ -248,6 +257,7 @@ export function AjustarAtividadePage() {
     }
   }
 
+  /* Valida formulário */
   function validarFormulario():
     boolean {
     if (!solicitacao) {
@@ -325,6 +335,7 @@ export function AjustarAtividadePage() {
     return true;
   }
 
+  /* Reenvia atividade corrigida */
   async function handleReenviar() {
     if (
       !id ||
@@ -426,6 +437,7 @@ export function AjustarAtividadePage() {
             Não foi possível carregar a atividade
           </h1>
 
+          {/* Botão para voltar às atividades */}
           <button
             type="button"
             onClick={() => {
@@ -454,6 +466,7 @@ export function AjustarAtividadePage() {
             Esta atividade não possui uma solicitação de ajustes aguardando resposta.
           </p>
 
+          {/* Botão para ver detalhes da atividade */}
           <button
             type="button"
             onClick={() => {
@@ -473,6 +486,7 @@ export function AjustarAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-6xl">
+        {/* Botão para voltar às atividades */}
         <button
           type="button"
           onClick={() => {
@@ -756,6 +770,7 @@ export function AjustarAtividadePage() {
                 </p>
               )}
 
+              {/* Botão para reenviar atividade */}
               <button
                 type="button"
                 onClick={() => {

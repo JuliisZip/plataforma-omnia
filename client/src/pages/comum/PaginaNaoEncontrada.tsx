@@ -1,7 +1,12 @@
+/*
+ * Página exibida quando uma rota não existe. Informa o erro 404 e oferece opções para voltar ao painel ou à página anterior.
+ */
+
 import { Link } from "react-router-dom";
 
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
+/* Página de erro 404 */
 export function PaginaNaoEncontrada() {
   useTituloPagina("Página Não Encontrada");
 
@@ -22,6 +27,7 @@ export function PaginaNaoEncontrada() {
         </p>
 
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          {/* Link para voltar ao painel */}
           <Link
             to="/painel"
             className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -29,6 +35,7 @@ export function PaginaNaoEncontrada() {
             Voltar ao Painel
           </Link>
 
+          {/* Botão para voltar à página anterior */}
           <button
             type="button"
             onClick={() => {

@@ -1,5 +1,10 @@
+/*
+ * Página comum de recomendação inteligente. Apresenta o espaço destinado às sugestões de atividades com base no perfil e nas necessidades dos alunos.
+ */
+
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
+/* Página de recomendação inteligente */
 export function RecomendacaoInteligentePage() {
   useTituloPagina("Recomendação Inteligente");
 

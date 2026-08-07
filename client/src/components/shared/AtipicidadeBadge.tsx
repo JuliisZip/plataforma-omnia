@@ -15,22 +15,26 @@ const CONFIGURACAO_ATIPICIDADE: Record<
 > = {
   tdah: {
     rotulo: "TDAH",
-    classes: "bg-cyan-100 text-cyan-700",
+    classes:
+      "bg-pink-100 text-pink-700",
   },
 
   tea: {
     rotulo: "TEA",
-    classes: "bg-purple-100 text-purple-700",
+    classes:
+      "bg-cyan-100 text-cyan-700",
   },
 
   dislexia: {
     rotulo: "Dislexia",
-    classes: "bg-green-100 text-green-700",
+    classes:
+      "bg-green-100 text-green-700",
   },
 
   geral: {
     rotulo: "Geral",
-    classes: "bg-gray-100 text-gray-700",
+    classes:
+      "bg-gray-100 text-gray-700",
   },
 };
 
@@ -38,7 +42,9 @@ export function AtipicidadeBadge({
   atipicidade,
 }: AtipicidadeBadgeProps) {
   const configuracao =
-    CONFIGURACAO_ATIPICIDADE[atipicidade];
+    CONFIGURACAO_ATIPICIDADE[
+      atipicidade
+    ];
 
   return (
     <span

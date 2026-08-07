@@ -1,3 +1,7 @@
+/*
+ * Página exibida quando ocorre erro ao aplicar uma atividade. Permite tentar o envio novamente ou salvar os dados preenchidos como rascunho.
+ */
+
 import {
   useLocation,
   useNavigate,
@@ -18,6 +22,7 @@ interface ErroAplicacaoState {
   payload?: AplicarAtividadePayload;
 }
 
+/* Página de erro da aplicação */
 export function ErroSalvarAtividadePage() {
   useTituloPagina(
     "Erro ao Aplicar Atividade",
@@ -35,6 +40,7 @@ export function ErroSalvarAtividadePage() {
       | ErroAplicacaoState
       | null;
 
+  /* Tenta aplicar novamente */
   function handleTentarNovamente() {
     if (!id) {
       return;
@@ -51,6 +57,7 @@ export function ErroSalvarAtividadePage() {
     );
   }
 
+  /* Salva aplicação como rascunho */
   function handleSalvarRascunho() {
     if (!state?.payload) {
       return;
@@ -68,6 +75,7 @@ export function ErroSalvarAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-4xl">
+        {/* Botão para voltar às atividades */}
         <button
           type="button"
           onClick={() => {
@@ -97,6 +105,7 @@ export function ErroSalvarAtividadePage() {
           </p>
 
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            {/* Botão para tentar novamente */}
             <button
               type="button"
               onClick={
@@ -107,6 +116,7 @@ export function ErroSalvarAtividadePage() {
               Tentar Novamente
             </button>
 
+            {/* Botão para salvar rascunho */}
             <button
               type="button"
               onClick={

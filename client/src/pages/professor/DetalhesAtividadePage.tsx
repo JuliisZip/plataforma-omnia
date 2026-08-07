@@ -1,4 +1,10 @@
-﻿import {
+/*
+ * Página que apresenta todos os detalhes de uma atividade do professor. Exibe conteúdo, status, anexos, ajustes solicitados e permite favoritar ou aplicar atividades validadas.
+ */
+
+import { AtipicidadeBadge } from "../../components/shared/AtipicidadeBadge";
+
+import {
   useCallback,
   useEffect,
   useState,
@@ -16,7 +22,6 @@ import { useTituloPagina } from "../../hooks/useTituloPagina";
 import { getAtividadeById } from "../../services/atividadeService";
 
 import type {
-  Atipicidade,
   AtividadeDetalhada,
 } from "../../types/atividade.types";
 
@@ -25,26 +30,7 @@ import {
   toggleAtividadeFavorita,
 } from "../../utils/favoritosAtividade";
 
-const ROTULO_ATIPICIDADE: Record<
-  Atipicidade,
-  string
-> = {
-  tdah: "TDAH",
-  tea: "TEA",
-  dislexia: "Dislexia",
-  geral: "Geral",
-};
-
-const CLASSE_ATIPICIDADE: Record<
-  Atipicidade,
-  string
-> = {
-  tdah: "bg-violet-100 text-violet-700",
-  tea: "bg-cyan-100 text-cyan-700",
-  dislexia: "bg-orange-100 text-orange-700",
-  geral: "bg-gray-100 text-gray-700",
-};
-
+/* Formata data */
 function formatarData(
   dataIso: string,
 ): string {
@@ -58,6 +44,7 @@ function formatarData(
   ).format(new Date(dataIso));
 }
 
+/* Página de detalhes da atividade */
 export function DetalhesAtividadePage() {
   useTituloPagina(
     "Detalhes da Atividade",
@@ -91,6 +78,7 @@ export function DetalhesAtividadePage() {
     setHasError,
   ] = useState(false);
 
+  /* Carrega detalhes da atividade */
   const carregarAtividade =
     useCallback(async () => {
       if (!id) {
@@ -119,10 +107,12 @@ export function DetalhesAtividadePage() {
       }
     }, [id]);
 
+  /* Carrega atividade ao abrir a página */
   useEffect(() => {
     void carregarAtividade();
   }, [carregarAtividade]);
 
+  /* Alterna atividade favorita */
   function handleFavoritar() {
     if (!atividade) {
       return;
@@ -136,6 +126,7 @@ export function DetalhesAtividadePage() {
     setIsFavorita(novoEstado);
   }
 
+  /* Abre aplicação da atividade */
   function handleAplicar() {
     if (!atividade) {
       return;
@@ -178,6 +169,7 @@ export function DetalhesAtividadePage() {
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {/* Botão para tentar carregar novamente */}
             <button
               type="button"
               onClick={() => {
@@ -188,6 +180,7 @@ export function DetalhesAtividadePage() {
               Tentar Novamente
             </button>
 
+            {/* Botão para voltar às atividades */}
             <button
               type="button"
               onClick={() => {
@@ -211,6 +204,7 @@ export function DetalhesAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
+        {/* Botão para voltar às atividades */}
         <button
           type="button"
           onClick={() => {
@@ -232,21 +226,11 @@ export function DetalhesAtividadePage() {
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={[
-                      "rounded-full px-3 py-1",
-                      "text-xs font-semibold",
-                      CLASSE_ATIPICIDADE[
-                        atividade.atipicidade
-                      ],
-                    ].join(" ")}
-                  >
-                    {
-                      ROTULO_ATIPICIDADE[
-                        atividade.atipicidade
-                      ]
+                  <AtipicidadeBadge
+                    atipicidade={
+                      atividade.atipicidade
                     }
-                  </span>
+                  />
 
                   <StatusAtividadeBadge
                     status={
@@ -503,6 +487,7 @@ export function DetalhesAtividadePage() {
                         </p>
                       </div>
 
+                      {/* Botão de download do anexo */}
                       <button
                         type="button"
                         disabled
@@ -520,6 +505,7 @@ export function DetalhesAtividadePage() {
 
           <footer className="border-t border-gray-200 bg-gray-50 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              {/* Botão para favoritar atividade */}
               <button
                 type="button"
                 onClick={
@@ -536,6 +522,7 @@ export function DetalhesAtividadePage() {
               </button>
 
               <div>
+                {/* Botão para aplicar atividade */}
                 <button
                   type="button"
                   onClick={
