@@ -7,6 +7,10 @@
  * - acesso à Central de Notificações;
  * - contador de notificações não lidas;
  * - acesso ao perfil do usuário.
+ *
+ * O perfil atual é identificado pela área acessada ou pelo parâmetro
+ * da Central de Notificações enquanto a autenticação completa
+ * ainda não está disponível.
  */
 
 import {
@@ -90,40 +94,84 @@ export function HeaderSistema() {
   const [
     quantidadeNaoLidas,
     setQuantidadeNaoLidas,
-  ] = useState(0);
+  ] =
+    useState(0);
 
   /*
-   * Identifica qual perfil está sendo utilizado conforme
-   * a área atual do sistema.
+   * Identifica o perfil atual.
    *
-   * Essa solução é temporária até a autenticação fornecer
-   * diretamente o perfil do usuário conectado.
+   * Nas páginas específicas, utiliza o início da rota.
+   * Na Central de Notificações, utiliza o parâmetro ?perfil=.
    */
   const perfilAtual =
-    useMemo<PerfilDestinoNotificacao>(
-      () => {
-        if (
-          location.pathname.startsWith(
-            "/psicologo",
-          )
-        ) {
-          return "psicologo";
-        }
+    useMemo<
+      PerfilDestinoNotificacao
+    >(() => {
+      if (
+        location.pathname.startsWith(
+          "/psicologo",
+        )
+      ) {
+        return "psicologo";
+      }
 
-        if (
-          location.pathname.startsWith(
-            "/aluno",
-          )
-        ) {
-          return "aluno";
-        }
+      if (
+        location.pathname.startsWith(
+          "/aluno",
+        )
+      ) {
+        return "aluno";
+      }
 
+      if (
+        location.pathname.startsWith(
+          "/professor",
+        )
+      ) {
         return "professor";
-      },
-      [location.pathname],
-    );
+      }
 
-  /* Busca a quantidade de notificações não lidas. */
+      /*
+       * A Central de Notificações é uma rota compartilhada.
+       * Por isso, utiliza o perfil enviado pela query string.
+       */
+      if (
+        location.pathname ===
+        "/notificacoes"
+      ) {
+        const parametros =
+          new URLSearchParams(
+            location.search,
+          );
+
+        const perfil =
+          parametros.get(
+            "perfil",
+          );
+
+        if (
+          perfil ===
+            "psicologo" ||
+          perfil ===
+            "professor" ||
+          perfil ===
+            "aluno"
+        ) {
+          return perfil;
+        }
+      }
+
+      /*
+       * Enquanto não existe autenticação completa,
+       * o professor permanece como perfil padrão.
+       */
+      return "professor";
+    }, [
+      location.pathname,
+      location.search,
+    ]);
+
+  /* Busca a quantidade de notificações não lidas do perfil atual. */
   const carregarQuantidadeNaoLidas =
     useCallback(async () => {
       try {
@@ -140,17 +188,20 @@ export function HeaderSistema() {
           0,
         );
       }
-    }, [perfilAtual]);
+    }, [
+      perfilAtual,
+    ]);
 
   useEffect(() => {
     void carregarQuantidadeNaoLidas();
   }, [
     carregarQuantidadeNaoLidas,
     location.pathname,
+    location.search,
   ]);
 
   useEffect(() => {
-    /* Atualiza o contador quando uma notificação é marcada como lida. */
+    /* Atualiza o contador quando alguma notificação muda de estado. */
     function handleAtualizacaoNotificacoes() {
       void carregarQuantidadeNaoLidas();
     }
@@ -160,10 +211,35 @@ export function HeaderSistema() {
       handleAtualizacaoNotificacoes,
     );
 
+    /*
+     * Também acompanha alterações no localStorage realizadas
+     * por outra aba do navegador.
+     */
+    function handleStorage(
+      event: StorageEvent,
+    ) {
+      if (
+        event.key ===
+        "omnia:notificacoes"
+      ) {
+        void carregarQuantidadeNaoLidas();
+      }
+    }
+
+    window.addEventListener(
+      "storage",
+      handleStorage,
+    );
+
     return () => {
       window.removeEventListener(
         EVENTO_NOTIFICACOES_ATUALIZADAS,
         handleAtualizacaoNotificacoes,
+      );
+
+      window.removeEventListener(
+        "storage",
+        handleStorage,
       );
     };
   }, [
@@ -221,7 +297,7 @@ export function HeaderSistema() {
         </nav>
 
         <div className="flex items-center gap-3">
-          {/* Botão abre a Central de Notificações. */}
+          {/* Botão abre a Central de Notificações do perfil atual. */}
           <NavLink
             to={`/notificacoes?perfil=${perfilAtual}`}
             className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-xl text-gray-600 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -238,6 +314,7 @@ export function HeaderSistema() {
               🔔
             </span>
 
+            {/* Badge mostra a quantidade de notificações ainda não lidas. */}
             {quantidadeNaoLidas >
               0 && (
               <span

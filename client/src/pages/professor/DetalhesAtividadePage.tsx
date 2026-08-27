@@ -1,8 +1,19 @@
 /*
- * Página que apresenta todos os detalhes de uma atividade do professor. Exibe conteúdo, status, anexos, ajustes solicitados e permite favoritar ou aplicar atividades validadas.
+ * Página responsável por apresentar os detalhes completos de uma atividade.
+ *
+ * Exibe:
+ * - informações gerais da atividade;
+ * - neurodivergência e status;
+ * - marcação de atividade aprovada ou recusada;
+ * - aviso resumido quando a atividade foi recusada;
+ * - acesso ao histórico da curadoria;
+ * - solicitações de ajustes;
+ * - objetivos;
+ * - instruções;
+ * - materiais e anexos;
+ * - favoritos;
+ * - aplicação da atividade.
  */
-
-import { AtipicidadeBadge } from "../../components/shared/AtipicidadeBadge";
 
 import {
   useCallback,
@@ -15,22 +26,40 @@ import {
   useParams,
 } from "react-router-dom";
 
-import { StatusAtividadeBadge } from "../../components/shared/StatusAtividadeBadge";
+import {
+  AtipicidadeBadge,
+} from "../../components/shared/AtipicidadeBadge";
 
-import { useTituloPagina } from "../../hooks/useTituloPagina";
+import {
+  StatusAtividadeBadge,
+} from "../../components/shared/StatusAtividadeBadge";
 
-import { getAtividadeById } from "../../services/atividadeService";
+import {
+  useTituloPagina,
+} from "../../hooks/useTituloPagina";
+
+import {
+  getAtividadeById,
+} from "../../services/atividadeService";
+
+import {
+  getHistoricoValidacoes,
+} from "../../services/historicoValidacoesService";
 
 import type {
   AtividadeDetalhada,
 } from "../../types/atividade.types";
+
+import type {
+  RegistroValidacaoCuradoria,
+} from "../../types/curadoria.types";
 
 import {
   getAtividadesFavoritas,
   toggleAtividadeFavorita,
 } from "../../utils/favoritosAtividade";
 
-/* Formata data */
+/* Formata uma data no padrão brasileiro. */
 function formatarData(
   dataIso: string,
 ): string {
@@ -41,49 +70,85 @@ function formatarData(
       month: "2-digit",
       year: "numeric",
     },
-  ).format(new Date(dataIso));
+  ).format(
+    new Date(dataIso),
+  );
 }
 
-/* Página de detalhes da atividade */
+/* Ordena as revisões da mais recente para a mais antiga. */
+function ordenarValidacoes(
+  registros:
+    RegistroValidacaoCuradoria[],
+): RegistroValidacaoCuradoria[] {
+  return [...registros].sort(
+    (
+      registroA,
+      registroB,
+    ) =>
+      new Date(
+        registroB.validadoEm,
+      ).getTime() -
+      new Date(
+        registroA.validadoEm,
+      ).getTime(),
+  );
+}
+
 export function DetalhesAtividadePage() {
   useTituloPagina(
     "Detalhes da Atividade",
   );
 
-  const { id } = useParams<{
+  const {
+    id,
+  } = useParams<{
     id: string;
   }>();
 
-  const navigate = useNavigate();
+  const navigate =
+    useNavigate();
 
   const [
     atividade,
     setAtividade,
-  ] = useState<
-    AtividadeDetalhada | null
-  >(null);
+  ] =
+    useState<
+      AtividadeDetalhada | null
+    >(null);
+
+  const [
+    validacoesAtividade,
+    setValidacoesAtividade,
+  ] =
+    useState<
+      RegistroValidacaoCuradoria[]
+    >([]);
 
   const [
     isFavorita,
     setIsFavorita,
-  ] = useState(false);
+  ] =
+    useState(false);
 
   const [
     isLoading,
     setIsLoading,
-  ] = useState(true);
+  ] =
+    useState(true);
 
   const [
     hasError,
     setHasError,
-  ] = useState(false);
+  ] =
+    useState(false);
 
-  /* Carrega detalhes da atividade */
+  /* Carrega a atividade e o histórico da curadoria relacionado a ela. */
   const carregarAtividade =
     useCallback(async () => {
       if (!id) {
         setHasError(true);
         setIsLoading(false);
+
         return;
       }
 
@@ -92,14 +157,44 @@ export function DetalhesAtividadePage() {
 
       try {
         const resultado =
-          await getAtividadeById(id);
+          await getAtividadeById(
+            id,
+          );
 
-        setAtividade(resultado);
+        setAtividade(
+          resultado,
+        );
 
         setIsFavorita(
           getAtividadesFavoritas()
             .includes(id),
         );
+
+        /*
+         * O histórico é carregado separadamente para que uma falha
+         * nessa consulta não impeça a abertura dos detalhes.
+         */
+        try {
+          const historico =
+            await getHistoricoValidacoes();
+
+          const registrosDaAtividade =
+            ordenarValidacoes(
+              historico.filter(
+                (registro) =>
+                  registro.atividadeId ===
+                  id,
+              ),
+            );
+
+          setValidacoesAtividade(
+            registrosDaAtividade,
+          );
+        } catch {
+          setValidacoesAtividade(
+            [],
+          );
+        }
       } catch {
         setHasError(true);
       } finally {
@@ -107,12 +202,13 @@ export function DetalhesAtividadePage() {
       }
     }, [id]);
 
-  /* Carrega atividade ao abrir a página */
   useEffect(() => {
     void carregarAtividade();
-  }, [carregarAtividade]);
+  }, [
+    carregarAtividade,
+  ]);
 
-  /* Alterna atividade favorita */
+  /* Salva ou remove a atividade dos favoritos. */
   function handleFavoritar() {
     if (!atividade) {
       return;
@@ -123,10 +219,12 @@ export function DetalhesAtividadePage() {
         atividade.id,
       );
 
-    setIsFavorita(novoEstado);
+    setIsFavorita(
+      novoEstado,
+    );
   }
 
-  /* Abre aplicação da atividade */
+  /* Abre a página responsável pela aplicação da atividade. */
   function handleAplicar() {
     if (!atividade) {
       return;
@@ -134,6 +232,17 @@ export function DetalhesAtividadePage() {
 
     navigate(
       `/professor/atividades/${atividade.id}/aplicar`,
+    );
+  }
+
+  /* Abre o histórico da curadoria específico da atividade. */
+  function handleAbrirHistorico() {
+    if (!atividade) {
+      return;
+    }
+
+    navigate(
+      `/professor/atividades/${atividade.id}/historico-curadoria`,
     );
   }
 
@@ -169,7 +278,7 @@ export function DetalhesAtividadePage() {
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {/* Botão para tentar carregar novamente */}
+            {/* Botão tenta carregar a atividade novamente. */}
             <button
               type="button"
               onClick={() => {
@@ -180,7 +289,7 @@ export function DetalhesAtividadePage() {
               Tentar Novamente
             </button>
 
-            {/* Botão para voltar às atividades */}
+            {/* Botão volta para a listagem de atividades. */}
             <button
               type="button"
               onClick={() => {
@@ -199,12 +308,47 @@ export function DetalhesAtividadePage() {
   }
 
   const podeAplicar =
-    atividade.status === "validada";
+    atividade.status ===
+    "validada";
+
+  const temHistoricoCuradoria =
+    validacoesAtividade.length >
+    0;
+
+  const ultimaValidacao =
+    validacoesAtividade[0] ??
+    null;
+
+  const ultimaAprovacao =
+    ultimaValidacao?.decisao ===
+    "aprovada"
+      ? ultimaValidacao
+      : null;
+
+  const ultimaRecusa =
+    ultimaValidacao?.decisao ===
+    "recusada"
+      ? ultimaValidacao
+      : null;
+
+  /*
+   * Prioriza os dados registrados pela curadoria.
+   * Os dados antigos da atividade permanecem como fallback.
+   */
+  const responsavelAprovacao =
+    ultimaAprovacao
+      ?.responsavelNome ??
+    atividade.validadaPor;
+
+  const dataAprovacao =
+    ultimaAprovacao
+      ?.validadoEm ??
+    atividade.validadaEm;
 
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
-        {/* Botão para voltar às atividades */}
+        {/* Botão volta para Minhas Atividades. */}
         <button
           type="button"
           onClick={() => {
@@ -214,7 +358,9 @@ export function DetalhesAtividadePage() {
           }}
           className="mb-6 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-600 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
-          <span aria-hidden="true">
+          <span
+            aria-hidden="true"
+          >
             ←
           </span>
 
@@ -224,7 +370,7 @@ export function DetalhesAtividadePage() {
         <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <header className="border-b border-gray-200 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <AtipicidadeBadge
                     atipicidade={
@@ -240,7 +386,9 @@ export function DetalhesAtividadePage() {
                 </div>
 
                 <h1 className="mt-4 text-3xl font-bold text-gray-900">
-                  {atividade.titulo}
+                  {
+                    atividade.titulo
+                  }
                 </h1>
 
                 <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-600">
@@ -274,26 +422,56 @@ export function DetalhesAtividadePage() {
                 </div>
               </div>
 
+              {/* Marcação apresentada quando a atividade foi aprovada. */}
               {atividade.status ===
                 "validada" && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+                <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 lg:min-w-56">
                   <p className="font-semibold text-emerald-800">
                     ✓ Conteúdo Validado
                   </p>
 
-                  {atividade.validadaPor && (
+                  {responsavelAprovacao && (
                     <p className="mt-1 text-sm text-emerald-700">
                       {
-                        atividade.validadaPor
+                        responsavelAprovacao
                       }
                     </p>
                   )}
 
-                  {atividade.validadaEm && (
+                  {dataAprovacao && (
                     <p className="mt-1 text-xs text-emerald-600">
                       Validado em{" "}
                       {formatarData(
-                        atividade.validadaEm,
+                        dataAprovacao,
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Marcação apresentada quando a atividade foi recusada. */}
+              {atividade.status ===
+                "recusada" && (
+                <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-5 py-4 lg:min-w-56">
+                  <p className="font-semibold text-red-800">
+                    ✕ Conteúdo Recusado
+                  </p>
+
+                  {ultimaRecusa
+                    ?.responsavelNome && (
+                    <p className="mt-1 text-sm text-red-700">
+                      {
+                        ultimaRecusa.responsavelNome
+                      }
+                    </p>
+                  )}
+
+                  {ultimaRecusa
+                    ?.validadoEm && (
+                    <p className="mt-1 text-xs text-red-600">
+                      Recusado em{" "}
+                      {formatarData(
+                        ultimaRecusa.validadoEm,
                       )}
                     </p>
                   )}
@@ -303,87 +481,202 @@ export function DetalhesAtividadePage() {
           </header>
 
           <div className="space-y-10 p-6 sm:p-8">
-            <section>
-              {atividade.status === "ajustes_solicitados" &&
-                  atividade.solicitacaoAjuste && (
-                    <section className="mb-8 rounded-xl border border-amber-300 bg-amber-50 p-6">
-                      <div className="flex items-start gap-4">
-                        <div
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xl"
-                          aria-hidden="true"
-                        >
-                          ⚠
-                        </div>
+            {/* Aviso resumido apresentado logo no início de uma atividade recusada. */}
+            {atividade.status ===
+              "recusada" && (
+              <section className="rounded-xl border border-red-200 bg-red-50 p-6">
+                <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
+                  <div className="flex items-start gap-4">
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-xl font-bold text-red-700"
+                      aria-hidden="true"
+                    >
+                      ✕
+                    </div>
 
-                        <div className="flex-1">
-                          <h2 className="text-xl font-bold text-amber-950">
-                            Ajustes Solicitados
-                          </h2>
+                    <div>
+                      <h2 className="text-xl font-bold text-red-950">
+                        Atividade recusada pela curadoria
+                      </h2>
 
-                          <p className="mt-2 text-sm leading-6 text-amber-900">
-                            A equipe de curadoria identificou alguns pontos que precisam ser
-                            revisados antes que esta atividade possa ser validada.
-                          </p>
-                        </div>
-                      </div>
+                      <p className="mt-2 max-w-2xl leading-7 text-red-900">
+                        A atividade não atendeu aos critérios necessários para validação.
+                        Consulte o histórico da curadoria para visualizar os pareceres
+                        registrados pelo psicólogo responsável e entender os motivos da
+                        recusa.
+                      </p>
 
-                      <div className="mt-6 border-t border-amber-200 pt-6">
-                        <h3 className="font-semibold text-gray-900">
-                          Pontos para Revisão
-                        </h3>
+                      {ultimaRecusa && (
+                        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-red-800">
+                          <span>
+                            <strong>
+                              Responsável:
+                            </strong>{" "}
+                            {
+                              ultimaRecusa.responsavelNome
+                            }
+                          </span>
 
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {atividade.solicitacaoAjuste.categorias.map(
-                            (categoria) => (
-                              <span
-                                key={categoria}
-                                className="rounded-full border border-amber-300 bg-white px-3 py-1 text-sm font-medium text-amber-900"
-                              >
-                                {categoria}
-                              </span>
-                            ),
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="mt-6">
-                        <h3 className="font-semibold text-gray-900">
-                          Ajustes Obrigatórios
-                        </h3>
-
-                        <p className="mt-2 leading-7 text-gray-700">
-                          {atividade.solicitacaoAjuste.ajustesObrigatorios}
-                        </p>
-                      </div>
-
-                      {atividade.solicitacaoAjuste.sugestaoPratica && (
-                        <div className="mt-6 rounded-lg bg-white p-5">
-                          <h3 className="font-semibold text-gray-900">
-                            Sugestão da Curadoria
-                          </h3>
-
-                          <p className="mt-2 leading-7 text-gray-600">
-                            {atividade.solicitacaoAjuste.sugestaoPratica}
-                          </p>
+                          <span>
+                            <strong>
+                              Data:
+                            </strong>{" "}
+                            {formatarData(
+                              ultimaRecusa.validadoEm,
+                            )}
+                          </span>
                         </div>
                       )}
+                    </div>
+                  </div>
 
-                      <div className="mt-6 border-t border-amber-200 pt-4 text-sm text-gray-600">
-                        <p>
-                          <strong>Solicitado por:</strong>{" "}
-                          {atividade.solicitacaoAjuste.solicitadoPor}
-                        </p>
+                  {/* Botão abre o histórico completo da atividade recusada. */}
+                  {temHistoricoCuradoria && (
+                    <button
+                      type="button"
+                      onClick={
+                        handleAbrirHistorico
+                      }
+                      className="min-h-11 shrink-0 rounded-lg bg-red-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+                    >
+                      Ver Histórico da Curadoria
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
 
-                        <p className="mt-1">
-                          <strong>Data:</strong>{" "}
-                          {formatarData(
-                            atividade.solicitacaoAjuste.solicitadoEm,
-                          )}
-                        </p>
-                      </div>
-                    </section>
+            {/* Exibe os apontamentos quando existem ajustes pendentes. */}
+            {atividade.status ===
+              "ajustes_solicitados" &&
+              atividade.solicitacaoAjuste && (
+                <section className="rounded-xl border border-amber-300 bg-amber-50 p-6">
+                  <div className="flex items-start gap-4">
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xl"
+                      aria-hidden="true"
+                    >
+                      ⚠
+                    </div>
+
+                    <div className="flex-1">
+                      <h2 className="text-xl font-bold text-amber-950">
+                        Ajustes Solicitados
+                      </h2>
+
+                      <p className="mt-2 text-sm leading-6 text-amber-900">
+                        A equipe de curadoria identificou alguns pontos que precisam ser
+                        revisados antes que esta atividade possa ser validada.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 border-t border-amber-200 pt-6">
+                    <h3 className="font-semibold text-gray-900">
+                      Pontos para Revisão
+                    </h3>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {atividade.solicitacaoAjuste.categorias.map(
+                        (
+                          categoria,
+                        ) => (
+                          <span
+                            key={
+                              categoria
+                            }
+                            className="rounded-full border border-amber-300 bg-white px-3 py-1 text-sm font-medium text-amber-900"
+                          >
+                            {
+                              categoria
+                            }
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-6">
+                    <h3 className="font-semibold text-gray-900">
+                      Ajustes Obrigatórios
+                    </h3>
+
+                    <p className="mt-2 leading-7 text-gray-700">
+                      {
+                        atividade.solicitacaoAjuste.ajustesObrigatorios
+                      }
+                    </p>
+                  </div>
+
+                  {atividade.solicitacaoAjuste.sugestaoPratica && (
+                    <div className="mt-6 rounded-lg bg-white p-5">
+                      <h3 className="font-semibold text-gray-900">
+                        Sugestão da Curadoria
+                      </h3>
+
+                      <p className="mt-2 leading-7 text-gray-600">
+                        {
+                          atividade.solicitacaoAjuste.sugestaoPratica
+                        }
+                      </p>
+                    </div>
                   )}
 
+                  <div className="mt-6 border-t border-amber-200 pt-4 text-sm text-gray-600">
+                    <p>
+                      <strong>
+                        Solicitado por:
+                      </strong>{" "}
+                      {
+                        atividade.solicitacaoAjuste.solicitadoPor
+                      }
+                    </p>
+
+                    <p className="mt-1">
+                      <strong>
+                        Data:
+                      </strong>{" "}
+                      {formatarData(
+                        atividade.solicitacaoAjuste.solicitadoEm,
+                      )}
+                    </p>
+                  </div>
+                </section>
+              )}
+
+            {/* Acesso ao histórico para atividades que já passaram pela curadoria. */}
+            {temHistoricoCuradoria &&
+              atividade.status !==
+                "recusada" && (
+                <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-5">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="font-bold text-indigo-950">
+                        Histórico da Curadoria
+                      </h2>
+
+                      <p className="mt-1 text-sm leading-6 text-indigo-800">
+                        Esta atividade já possui registros de revisão. Consulte o histórico
+                        para acompanhar decisões, pareceres e alterações realizadas durante
+                        o processo de validação.
+                      </p>
+                    </div>
+
+                    {/* Botão abre o histórico completo da atividade. */}
+                    <button
+                      type="button"
+                      onClick={
+                        handleAbrirHistorico
+                      }
+                      className="min-h-11 shrink-0 rounded-lg border border-indigo-600 bg-white px-5 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                    >
+                      Ver Histórico da Curadoria
+                    </button>
+                  </div>
+                </section>
+              )}
+
+            <section>
               <h2 className="text-xl font-bold text-gray-900">
                 Sobre a Atividade
               </h2>
@@ -418,7 +711,9 @@ export function DetalhesAtividadePage() {
                       </span>
 
                       <span className="leading-6">
-                        {objetivo}
+                        {
+                          objetivo
+                        }
                       </span>
                     </li>
                   ),
@@ -447,7 +742,9 @@ export function DetalhesAtividadePage() {
                         </span>
 
                         <p className="leading-6 text-gray-600">
-                          {instrucao}
+                          {
+                            instrucao
+                          }
                         </p>
                       </div>
                     </li>
@@ -461,51 +758,68 @@ export function DetalhesAtividadePage() {
                 Materiais e Anexos
               </h2>
 
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {atividade.anexos.map(
-                  (anexo) => (
-                    <div
-                      key={anexo.id}
-                      className="flex items-center gap-4 rounded-xl border border-gray-200 p-4"
-                    >
+              {atividade.anexos.length >
+              0 ? (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {atividade.anexos.map(
+                    (
+                      anexo,
+                    ) => (
                       <div
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xl"
-                        aria-hidden="true"
+                        key={
+                          anexo.id
+                        }
+                        className="flex items-center gap-4 rounded-xl border border-gray-200 p-4"
                       >
-                        📎
+                        <div
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xl"
+                          aria-hidden="true"
+                        >
+                          📎
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-gray-900">
+                            {
+                              anexo.nome
+                            }
+                          </p>
+
+                          <p className="mt-1 text-sm text-gray-500">
+                            {
+                              anexo.tipo
+                            }
+                            {" • "}
+                            {
+                              anexo.tamanho
+                            }
+                          </p>
+                        </div>
+
+                        {/* Download será habilitado após integração com a API. */}
+                        <button
+                          type="button"
+                          disabled
+                          title="Download disponível após integração com a API"
+                          className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-400"
+                        >
+                          Baixar
+                        </button>
                       </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-gray-900">
-                          {anexo.nome}
-                        </p>
-
-                        <p className="mt-1 text-sm text-gray-500">
-                          {anexo.tipo}
-                          {" • "}
-                          {anexo.tamanho}
-                        </p>
-                      </div>
-
-                      {/* Botão de download do anexo */}
-                      <button
-                        type="button"
-                        disabled
-                        title="Download disponível após integração com a API"
-                        className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-400"
-                      >
-                        Baixar
-                      </button>
-                    </div>
-                  ),
-                )}
-              </div>
+                    ),
+                  )}
+                </div>
+              ) : (
+                <p className="mt-4 text-gray-500">
+                  Nenhum material ou anexo foi adicionado a esta atividade.
+                </p>
+              )}
             </section>
           </div>
 
           <footer className="border-t border-gray-200 bg-gray-50 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              {/* Botão para favoritar atividade */}
+              {/* Botão salva ou remove a atividade dos favoritos. */}
               <button
                 type="button"
                 onClick={
@@ -522,7 +836,7 @@ export function DetalhesAtividadePage() {
               </button>
 
               <div>
-                {/* Botão para aplicar atividade */}
+                {/* Botão aplica somente atividades já validadas. */}
                 <button
                   type="button"
                   onClick={
@@ -536,17 +850,26 @@ export function DetalhesAtividadePage() {
                     "font-semibold transition",
                     "focus:outline-none focus:ring-2",
                     "focus:ring-indigo-500 focus:ring-offset-2",
+
                     podeAplicar
                       ? "bg-indigo-600 text-white hover:bg-indigo-700"
                       : "cursor-not-allowed bg-gray-200 text-gray-500",
-                  ].join(" ")}
+                  ].join(
+                    " ",
+                  )}
                 >
                   Aplicar Atividade
                 </button>
 
                 {!podeAplicar && (
                   <p className="mt-2 max-w-xs text-sm text-gray-500">
-                    Esta atividade precisa ser validada antes de ser aplicada.
+                    {atividade.status ===
+                    "recusada"
+                      ? "Esta atividade foi recusada pela curadoria e não pode ser aplicada."
+                      : atividade.status ===
+                          "ajustes_solicitados"
+                        ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
+                        : "Esta atividade precisa ser validada antes de ser aplicada."}
                   </p>
                 )}
               </div>

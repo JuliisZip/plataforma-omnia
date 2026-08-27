@@ -1,18 +1,28 @@
 /*
- * Serviço responsável pelo gerenciamento das notificações do Omnia.
+ * Serviço responsável pela Central de Notificações.
  *
- * Durante o desenvolvimento com mocks, as notificações são armazenadas
- * no localStorage.
- *
- * O serviço permite:
- * - buscar notificações;
- * - filtrar notificações por perfil;
- * - contar notificações não lidas;
- * - marcar uma notificação como lida;
- * - marcar todas as notificações como lidas.
+ * Durante o uso de mocks:
+ * - persiste notificações no localStorage;
+ * - sincroniza decisões da curadoria para o professor;
+ * - registra reenvios destinados ao psicólogo;
+ * - registra atividades aplicadas destinadas ao aluno;
+ * - controla leitura individual e leitura em massa;
+ * - atualiza o contador do cabeçalho através de evento.
  */
 
 import api from "./api";
+
+import {
+  mockAlunoAtual,
+} from "../mocks/alunoMocks";
+
+import type {
+  TipoDestinatario,
+} from "../types/atividade.types";
+
+import type {
+  RegistroValidacaoCuradoria,
+} from "../types/curadoria.types";
 
 import type {
   Notificacao,
@@ -21,39 +31,58 @@ import type {
 
 interface RespostaNotificacoes {
   success: boolean;
-  data: Notificacao[];
+
+  data:
+    Notificacao[];
+
   message?: string;
+}
+
+interface RespostaNotificacao {
+  success: boolean;
+
+  data:
+    Notificacao;
+
+  message?: string;
+}
+
+interface CriarNotificacaoAtividadeAlunoPayload {
+  aplicacaoId: string;
+
+  atividadeId: string;
+  tituloAtividade: string;
+
+  turmaId: string;
+
+  tipoDestinatario:
+    TipoDestinatario;
+
+  alunosIds: string[];
+
+  criadaEm: string;
 }
 
 const USAR_MOCK =
   import.meta.env.VITE_USE_MOCK ===
   "true";
 
-const CHAVE_NOTIFICACOES_MOCK =
+const CHAVE_NOTIFICACOES =
   "omnia:notificacoes";
 
-const EVENTO_NOTIFICACOES_ATUALIZADAS =
+const CHAVE_VALIDACOES =
+  "omnia:validacoes-curadoria";
+
+export const EVENTO_NOTIFICACOES_ATUALIZADAS =
   "omnia:notificacoes-atualizadas";
 
-/* Simula o tempo de resposta da API. */
-function aguardar(
-  tempoMilissegundos: number,
-): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(
-      resolve,
-      tempoMilissegundos,
-    );
-  });
-}
-
-/* Lê as notificações armazenadas no localStorage. */
+/* Lê as notificações persistidas no mock. */
 function getNotificacoesMock():
   Notificacao[] {
   try {
     const dados =
       localStorage.getItem(
-        CHAVE_NOTIFICACOES_MOCK,
+        CHAVE_NOTIFICACOES,
       );
 
     if (!dados) {
@@ -68,20 +97,41 @@ function getNotificacoesMock():
   }
 }
 
-/* Salva a lista de notificações no localStorage. */
+/* Persiste as notificações do mock. */
 function setNotificacoesMock(
   notificacoes:
     Notificacao[],
 ): void {
   localStorage.setItem(
-    CHAVE_NOTIFICACOES_MOCK,
+    CHAVE_NOTIFICACOES,
     JSON.stringify(
       notificacoes,
     ),
   );
 }
 
-/* Informa aos componentes que a lista de notificações foi atualizada. */
+/* Lê o histórico de validações da curadoria. */
+function getValidacoesMock():
+  RegistroValidacaoCuradoria[] {
+  try {
+    const dados =
+      localStorage.getItem(
+        CHAVE_VALIDACOES,
+      );
+
+    if (!dados) {
+      return [];
+    }
+
+    return JSON.parse(
+      dados,
+    ) as RegistroValidacaoCuradoria[];
+  } catch {
+    return [];
+  }
+}
+
+/* Atualiza componentes que exibem contadores de notificações. */
 function dispararEventoAtualizacao():
   void {
   window.dispatchEvent(
@@ -91,7 +141,7 @@ function dispararEventoAtualizacao():
   );
 }
 
-/* Ordena as notificações da mais recente para a mais antiga. */
+/* Ordena as notificações mais recentes primeiro. */
 function ordenarNotificacoes(
   notificacoes:
     Notificacao[],
@@ -112,13 +162,259 @@ function ordenarNotificacoes(
   );
 }
 
-/* Busca as notificações destinadas ao perfil informado. */
+/* Converte uma validação da curadoria em notificação para o professor. */
+function criarNotificacaoProfessorPorValidacao(
+  registro:
+    RegistroValidacaoCuradoria,
+): Notificacao {
+  if (
+    registro.decisao ===
+    "aprovada"
+  ) {
+    return {
+      id:
+        `curadoria-professor-${registro.id}`,
+
+      perfilDestino:
+        "professor",
+
+      tipo:
+        "atividade_aprovada",
+
+      titulo:
+        "Atividade aprovada",
+
+      mensagem:
+        `A atividade "${registro.tituloAtividade}" foi aprovada pela curadoria e está disponível para aplicação.`,
+
+      atividadeId:
+        registro.atividadeId,
+
+      lida:
+        false,
+
+      criadaEm:
+        registro.validadoEm,
+    };
+  }
+
+  if (
+    registro.decisao ===
+    "recusada"
+  ) {
+    return {
+      id:
+        `curadoria-professor-${registro.id}`,
+
+      perfilDestino:
+        "professor",
+
+      tipo:
+        "atividade_recusada",
+
+      titulo:
+        "Atividade recusada",
+
+      mensagem:
+        `A atividade "${registro.tituloAtividade}" foi recusada pela curadoria. Consulte os detalhes e o histórico da validação.`,
+
+      atividadeId:
+        registro.atividadeId,
+
+      lida:
+        false,
+
+      criadaEm:
+        registro.validadoEm,
+    };
+  }
+
+  return {
+    id:
+      `curadoria-professor-${registro.id}`,
+
+    perfilDestino:
+      "professor",
+
+    tipo:
+      "ajustes_solicitados",
+
+    titulo:
+      "Ajustes solicitados",
+
+    mensagem:
+      `A curadoria solicitou ajustes na atividade "${registro.tituloAtividade}". Consulte os pareceres antes de reenviar.`,
+
+    atividadeId:
+      registro.atividadeId,
+
+    lida:
+      false,
+
+    criadaEm:
+      registro.validadoEm,
+  };
+}
+
+/*
+ * Garante que cada validação da curadoria possua
+ * uma notificação correspondente para o professor.
+ */
+function sincronizarNotificacoesProfessorMock():
+  void {
+  const notificacoes =
+    getNotificacoesMock();
+
+  const validacoes =
+    getValidacoesMock();
+
+  let houveAlteracao =
+    false;
+
+  validacoes.forEach(
+    (registro) => {
+      const idNotificacao =
+        `curadoria-professor-${registro.id}`;
+
+      const jaExiste =
+        notificacoes.some(
+          (notificacao) =>
+            notificacao.id ===
+            idNotificacao,
+        );
+
+      if (jaExiste) {
+        return;
+      }
+
+      notificacoes.push(
+        criarNotificacaoProfessorPorValidacao(
+          registro,
+        ),
+      );
+
+      houveAlteracao =
+        true;
+    },
+  );
+
+  if (
+    houveAlteracao
+  ) {
+    setNotificacoesMock(
+      notificacoes,
+    );
+
+    dispararEventoAtualizacao();
+  }
+}
+
+/*
+ * Verifica se a aplicação realizada pelo professor
+ * pertence ao aluno atualmente simulado.
+ */
+function aplicacaoPertenceAoAlunoAtual(
+  payload:
+    CriarNotificacaoAtividadeAlunoPayload,
+): boolean {
+  if (
+    payload.tipoDestinatario ===
+    "turma_completa"
+  ) {
+    return (
+      payload.turmaId ===
+      mockAlunoAtual.turmaId
+    );
+  }
+
+  return payload.alunosIds.includes(
+    mockAlunoAtual.id,
+  );
+}
+
+/*
+ * Cria uma notificação para o aluno quando o professor
+ * disponibiliza uma atividade para ele.
+ *
+ * A função é utilizada apenas pelo fluxo mock.
+ */
+export function criarNotificacaoAtividadeDisponibilizadaAlunoMock(
+  payload:
+    CriarNotificacaoAtividadeAlunoPayload,
+): Notificacao | null {
+  if (
+    !USAR_MOCK ||
+    !aplicacaoPertenceAoAlunoAtual(
+      payload,
+    )
+  ) {
+    return null;
+  }
+
+  const notificacoes =
+    getNotificacoesMock();
+
+  const idNotificacao =
+    `aplicacao-aluno-${payload.aplicacaoId}`;
+
+  const existente =
+    notificacoes.find(
+      (notificacao) =>
+        notificacao.id ===
+        idNotificacao,
+    );
+
+  if (existente) {
+    return existente;
+  }
+
+  const novaNotificacao:
+    Notificacao = {
+      id:
+        idNotificacao,
+
+      perfilDestino:
+        "aluno",
+
+      tipo:
+        "atividade_disponibilizada",
+
+      titulo:
+        "Nova atividade disponível",
+
+      mensagem:
+        `A atividade "${payload.tituloAtividade}" foi disponibilizada para você.`,
+
+      atividadeId:
+        payload.atividadeId,
+
+      lida:
+        false,
+
+      criadaEm:
+        payload.criadaEm,
+    };
+
+  notificacoes.push(
+    novaNotificacao,
+  );
+
+  setNotificacoesMock(
+    notificacoes,
+  );
+
+  dispararEventoAtualizacao();
+
+  return novaNotificacao;
+}
+
+/* Busca todas as notificações ou somente as de um perfil. */
 export async function getNotificacoes(
   perfilDestino?:
     PerfilDestinoNotificacao,
 ): Promise<Notificacao[]> {
   if (USAR_MOCK) {
-    await aguardar(300);
+    sincronizarNotificacoesProfessorMock();
 
     const notificacoes =
       getNotificacoesMock();
@@ -141,20 +437,21 @@ export async function getNotificacoes(
     await api.get<RespostaNotificacoes>(
       "/notificacoes",
       {
-        params: {
-          perfilDestino,
-        },
+        params:
+          perfilDestino
+            ? {
+                perfilDestino,
+              }
+            : undefined,
       },
     );
 
-  return ordenarNotificacoes(
-    response.data.data,
-  );
+  return response.data.data;
 }
 
-/* Retorna a quantidade de notificações ainda não lidas. */
+/* Retorna a quantidade de notificações não lidas do perfil. */
 export async function getQuantidadeNotificacoesNaoLidas(
-  perfilDestino?:
+  perfilDestino:
     PerfilDestinoNotificacao,
 ): Promise<number> {
   const notificacoes =
@@ -168,80 +465,88 @@ export async function getQuantidadeNotificacoesNaoLidas(
   ).length;
 }
 
-/* Marca uma notificação específica como lida. */
+/* Marca uma notificação como lida. */
 export async function marcarNotificacaoComoLida(
   notificacaoId: string,
-): Promise<void> {
+): Promise<Notificacao> {
   if (USAR_MOCK) {
-    await aguardar(150);
-
     const notificacoes =
       getNotificacoesMock();
 
-    const atualizadas =
-      notificacoes.map(
-        (notificacao) => {
-          if (
-            notificacao.id !==
-            notificacaoId
-          ) {
-            return notificacao;
-          }
-
-          return {
-            ...notificacao,
-            lida: true,
-          };
-        },
+    const indice =
+      notificacoes.findIndex(
+        (notificacao) =>
+          notificacao.id ===
+          notificacaoId,
       );
 
+    if (
+      indice < 0
+    ) {
+      throw new Error(
+        "NOTIFICACAO_NAO_ENCONTRADA",
+      );
+    }
+
+    const atualizada:
+      Notificacao = {
+        ...notificacoes[
+          indice
+        ],
+
+        lida:
+          true,
+      };
+
+    notificacoes[
+      indice
+    ] = atualizada;
+
     setNotificacoesMock(
-      atualizadas,
+      notificacoes,
     );
 
     dispararEventoAtualizacao();
 
-    return;
+    return atualizada;
   }
 
-  await api.patch(
-    `/notificacoes/${notificacaoId}/lida`,
-  );
+  const response =
+    await api.patch<RespostaNotificacao>(
+      `/notificacoes/${notificacaoId}/lida`,
+    );
 
-  dispararEventoAtualizacao();
+  return response.data.data;
 }
 
-/* Marca todas as notificações do perfil como lidas. */
+/* Marca todas as notificações de um perfil como lidas. */
 export async function marcarTodasNotificacoesComoLidas(
-  perfilDestino?:
+  perfilDestino:
     PerfilDestinoNotificacao,
 ): Promise<void> {
   if (USAR_MOCK) {
-    await aguardar(200);
-
     const notificacoes =
-      getNotificacoesMock();
-
-    const atualizadas =
-      notificacoes.map(
-        (notificacao) => {
-          if (
-            perfilDestino &&
-            notificacao.perfilDestino !==
+      getNotificacoesMock()
+        .map(
+          (notificacao) => {
+            if (
+              notificacao.perfilDestino !==
               perfilDestino
-          ) {
-            return notificacao;
-          }
+            ) {
+              return notificacao;
+            }
 
-          return {
-            ...notificacao,
-            lida: true,
-          };
-        },
-      );
+            return {
+              ...notificacao,
+
+              lida:
+                true,
+            };
+          },
+        );
 
     setNotificacoesMock(
-      atualizadas,
+      notificacoes,
     );
 
     dispararEventoAtualizacao();
@@ -255,10 +560,4 @@ export async function marcarTodasNotificacoesComoLidas(
       perfilDestino,
     },
   );
-
-  dispararEventoAtualizacao();
 }
-
-export {
-  EVENTO_NOTIFICACOES_ATUALIZADAS,
-};

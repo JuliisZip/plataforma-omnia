@@ -1,9 +1,10 @@
 /*
- * Define os tipos utilizados pela Central de Notificações do Omnia.
+ * Define os tipos utilizados pela Central de Notificações.
  *
- * As notificações informam os diferentes perfis sobre acontecimentos
- * importantes no fluxo das atividades, como reenvios, solicitações
- * de ajustes, aprovações e recusas.
+ * As notificações podem ser direcionadas aos perfis:
+ * - professor;
+ * - psicólogo;
+ * - aluno.
  */
 
 export type PerfilDestinoNotificacao =
@@ -15,7 +16,8 @@ export type TipoNotificacao =
   | "atividade_reenviada"
   | "ajustes_solicitados"
   | "atividade_aprovada"
-  | "atividade_recusada";
+  | "atividade_recusada"
+  | "atividade_disponibilizada";
 
 export interface Notificacao {
   id: string;
@@ -32,5 +34,6 @@ export interface Notificacao {
   atividadeId?: string;
 
   lida: boolean;
+
   criadaEm: string;
 }

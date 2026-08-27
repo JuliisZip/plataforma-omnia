@@ -1,13 +1,15 @@
 /*
- * Página responsável pela Central de Notificações do Omnia.
+ * Página responsável pela Central de Notificações.
  *
- * Exibe as notificações destinadas ao perfil atual, permitindo:
- * - visualizar notificações recebidas;
- * - identificar notificações ainda não lidas;
- * - filtrar somente as notificações não lidas;
+ * Permite:
+ * - visualizar notificações do perfil atual;
+ * - filtrar todas ou somente não lidas;
  * - marcar uma notificação como lida;
- * - marcar todas as notificações como lidas;
- * - acessar diretamente a atividade relacionada ao aviso.
+ * - marcar todas como lidas;
+ * - acessar diretamente a ação relacionada.
+ *
+ * A rota utiliza ?perfil=professor, psicologo ou aluno
+ * para separar corretamente os diferentes contextos.
  */
 
 import {
@@ -18,8 +20,8 @@ import {
 } from "react";
 
 import {
+  useLocation,
   useNavigate,
-  useSearchParams,
 } from "react-router-dom";
 
 import {
@@ -41,25 +43,222 @@ type FiltroNotificacao =
   | "todas"
   | "nao_lidas";
 
+/* Obtém o perfil que está utilizando a Central de Notificações. */
+function getPerfilAtual(
+  search: string,
+): PerfilDestinoNotificacao {
+  const parametros =
+    new URLSearchParams(
+      search,
+    );
+
+  const perfil =
+    parametros.get(
+      "perfil",
+    );
+
+  if (
+    perfil ===
+      "psicologo" ||
+    perfil ===
+      "aluno" ||
+    perfil ===
+      "professor"
+  ) {
+    return perfil;
+  }
+
+  return "professor";
+}
+
+/* Retorna o título contextual da Central. */
+function getTituloPerfil(
+  perfil:
+    PerfilDestinoNotificacao,
+): string {
+  if (
+    perfil ===
+    "psicologo"
+  ) {
+    return "Notificações da Curadoria";
+  }
+
+  if (
+    perfil ===
+    "aluno"
+  ) {
+    return "Minhas Notificações";
+  }
+
+  return "Notificações do Professor";
+}
+
+/* Define o ícone visual de cada tipo de notificação. */
+function getIconeNotificacao(
+  notificacao:
+    Notificacao,
+): string {
+  switch (
+    notificacao.tipo
+  ) {
+    case "atividade_reenviada":
+      return "↻";
+
+    case "ajustes_solicitados":
+      return "✎";
+
+    case "atividade_aprovada":
+      return "✓";
+
+    case "atividade_recusada":
+      return "✕";
+
+    case "atividade_disponibilizada":
+      return "📘";
+
+    default:
+      return "🔔";
+  }
+}
+
+/* Define a rota relacionada à notificação selecionada. */
+function getRotaNotificacao(
+  notificacao:
+    Notificacao,
+): string | null {
+  if (
+    !notificacao.atividadeId
+  ) {
+    return null;
+  }
+
+  if (
+    notificacao.tipo ===
+    "atividade_reenviada"
+  ) {
+    return `/psicologo/curadoria/${notificacao.atividadeId}`;
+  }
+
+  if (
+    notificacao.tipo ===
+    "ajustes_solicitados"
+  ) {
+    return `/professor/atividades/${notificacao.atividadeId}/ajustes`;
+  }
+
+  if (
+    notificacao.tipo ===
+      "atividade_aprovada" ||
+    notificacao.tipo ===
+      "atividade_recusada"
+  ) {
+    return `/professor/atividades/${notificacao.atividadeId}`;
+  }
+
+  if (
+    notificacao.tipo ===
+    "atividade_disponibilizada"
+  ) {
+    return `/aluno/atividades/${notificacao.atividadeId}/executar`;
+  }
+
+  return null;
+}
+
+/* Define o texto do botão de ação da notificação. */
+function getRotuloAcao(
+  notificacao:
+    Notificacao,
+): string {
+  if (
+    notificacao.tipo ===
+    "atividade_reenviada"
+  ) {
+    return "Revisar Atividade";
+  }
+
+  if (
+    notificacao.tipo ===
+    "ajustes_solicitados"
+  ) {
+    return "Ver Ajustes";
+  }
+
+  if (
+    notificacao.tipo ===
+    "atividade_recusada"
+  ) {
+    return "Ver Recusa";
+  }
+
+  if (
+    notificacao.tipo ===
+    "atividade_disponibilizada"
+  ) {
+    return "Ver Atividade";
+  }
+
+  return "Ver Atividade";
+}
+
+/* Formata a data e hora da notificação. */
+function formatarDataHora(
+  dataIso: string,
+): string {
+  return new Intl.DateTimeFormat(
+    "pt-BR",
+    {
+      day:
+        "2-digit",
+
+      month:
+        "2-digit",
+
+      year:
+        "numeric",
+
+      hour:
+        "2-digit",
+
+      minute:
+        "2-digit",
+    },
+  ).format(
+    new Date(
+      dataIso,
+    ),
+  );
+}
+
 export function CentralNotificacoesPage() {
   useTituloPagina(
-    "Central de Notificações",
+    "Notificações",
   );
 
   const navigate =
     useNavigate();
 
-  const [
-    searchParams,
-  ] = useSearchParams();
+  const location =
+    useLocation();
+
+  const perfilAtual =
+    useMemo(
+      () =>
+        getPerfilAtual(
+          location.search,
+        ),
+      [
+        location.search,
+      ],
+    );
 
   const [
     notificacoes,
     setNotificacoes,
   ] =
-    useState<Notificacao[]>(
-      [],
-    );
+    useState<
+      Notificacao[]
+    >([]);
 
   const [
     filtro,
@@ -72,68 +271,50 @@ export function CentralNotificacoesPage() {
   const [
     isLoading,
     setIsLoading,
-  ] = useState(true);
+  ] =
+    useState(true);
 
   const [
     hasError,
     setHasError,
-  ] = useState(false);
+  ] =
+    useState(false);
 
-  const [
-    isUpdating,
-    setIsUpdating,
-  ] = useState(false);
-
-  /*
-   * Identifica o perfil que deve receber as notificações.
-   * Enquanto o sistema ainda não possui autenticação completa,
-   * o perfil é enviado pela URL.
-   */
-  const perfilAtual =
-    useMemo<PerfilDestinoNotificacao>(
-      () => {
-        const perfil =
-          searchParams.get(
-            "perfil",
-          );
-
-        if (
-          perfil ===
-            "psicologo" ||
-          perfil ===
-            "aluno" ||
-          perfil ===
-            "professor"
-        ) {
-          return perfil;
-        }
-
-        return "professor";
-      },
-      [searchParams],
-    );
-
-  /* Carrega as notificações do perfil atual. */
+  /* Carrega somente as notificações pertencentes ao perfil atual. */
   const carregarNotificacoes =
-    useCallback(async () => {
-      setIsLoading(true);
-      setHasError(false);
-
-      try {
-        const resultado =
-          await getNotificacoes(
-            perfilAtual,
+    useCallback(
+      async () => {
+        try {
+          setIsLoading(
+            true,
           );
 
-        setNotificacoes(
-          resultado,
-        );
-      } catch {
-        setHasError(true);
-      } finally {
-        setIsLoading(false);
-      }
-    }, [perfilAtual]);
+          setHasError(
+            false,
+          );
+
+          const resultado =
+            await getNotificacoes(
+              perfilAtual,
+            );
+
+          setNotificacoes(
+            resultado,
+          );
+        } catch {
+          setHasError(
+            true,
+          );
+        } finally {
+          setIsLoading(
+            false,
+          );
+        }
+      },
+      [
+        perfilAtual,
+      ],
+    );
 
   useEffect(() => {
     void carregarNotificacoes();
@@ -141,26 +322,6 @@ export function CentralNotificacoesPage() {
     carregarNotificacoes,
   ]);
 
-  /* Filtra as notificações conforme a opção selecionada. */
-  const notificacoesFiltradas =
-    useMemo(() => {
-      if (
-        filtro ===
-        "nao_lidas"
-      ) {
-        return notificacoes.filter(
-          (notificacao) =>
-            !notificacao.lida,
-        );
-      }
-
-      return notificacoes;
-    }, [
-      filtro,
-      notificacoes,
-    ]);
-
-  /* Conta as notificações ainda não lidas. */
   const quantidadeNaoLidas =
     useMemo(
       () =>
@@ -168,180 +329,178 @@ export function CentralNotificacoesPage() {
           (notificacao) =>
             !notificacao.lida,
         ).length,
-      [notificacoes],
+      [
+        notificacoes,
+      ],
     );
 
-  /* Retorna o nome visual do perfil atual. */
-  function getRotuloPerfil():
-    string {
-    if (
-      perfilAtual ===
-      "psicologo"
-    ) {
-      return "Curadoria";
-    }
+  const notificacoesFiltradas =
+    useMemo(
+      () => {
+        if (
+          filtro ===
+          "nao_lidas"
+        ) {
+          return notificacoes.filter(
+            (notificacao) =>
+              !notificacao.lida,
+          );
+        }
 
-    if (
-      perfilAtual ===
-      "aluno"
-    ) {
-      return "Aluno";
-    }
-
-    return "Professor";
-  }
-
-  /* Formata a data e a hora da notificação. */
-  function formatarDataHora(
-    dataIso: string,
-  ): string {
-    return new Intl.DateTimeFormat(
-      "pt-BR",
-      {
-        dateStyle:
-          "short",
-
-        timeStyle:
-          "short",
+        return notificacoes;
       },
-    ).format(
-      new Date(dataIso),
+      [
+        filtro,
+        notificacoes,
+      ],
     );
-  }
 
-  /* Retorna a rota relacionada ao tipo da notificação. */
-  function getRotaNotificacao(
+  /*
+   * Marca a notificação como lida e executa
+   * a ação relacionada quando existir.
+   */
+  async function handleAbrirNotificacao(
     notificacao:
       Notificacao,
-  ): string | null {
-    if (
-      !notificacao.atividadeId
-    ) {
-      return null;
-    }
-
-    if (
-      notificacao.tipo ===
-      "atividade_reenviada"
-    ) {
-      return `/psicologo/curadoria/${notificacao.atividadeId}`;
-    }
-
-    if (
-      notificacao.tipo ===
-        "ajustes_solicitados" ||
-      notificacao.tipo ===
-        "atividade_aprovada" ||
-      notificacao.tipo ===
-        "atividade_recusada"
-    ) {
-      return `/professor/atividades/${notificacao.atividadeId}`;
-    }
-
-    return null;
-  }
-
-  /* Retorna o texto do botão relacionado à notificação. */
-  function getTextoAcao(
-    notificacao:
-      Notificacao,
-  ): string {
-    if (
-      notificacao.tipo ===
-      "atividade_reenviada"
-    ) {
-      return "Revisar Atividade";
-    }
-
-    if (
-      notificacao.tipo ===
-      "ajustes_solicitados"
-    ) {
-      return "Ver Ajustes";
-    }
-
-    return "Ver Atividade";
-  }
-
-  /* Marca a notificação como lida sem abrir a atividade. */
-  async function handleMarcarComoLida(
-    notificacaoId: string,
   ) {
     try {
-      setIsUpdating(true);
+      if (
+        !notificacao.lida
+      ) {
+        const atualizada =
+          await marcarNotificacaoComoLida(
+            notificacao.id,
+          );
 
-      await marcarNotificacaoComoLida(
-        notificacaoId,
+        setNotificacoes(
+          (atuais) =>
+            atuais.map(
+              (item) =>
+                item.id ===
+                atualizada.id
+                  ? atualizada
+                  : item,
+            ),
+        );
+      }
+
+      const rota =
+        getRotaNotificacao(
+          notificacao,
+        );
+
+      if (rota) {
+        navigate(
+          rota,
+        );
+      }
+    } catch {
+      setHasError(
+        true,
       );
+    }
+  }
+
+  /* Marca somente uma notificação como lida sem navegar. */
+  async function handleMarcarComoLida(
+    notificacao:
+      Notificacao,
+  ) {
+    if (
+      notificacao.lida
+    ) {
+      return;
+    }
+
+    try {
+      const atualizada =
+        await marcarNotificacaoComoLida(
+          notificacao.id,
+        );
 
       setNotificacoes(
-        (notificacoesAtuais) =>
-          notificacoesAtuais.map(
-            (notificacao) =>
-              notificacao.id ===
-              notificacaoId
-                ? {
-                    ...notificacao,
-                    lida: true,
-                  }
-                : notificacao,
+        (atuais) =>
+          atuais.map(
+            (item) =>
+              item.id ===
+              atualizada.id
+                ? atualizada
+                : item,
           ),
       );
-    } finally {
-      setIsUpdating(false);
+    } catch {
+      setHasError(
+        true,
+      );
     }
   }
 
   /* Marca todas as notificações do perfil como lidas. */
   async function handleMarcarTodasComoLidas() {
-    if (
-      quantidadeNaoLidas === 0
-    ) {
-      return;
-    }
-
     try {
-      setIsUpdating(true);
-
       await marcarTodasNotificacoesComoLidas(
         perfilAtual,
       );
 
       setNotificacoes(
-        (notificacoesAtuais) =>
-          notificacoesAtuais.map(
+        (atuais) =>
+          atuais.map(
             (notificacao) => ({
               ...notificacao,
-              lida: true,
+
+              lida:
+                true,
             }),
           ),
       );
-    } finally {
-      setIsUpdating(false);
+    } catch {
+      setHasError(
+        true,
+      );
     }
   }
 
-  /* Marca a notificação como lida e abre a atividade relacionada. */
-  async function handleAbrirNotificacao(
-    notificacao:
-      Notificacao,
-  ) {
-    const rota =
-      getRotaNotificacao(
-        notificacao,
-      );
+  if (isLoading) {
+    return (
+      <main className="px-4 py-8 sm:px-8">
+        <div
+          className="mx-auto max-w-5xl rounded-xl border border-gray-200 bg-white p-10 text-center text-gray-600"
+          role="status"
+        >
+          Carregando notificações...
+        </div>
+      </main>
+    );
+  }
 
-    if (!rota) {
-      return;
-    }
+  if (hasError) {
+    return (
+      <main className="px-4 py-8 sm:px-8">
+        <section
+          className="mx-auto max-w-5xl rounded-xl border border-red-200 bg-red-50 p-8 text-center"
+          role="alert"
+        >
+          <h1 className="text-xl font-bold text-red-800">
+            Não foi possível carregar as notificações
+          </h1>
 
-    if (!notificacao.lida) {
-      await marcarNotificacaoComoLida(
-        notificacao.id,
-      );
-    }
+          <p className="mt-2 text-red-700">
+            Tente novamente em alguns instantes.
+          </p>
 
-    navigate(rota);
+          {/* Botão tenta carregar as notificações novamente. */}
+          <button
+            type="button"
+            onClick={() => {
+              void carregarNotificacoes();
+            }}
+            className="mt-5 min-h-11 rounded-lg bg-red-700 px-5 py-2 font-semibold text-white hover:bg-red-800"
+          >
+            Tentar Novamente
+          </button>
+        </section>
+      </main>
+    );
   }
 
   return (
@@ -350,38 +509,35 @@ export function CentralNotificacoesPage() {
         <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">
-              Central de Notificações
+              {
+                getTituloPerfil(
+                  perfilAtual,
+                )
+              }
             </h1>
 
             <p className="mt-2 text-gray-600">
-              Acompanhe atualizações importantes sobre as atividades e revisões.
-            </p>
-
-            <p className="mt-1 text-sm text-gray-500">
-              Perfil atual:{" "}
-              <strong className="text-gray-700">
-                {getRotuloPerfil()}
-              </strong>
+              Acompanhe atualizações importantes e acesse rapidamente as ações relacionadas.
             </p>
           </div>
 
-          <div className="flex gap-3">
-            <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
-              <p className="text-sm text-gray-500">
-                Não lidas
-              </p>
-
-              <p className="mt-1 text-3xl font-bold text-gray-900">
-                {isLoading
-                  ? "—"
-                  : quantidadeNaoLidas}
-              </p>
-            </div>
-          </div>
+          {quantidadeNaoLidas >
+            0 && (
+            /* Botão marca todas as notificações do perfil como lidas. */
+            <button
+              type="button"
+              onClick={() => {
+                void handleMarcarTodasComoLidas();
+              }}
+              className="min-h-11 rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+            >
+              Marcar todas como lidas
+            </button>
+          )}
         </header>
 
-        <section className="mt-8 flex flex-col justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center">
-          <div className="flex flex-wrap gap-2">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex gap-2">
             {/* Botão mostra todas as notificações. */}
             <button
               type="button"
@@ -395,18 +551,20 @@ export function CentralNotificacoesPage() {
                 "todas"
               }
               className={[
-                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition",
+                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold",
 
                 filtro ===
                 "todas"
                   ? "bg-indigo-600 text-white"
-                  : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50",
-              ].join(" ")}
+                  : "border border-gray-300 bg-white text-gray-700",
+              ].join(
+                " ",
+              )}
             >
               Todas
             </button>
 
-            {/* Botão mostra somente notificações não lidas. */}
+            {/* Botão mostra somente notificações ainda não lidas. */}
             <button
               type="button"
               onClick={() => {
@@ -419,208 +577,171 @@ export function CentralNotificacoesPage() {
                 "nao_lidas"
               }
               className={[
-                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition",
+                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold",
 
                 filtro ===
                 "nao_lidas"
                   ? "bg-indigo-600 text-white"
-                  : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50",
-              ].join(" ")}
+                  : "border border-gray-300 bg-white text-gray-700",
+              ].join(
+                " ",
+              )}
             >
               Não Lidas
+              {quantidadeNaoLidas >
+                0 &&
+                ` (${quantidadeNaoLidas})`}
             </button>
           </div>
 
-          {/* Botão marca todas as notificações como lidas. */}
-          <button
-            type="button"
-            onClick={() => {
-              void handleMarcarTodasComoLidas();
-            }}
-            disabled={
-              quantidadeNaoLidas ===
-                0 ||
-              isUpdating
-            }
-            className="min-h-10 rounded-lg border border-indigo-600 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400 disabled:hover:bg-white"
-          >
-            Marcar Todas como Lidas
-          </button>
-        </section>
+          <p className="text-sm text-gray-500">
+            {
+              notificacoes.length
+            }{" "}
+            notificação
+            {notificacoes.length !==
+              1
+              ? "ões"
+              : ""}
+          </p>
+        </div>
 
-        <section className="mt-6">
-          {isLoading && (
+        {notificacoesFiltradas.length ===
+        0 ? (
+          <div className="mt-6 rounded-xl border border-gray-200 bg-white p-10 text-center">
             <div
-              className="rounded-xl border border-gray-200 bg-white p-10 text-center text-gray-600"
-              role="status"
+              className="text-4xl"
+              aria-hidden="true"
             >
-              Carregando notificações...
+              🔔
             </div>
-          )}
 
-          {!isLoading &&
-            hasError && (
-              <div
-                className="rounded-xl border border-red-200 bg-red-50 p-8 text-center"
-                role="alert"
-              >
-                <h2 className="font-semibold text-red-800">
-                  Não foi possível carregar as notificações
-                </h2>
+            <h2 className="mt-4 font-bold text-gray-900">
+              Nenhuma notificação
+            </h2>
 
-                <p className="mt-2 text-sm text-red-700">
-                  Tente novamente em alguns instantes.
-                </p>
+            <p className="mt-2 text-sm text-gray-600">
+              {filtro ===
+              "nao_lidas"
+                ? "Você não possui notificações não lidas."
+                : "As atualizações importantes aparecerão aqui."}
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-3">
+            {notificacoesFiltradas.map(
+              (
+                notificacao,
+              ) => (
+                <article
+                  key={
+                    notificacao.id
+                  }
+                  className={[
+                    "rounded-xl border bg-white p-5 shadow-sm transition",
 
-                {/* Botão tenta carregar as notificações novamente. */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    void carregarNotificacoes();
-                  }}
-                  className="mt-5 min-h-11 rounded-lg bg-red-700 px-5 py-2 font-semibold text-white hover:bg-red-800"
+                    notificacao.lida
+                      ? "border-gray-200"
+                      : "border-indigo-200 bg-indigo-50/30",
+                  ].join(
+                    " ",
+                  )}
                 >
-                  Tentar Novamente
-                </button>
-              </div>
-            )}
-
-          {!isLoading &&
-            !hasError &&
-            notificacoesFiltradas.length ===
-              0 && (
-              <div className="rounded-xl border border-gray-200 bg-white p-10 text-center">
-                <div
-                  className="text-4xl"
-                  aria-hidden="true"
-                >
-                  🔔
-                </div>
-
-                <h2 className="mt-4 text-lg font-semibold text-gray-900">
-                  Nenhuma notificação encontrada
-                </h2>
-
-                <p className="mt-2 text-gray-600">
-                  {filtro ===
-                  "nao_lidas"
-                    ? "Você não possui notificações não lidas."
-                    : "Novas atualizações aparecerão aqui."}
-                </p>
-              </div>
-            )}
-
-          {!isLoading &&
-            !hasError &&
-            notificacoesFiltradas.length >
-              0 && (
-              <div className="space-y-4">
-                {notificacoesFiltradas.map(
-                  (notificacao) => (
-                    <article
-                      key={
-                        notificacao.id
-                      }
+                  <div className="flex gap-4">
+                    <div
                       className={[
-                        "rounded-xl border p-5 shadow-sm transition",
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-bold",
 
                         notificacao.lida
-                          ? "border-gray-200 bg-white"
-                          : "border-indigo-200 bg-indigo-50/40",
+                          ? "bg-gray-100 text-gray-600"
+                          : "bg-indigo-100 text-indigo-700",
                       ].join(
                         " ",
                       )}
+                      aria-hidden="true"
                     >
-                      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">,
-                          <div
-                            className={[
-                              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg",
+                      {
+                        getIconeNotificacao(
+                          notificacao,
+                        )
+                      }
+                    </div>
 
-                              notificacao.lida
-                                ? "bg-gray-100"
-                                : "bg-indigo-100",
-                            ].join(
-                              " ",
-                            )}
-                            aria-hidden="true"
-                          >
-                            🔔
-                          </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h2 className="font-bold text-gray-900">
+                            {
+                              notificacao.titulo
+                            }
+                          </h2>
 
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-3">
-                              <h2 className="font-bold text-gray-900">
-                                {
-                                  notificacao.titulo
-                                }
-                              </h2>
-
-                              {/* Badge identifica uma notificação que ainda não foi lida. */}
-                              {!notificacao.lida && (
-                                <span className="inline-flex min-h-7 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-700">
-                                  Nova
-                                </span>
-                              )}
-
-                            <p className="mt-2 leading-6 text-gray-700">
-                              {
-                                notificacao.mensagem
-                              }
-                            </p>
-
-                            <p className="mt-3 text-xs text-gray-500">
-                              {formatarDataHora(
-                                notificacao.criadaEm,
-                              )}
-                            </p>
-                          </div>
+                          <p className="mt-1 text-sm leading-6 text-gray-600">
+                            {
+                              notificacao.mensagem
+                            }
+                          </p>
                         </div>
 
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                          {!notificacao.lida && (
-                            /* Botão marca somente esta notificação como lida. */
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleMarcarComoLida(
-                                  notificacao.id,
-                                );
-                              }}
-                              disabled={
-                                isUpdating
-                              }
-                              className="min-h-10 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Marcar como Lida
-                            </button>
-                          )}
-
-                          {getRotaNotificacao(
-                            notificacao,
-                          ) && (
-                            /* Botão abre a atividade relacionada à notificação. */
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleAbrirNotificacao(
-                                  notificacao,
-                                );
-                              }}
-                              className="min-h-10 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                            >
-                              {getTextoAcao(
-                                notificacao,
-                              )}
-                            </button>
-                          )}
-                        </div>
+                        {!notificacao.lida && (
+                          <span className="inline-flex min-h-7 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-700">
+                            Nova
+                          </span>
+                        )}
                       </div>
-                    </article>
-                  ),
-                )}
-              </div>
+
+                      <p className="mt-3 text-xs text-gray-500">
+                        {
+                          formatarDataHora(
+                            notificacao.criadaEm,
+                          )
+                        }
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {getRotaNotificacao(
+                          notificacao,
+                        ) && (
+                          /* Botão abre a ação relacionada à notificação. */
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleAbrirNotificacao(
+                                notificacao,
+                              );
+                            }}
+                            className="min-h-10 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                          >
+                            {
+                              getRotuloAcao(
+                                notificacao,
+                              )
+                            }
+                          </button>
+                        )}
+
+                        {!notificacao.lida && (
+                          /* Botão marca a notificação como lida sem sair da página. */
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleMarcarComoLida(
+                                notificacao,
+                              );
+                            }}
+                            className="min-h-10 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                          >
+                            Marcar como lida
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              ),
             )}
-        </section>
+          </div>
+        )}
       </section>
     </main>
   );
