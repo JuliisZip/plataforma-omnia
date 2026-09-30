@@ -35,7 +35,6 @@ import {
 } from "../../services/alunoService";
 
 import type {
-  AtividadeAlunoResumo,
   FiltroStatusAtividadeAluno,
   PainelAluno,
   StatusAtividadeAluno,

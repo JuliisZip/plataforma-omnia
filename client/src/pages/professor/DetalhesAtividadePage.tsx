@@ -4,15 +4,17 @@
  * Exibe:
  * - informações gerais da atividade;
  * - neurodivergência e status;
+ * - envio de rascunhos para a Curadoria;
  * - marcação de atividade aprovada ou recusada;
  * - aviso resumido quando a atividade foi recusada;
- * - acesso ao histórico da curadoria;
+ * - acesso ao histórico da Curadoria;
  * - solicitações de ajustes;
  * - objetivos;
  * - instruções;
  * - materiais e anexos;
  * - favoritos;
- * - aplicação da atividade.
+ * - aplicação da atividade;
+ * - resumo da publicação quando a atividade já foi aplicada.
  */
 
 import {
@@ -39,16 +41,30 @@ import {
 } from "../../hooks/useTituloPagina";
 
 import {
+  enviarAtividadeParaCuradoria,
+  getAplicacaoAtividade,
   getAtividadeById,
 } from "../../services/atividadeService";
+
+import {
+  getTurmaPorId,
+} from "../../services/turmaService";
 
 import {
   getHistoricoValidacoes,
 } from "../../services/historicoValidacoesService";
 
 import type {
+  AplicacaoAtividadeSalvaMock,
+} from "../../services/atividadeService";
+
+import type {
   AtividadeDetalhada,
 } from "../../types/atividade.types";
+
+import type {
+  Turma,
+} from "../../types/turma.types";
 
 import type {
   RegistroValidacaoCuradoria,
@@ -59,7 +75,6 @@ import {
   toggleAtividadeFavorita,
 } from "../../utils/favoritosAtividade";
 
-/* Formata uma data no padrão brasileiro. */
 function formatarData(
   dataIso: string,
 ): string {
@@ -75,12 +90,60 @@ function formatarData(
   );
 }
 
-/* Ordena as revisões da mais recente para a mais antiga. */
+function formatarDataHora(
+  dataIso: string,
+): string {
+  return new Intl.DateTimeFormat(
+    "pt-BR",
+    {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  ).format(
+    new Date(dataIso),
+  );
+}
+
+function formatarDataHoraFormulario(
+  valor: string,
+): string {
+  if (!valor) {
+    return "Não informado";
+  }
+
+  const data =
+    new Date(valor);
+
+  if (
+    Number.isNaN(
+      data.getTime(),
+    )
+  ) {
+    return valor;
+  }
+
+  return new Intl.DateTimeFormat(
+    "pt-BR",
+    {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  ).format(data);
+}
+
 function ordenarValidacoes(
   registros:
     RegistroValidacaoCuradoria[],
 ): RegistroValidacaoCuradoria[] {
-  return [...registros].sort(
+  return [
+    ...registros,
+  ].sort(
     (
       registroA,
       registroB,
@@ -101,9 +164,10 @@ export function DetalhesAtividadePage() {
 
   const {
     id,
-  } = useParams<{
-    id: string;
-  }>();
+  } =
+    useParams<{
+      id: string;
+    }>();
 
   const navigate =
     useNavigate();
@@ -114,6 +178,22 @@ export function DetalhesAtividadePage() {
   ] =
     useState<
       AtividadeDetalhada | null
+    >(null);
+
+  const [
+    aplicacao,
+    setAplicacao,
+  ] =
+    useState<
+      AplicacaoAtividadeSalvaMock | null
+    >(null);
+
+  const [
+    turmaPublicacao,
+    setTurmaPublicacao,
+  ] =
+    useState<
+      Turma | null
     >(null);
 
   const [
@@ -142,73 +222,129 @@ export function DetalhesAtividadePage() {
   ] =
     useState(false);
 
-  /* Carrega a atividade e o histórico da curadoria relacionado a ela. */
+  const [
+    enviandoCuradoria,
+    setEnviandoCuradoria,
+  ] =
+    useState(false);
+
+  const [
+    erroEnvioCuradoria,
+    setErroEnvioCuradoria,
+  ] =
+    useState("");
+
+  const [
+    mensagemEnvioCuradoria,
+    setMensagemEnvioCuradoria,
+  ] =
+    useState("");
+
   const carregarAtividade =
-    useCallback(async () => {
-      if (!id) {
-        setHasError(true);
-        setIsLoading(false);
+    useCallback(
+      async () => {
+        if (!id) {
+          setHasError(true);
+          setIsLoading(false);
+          return;
+        }
 
-        return;
-      }
+        setIsLoading(true);
+        setHasError(false);
 
-      setIsLoading(true);
-      setHasError(false);
-
-      try {
-        const resultado =
-          await getAtividadeById(
-            id,
-          );
-
-        setAtividade(
-          resultado,
-        );
-
-        setIsFavorita(
-          getAtividadesFavoritas()
-            .includes(id),
-        );
-
-        /*
-         * O histórico é carregado separadamente para que uma falha
-         * nessa consulta não impeça a abertura dos detalhes.
-         */
         try {
-          const historico =
-            await getHistoricoValidacoes();
+          const [
+            resultado,
+            aplicacaoEncontrada,
+          ] =
+            await Promise.all([
+              getAtividadeById(id),
+              getAplicacaoAtividade(id),
+            ]);
 
-          const registrosDaAtividade =
-            ordenarValidacoes(
-              historico.filter(
-                (registro) =>
-                  registro.atividadeId ===
-                  id,
-              ),
-            );
-
-          setValidacoesAtividade(
-            registrosDaAtividade,
+          setAtividade(
+            resultado,
           );
+
+          setAplicacao(
+            aplicacaoEncontrada,
+          );
+
+          setIsFavorita(
+            getAtividadesFavoritas()
+              .includes(id),
+          );
+
+          if (
+            aplicacaoEncontrada
+          ) {
+            try {
+              const turma =
+                await getTurmaPorId(
+                  aplicacaoEncontrada.turmaId,
+                );
+
+              setTurmaPublicacao(
+                turma,
+              );
+            } catch {
+              setTurmaPublicacao(
+                null,
+              );
+            }
+          } else {
+            setTurmaPublicacao(
+              null,
+            );
+          }
+
+          try {
+            const historico =
+              await getHistoricoValidacoes();
+
+            const registrosDaAtividade =
+              ordenarValidacoes(
+                historico.filter(
+                  (
+                    registro,
+                  ) =>
+                    registro.atividadeId ===
+                    id,
+                ),
+              );
+
+            setValidacoesAtividade(
+              registrosDaAtividade,
+            );
+          } catch {
+            setValidacoesAtividade(
+              [],
+            );
+          }
         } catch {
-          setValidacoesAtividade(
-            [],
+          setHasError(
+            true,
+          );
+        } finally {
+          setIsLoading(
+            false,
           );
         }
-      } catch {
-        setHasError(true);
-      } finally {
-        setIsLoading(false);
-      }
-    }, [id]);
+      },
+      [
+        id,
+      ],
+    );
 
-  useEffect(() => {
-    void carregarAtividade();
-  }, [
-    carregarAtividade,
-  ]);
+  useEffect(
+    () => {
+      void carregarAtividade();
+    },
+    [
+      carregarAtividade,
+    ],
+  );
 
-  /* Salva ou remove a atividade dos favoritos. */
   function handleFavoritar() {
     if (!atividade) {
       return;
@@ -224,9 +360,13 @@ export function DetalhesAtividadePage() {
     );
   }
 
-  /* Abre a página responsável pela aplicação da atividade. */
   function handleAplicar() {
-    if (!atividade) {
+    if (
+      !atividade ||
+      aplicacao ||
+      atividade.status !==
+        "validada"
+    ) {
       return;
     }
 
@@ -235,7 +375,68 @@ export function DetalhesAtividadePage() {
     );
   }
 
-  /* Abre o histórico da curadoria específico da atividade. */
+  async function handleEnviarCuradoria() {
+    if (
+      !atividade ||
+      atividade.status !==
+        "rascunho" ||
+      enviandoCuradoria
+    ) {
+      return;
+    }
+
+    const confirmou =
+      window.confirm(
+        "Deseja enviar esta atividade para a Curadoria? Após o envio, ela ficará em análise.",
+      );
+
+    if (!confirmou) {
+      return;
+    }
+
+    setEnviandoCuradoria(
+      true,
+    );
+
+    setErroEnvioCuradoria(
+      "",
+    );
+
+    setMensagemEnvioCuradoria(
+      "",
+    );
+
+    try {
+      const atividadeAtualizada =
+        await enviarAtividadeParaCuradoria(
+          atividade,
+        );
+
+      setAtividade(
+        atividadeAtualizada,
+      );
+
+      setMensagemEnvioCuradoria(
+        "Atividade enviada para a Curadoria com sucesso.",
+      );
+    } catch (error) {
+      console.error(
+        "ERRO AO ENVIAR PARA CURADORIA:",
+        error,
+      );
+
+      setErroEnvioCuradoria(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível enviar a atividade para a Curadoria.",
+      );
+    } finally {
+      setEnviandoCuradoria(
+        false,
+      );
+    }
+  }
+
   function handleAbrirHistorico() {
     if (!atividade) {
       return;
@@ -278,7 +479,6 @@ export function DetalhesAtividadePage() {
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {/* Botão tenta carregar a atividade novamente. */}
             <button
               type="button"
               onClick={() => {
@@ -289,7 +489,6 @@ export function DetalhesAtividadePage() {
               Tentar Novamente
             </button>
 
-            {/* Botão volta para a listagem de atividades. */}
             <button
               type="button"
               onClick={() => {
@@ -309,7 +508,8 @@ export function DetalhesAtividadePage() {
 
   const podeAplicar =
     atividade.status ===
-    "validada";
+      "validada" &&
+    !aplicacao;
 
   const temHistoricoCuradoria =
     validacoesAtividade.length >
@@ -331,10 +531,6 @@ export function DetalhesAtividadePage() {
       ? ultimaValidacao
       : null;
 
-  /*
-   * Prioriza os dados registrados pela curadoria.
-   * Os dados antigos da atividade permanecem como fallback.
-   */
   const responsavelAprovacao =
     ultimaAprovacao
       ?.responsavelNome ??
@@ -345,10 +541,23 @@ export function DetalhesAtividadePage() {
       ?.validadoEm ??
     atividade.validadaEm;
 
+  const alunosPublicacao =
+    aplicacao?.tipoDestinatario ===
+      "alunos_especificos" &&
+    turmaPublicacao
+      ? turmaPublicacao.alunos.filter(
+          (
+            aluno,
+          ) =>
+            aplicacao.alunosIds.includes(
+              aluno.id,
+            ),
+        )
+      : [];
+
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
-        {/* Botão volta para Minhas Atividades. */}
         <button
           type="button"
           onClick={() => {
@@ -358,14 +567,35 @@ export function DetalhesAtividadePage() {
           }}
           className="mb-6 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-600 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
-          <span
-            aria-hidden="true"
-          >
+          <span aria-hidden="true">
             ←
           </span>
 
           Voltar para Minhas Atividades
         </button>
+
+        {mensagemEnvioCuradoria && (
+          <div
+            className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-800"
+            role="status"
+          >
+            ✓{" "}
+            {
+              mensagemEnvioCuradoria
+            }
+          </div>
+        )}
+
+        {erroEnvioCuradoria && (
+          <div
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700"
+            role="alert"
+          >
+            {
+              erroEnvioCuradoria
+            }
+          </div>
+        )}
 
         <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <header className="border-b border-gray-200 p-6 sm:p-8">
@@ -383,6 +613,12 @@ export function DetalhesAtividadePage() {
                       atividade.status
                     }
                   />
+
+                  {aplicacao && (
+                    <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
+                      Publicada
+                    </span>
+                  )}
                 </div>
 
                 <h1 className="mt-4 text-3xl font-bold text-gray-900">
@@ -422,7 +658,6 @@ export function DetalhesAtividadePage() {
                 </div>
               </div>
 
-              {/* Marcação apresentada quando a atividade foi aprovada. */}
               {atividade.status ===
                 "validada" && (
                 <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 lg:min-w-56">
@@ -449,7 +684,6 @@ export function DetalhesAtividadePage() {
                 </div>
               )}
 
-              {/* Marcação apresentada quando a atividade foi recusada. */}
               {atividade.status ===
                 "recusada" && (
                 <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 px-5 py-4 lg:min-w-56">
@@ -481,7 +715,32 @@ export function DetalhesAtividadePage() {
           </header>
 
           <div className="space-y-10 p-6 sm:p-8">
-            {/* Aviso resumido apresentado logo no início de uma atividade recusada. */}
+            {atividade.status ===
+              "rascunho" && (
+              <section className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+                <h2 className="font-bold text-gray-900">
+                  Atividade em rascunho
+                </h2>
+
+                <p className="mt-2 text-sm leading-6 text-gray-600">
+                  Esta atividade ainda não foi enviada para análise. Confira o conteúdo e, quando estiver pronta, envie para a Curadoria.
+                </p>
+              </section>
+            )}
+
+            {atividade.status ===
+              "em_analise" && (
+              <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-5">
+                <h2 className="font-bold text-indigo-950">
+                  Aguardando análise da Curadoria
+                </h2>
+
+                <p className="mt-2 text-sm leading-6 text-indigo-800">
+                  Esta atividade já foi encaminhada para a primeira análise e aguarda avaliação da equipe de Curadoria.
+                </p>
+              </section>
+            )}
+
             {atividade.status ===
               "recusada" && (
               <section className="rounded-xl border border-red-200 bg-red-50 p-6">
@@ -530,7 +789,6 @@ export function DetalhesAtividadePage() {
                     </div>
                   </div>
 
-                  {/* Botão abre o histórico completo da atividade recusada. */}
                   {temHistoricoCuradoria && (
                     <button
                       type="button"
@@ -546,7 +804,6 @@ export function DetalhesAtividadePage() {
               </section>
             )}
 
-            {/* Exibe os apontamentos quando existem ajustes pendentes. */}
             {atividade.status ===
               "ajustes_solicitados" &&
               atividade.solicitacaoAjuste && (
@@ -644,7 +901,6 @@ export function DetalhesAtividadePage() {
                 </section>
               )}
 
-            {/* Acesso ao histórico para atividades que já passaram pela curadoria. */}
             {temHistoricoCuradoria &&
               atividade.status !==
                 "recusada" && (
@@ -662,7 +918,6 @@ export function DetalhesAtividadePage() {
                       </p>
                     </div>
 
-                    {/* Botão abre o histórico completo da atividade. */}
                     <button
                       type="button"
                       onClick={
@@ -796,7 +1051,6 @@ export function DetalhesAtividadePage() {
                           </p>
                         </div>
 
-                        {/* Download será habilitado após integração com a API. */}
                         <button
                           type="button"
                           disabled
@@ -818,62 +1072,240 @@ export function DetalhesAtividadePage() {
           </div>
 
           <footer className="border-t border-gray-200 bg-gray-50 p-6 sm:p-8">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              {/* Botão salva ou remove a atividade dos favoritos. */}
-              <button
-                type="button"
-                onClick={
-                  handleFavoritar
-                }
-                aria-pressed={
-                  isFavorita
-                }
-                className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-              >
-                {isFavorita
-                  ? "★ Salva nos Favoritos"
-                  : "☆ Salvar nos Favoritos"}
-              </button>
+            {aplicacao ? (
+              <div className="space-y-6">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-600">
+                      Publicação
+                    </p>
 
-              <div>
-                {/* Botão aplica somente atividades já validadas. */}
+                    <h2 className="mt-1 text-xl font-bold text-gray-900">
+                      Atividade publicada
+                    </h2>
+
+                    <p className="mt-1 text-sm text-gray-600">
+                      Esta atividade já foi disponibilizada aos alunos.
+                    </p>
+                  </div>
+
+                  <span className="w-fit rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-700">
+                    ✓ Publicada
+                  </span>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-gray-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Publicada em
+                    </p>
+
+                    <p className="mt-2 font-semibold text-gray-900">
+                      {formatarDataHora(
+                        aplicacao.aplicadaEm,
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-gray-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Turma
+                    </p>
+
+                    <p className="mt-2 font-semibold text-gray-900">
+                      {turmaPublicacao
+                        ?.nome ??
+                        "Turma não localizada"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-gray-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Início
+                    </p>
+
+                    <p className="mt-2 font-semibold text-gray-900">
+                      {formatarDataHoraFormulario(
+                        aplicacao.dataInicio,
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-gray-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Encerramento
+                    </p>
+
+                    <p className="mt-2 font-semibold text-gray-900">
+                      {formatarDataHoraFormulario(
+                        aplicacao.dataEncerramento,
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-gray-200 bg-white p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    Destinatários
+                  </p>
+
+                  {aplicacao.tipoDestinatario ===
+                  "turma_completa" ? (
+                    <p className="mt-2 font-semibold text-gray-900">
+                      Turma inteira
+                      {turmaPublicacao
+                        ? ` — ${turmaPublicacao.alunos.length} alunos`
+                        : ""}
+                    </p>
+                  ) : alunosPublicacao.length >
+                    0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {alunosPublicacao.map(
+                        (
+                          aluno,
+                        ) => (
+                          <span
+                            key={
+                              aluno.id
+                            }
+                            className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700"
+                          >
+                            {
+                              aluno.nome
+                            }
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-gray-600">
+                      Alunos específicos
+                    </p>
+                  )}
+                </div>
+
+                {aplicacao.observacoes && (
+                  <div className="rounded-lg border border-gray-200 bg-white p-5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Orientações enviadas
+                    </p>
+
+                    <p className="mt-2 leading-6 text-gray-700">
+                      {
+                        aplicacao.observacoes
+                      }
+                    </p>
+                  </div>
+                )}
+
+                <div className="border-t border-gray-200 pt-5">
+                  <button
+                    type="button"
+                    onClick={
+                      handleFavoritar
+                    }
+                    aria-pressed={
+                      isFavorita
+                    }
+                    className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                  >
+                    {isFavorita
+                      ? "★ Salva nos Favoritos"
+                      : "☆ Salvar nos Favoritos"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   onClick={
-                    handleAplicar
+                    handleFavoritar
                   }
-                  disabled={
-                    !podeAplicar
+                  aria-pressed={
+                    isFavorita
                   }
-                  className={[
-                    "min-h-11 rounded-lg px-6 py-3",
-                    "font-semibold transition",
-                    "focus:outline-none focus:ring-2",
-                    "focus:ring-indigo-500 focus:ring-offset-2",
-
-                    podeAplicar
-                      ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                      : "cursor-not-allowed bg-gray-200 text-gray-500",
-                  ].join(
-                    " ",
-                  )}
+                  className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                 >
-                  Aplicar Atividade
+                  {isFavorita
+                    ? "★ Salva nos Favoritos"
+                    : "☆ Salvar nos Favoritos"}
                 </button>
 
-                {!podeAplicar && (
-                  <p className="mt-2 max-w-xs text-sm text-gray-500">
-                    {atividade.status ===
-                    "recusada"
-                      ? "Esta atividade foi recusada pela curadoria e não pode ser aplicada."
-                      : atividade.status ===
-                          "ajustes_solicitados"
-                        ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
-                        : "Esta atividade precisa ser validada antes de ser aplicada."}
-                  </p>
+                {atividade.status ===
+                "rascunho" ? (
+                  <div className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleEnviarCuradoria();
+                      }}
+                      disabled={
+                        enviandoCuradoria
+                      }
+                      className="min-h-11 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {enviandoCuradoria
+                        ? "Enviando..."
+                        : "Enviar para Curadoria"}
+                    </button>
+
+                    <p className="mt-2 max-w-xs text-sm text-gray-500">
+                      A atividade será encaminhada para a primeira análise.
+                    </p>
+                  </div>
+                ) : atividade.status ===
+                  "em_analise" ? (
+                  <div className="text-right">
+                    <span className="inline-flex min-h-11 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-3 font-semibold text-indigo-700">
+                      Aguardando Curadoria
+                    </span>
+
+                    <p className="mt-2 max-w-xs text-sm text-gray-500">
+                      A atividade já foi enviada e está aguardando análise.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={
+                        handleAplicar
+                      }
+                      disabled={
+                        !podeAplicar
+                      }
+                      className={[
+                        "min-h-11 rounded-lg px-6 py-3",
+                        "font-semibold transition",
+                        "focus:outline-none focus:ring-2",
+                        "focus:ring-indigo-500 focus:ring-offset-2",
+
+                        podeAplicar
+                          ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                          : "cursor-not-allowed bg-gray-200 text-gray-500",
+                      ].join(
+                        " ",
+                      )}
+                    >
+                      Aplicar Atividade
+                    </button>
+
+                    {!podeAplicar && (
+                      <p className="mt-2 max-w-xs text-sm text-gray-500">
+                        {atividade.status ===
+                        "recusada"
+                          ? "Esta atividade foi recusada pela curadoria e não pode ser aplicada."
+                          : atividade.status ===
+                              "ajustes_solicitados"
+                            ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
+                            : "Esta atividade precisa ser validada antes de ser aplicada."}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
+            )}
           </footer>
         </article>
       </div>

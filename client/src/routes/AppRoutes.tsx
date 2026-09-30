@@ -1,37 +1,123 @@
+/*
+ * Arquivo central de rotas do Omnia.
+ *
+ * Organiza as páginas compartilhadas e as áreas específicas
+ * de professor, psicólogo, aluno e administração.
+ */
+
 import {
   Navigate,
   Route,
   Routes,
 } from "react-router-dom";
 
-import { SistemaLayout } from "../components/shared/SistemaLayout";
+import {
+  SistemaLayout,
+} from "../components/shared/SistemaLayout";
 
-import { PaginaNaoEncontrada } from "../pages/comum/PaginaNaoEncontrada";
+import {
+  PaginaNaoEncontrada,
+} from "../pages/comum/PaginaNaoEncontrada";
 
-import { PainelAdministrativoPage } from "../pages/administracao/PainelAdministrativoPage";
+import {
+  PainelAdministrativoPage,
+} from "../pages/administracao/PainelAdministrativoPage";
 
-import { AplicarAtividadePage } from "../pages/professor/AplicarAtividadePage";
-import { AjustarAtividadePage } from "../pages/professor/AjustarAtividadePage";
-import { ConfirmacaoEnvioPage } from "../pages/professor/ConfirmacaoEnvioPage";
-import { DetalhesAtividadePage } from "../pages/professor/DetalhesAtividadePage";
-import { ErroSalvarAtividadePage } from "../pages/professor/ErroSalvarAtividadePage";
-import { MinhasAtividadesPage } from "../pages/professor/MinhasAtividadesPage";
+import {
+  DashboardProfessorPage,
+} from "../pages/professor/DashboardProfessorPage";
 
-import { FilaDeCuradoriaPage } from "../pages/psicologo/FilaDeCuradoriaPage";
-import { HistoricoValidacoesPage } from "../pages/psicologo/HistoricoValidacoesPage";
-import { RevisaoAtividadePage } from "../pages/psicologo/RevisaoAtividadePage";
-import { SolicitarAjustesPage } from "../pages/psicologo/SolicitarAjustesPage";
+import {
+  MinhasTurmasPage,
+} from "../pages/professor/MinhasTurmasPage";
 
-import { ExecutarAtividadePage } from "../pages/aluno/ExecutarAtividadePage";
-import { FeedbackAtividadePage } from "../pages/aluno/FeedbackAtividadePage";
-import { PainelAlunoPage } from "../pages/aluno/PainelAlunoPage";
+import {
+  DetalhesTurmaPage,
+} from "../pages/professor/DetalhesTurmaPage";
 
-import { CentralNotificacoesPage } from "../pages/comum/CentralNotificacoesPage";
-import { ConversasPage } from "../pages/comum/ConversasPage";
-import { PainelInteligentePage } from "../pages/comum/PainelInteligentePage";
-import { PerfilContaPage } from "../pages/comum/PerfilContaPage";
-import { RecomendacaoInteligentePage } from "../pages/comum/RecomendacaoInteligentePage";
+import {
+  DetalhesAlunoPage,
+} from "../pages/professor/DetalhesAlunoPage";
 
+import {
+  AlunosAcompanhamentoPage,
+} from "../pages/professor/AlunosAcompanhamentoPage";
+
+import {
+  AplicarAtividadePage,
+} from "../pages/professor/AplicarAtividadePage";
+
+import {
+  AjustarAtividadePage,
+} from "../pages/professor/AjustarAtividadePage";
+
+import {
+  ConfirmacaoEnvioPage,
+} from "../pages/professor/ConfirmacaoEnvioPage";
+
+import {
+  DetalhesAtividadePage,
+} from "../pages/professor/DetalhesAtividadePage";
+
+import {
+  ErroSalvarAtividadePage,
+} from "../pages/professor/ErroSalvarAtividadePage";
+
+import {
+  MinhasAtividadesPage,
+} from "../pages/professor/MinhasAtividadesPage";
+
+import {
+  FilaDeCuradoriaPage,
+} from "../pages/psicologo/FilaDeCuradoriaPage";
+
+import {
+  HistoricoValidacoesPage,
+} from "../pages/psicologo/HistoricoValidacoesPage";
+
+import {
+  RevisaoAtividadePage,
+} from "../pages/psicologo/RevisaoAtividadePage";
+
+import {
+  SolicitarAjustesPage,
+} from "../pages/psicologo/SolicitarAjustesPage";
+
+import {
+  ExecutarAtividadePage,
+} from "../pages/aluno/ExecutarAtividadePage";
+
+import {
+  FeedbackAtividadePage,
+} from "../pages/aluno/FeedbackAtividadePage";
+
+import {
+  PainelAlunoPage,
+} from "../pages/aluno/PainelAlunoPage";
+
+import {
+  CentralNotificacoesPage,
+} from "../pages/comum/CentralNotificacoesPage";
+
+import {
+  ConversasPage,
+} from "../pages/comum/ConversasPage";
+
+import {
+  PainelInteligentePage,
+} from "../pages/comum/PainelInteligentePage";
+
+import {
+  PerfilContaPage,
+} from "../pages/comum/PerfilContaPage";
+
+import {
+  RecomendacaoInteligentePage,
+} from "../pages/comum/RecomendacaoInteligentePage";
+
+/*
+ * Define todas as rotas disponíveis no front-end.
+ */
 export function AppRoutes() {
   return (
     <Routes>
@@ -40,6 +126,7 @@ export function AppRoutes() {
           <SistemaLayout />
         }
       >
+        {/* Rota inicial direciona para o Painel Inteligente. */}
         <Route
           path="/"
           element={
@@ -50,6 +137,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Dashboard Inteligente será desenvolvido na Etapa 08. */}
         <Route
           path="/painel"
           element={
@@ -57,6 +145,47 @@ export function AppRoutes() {
           }
         />
 
+        {/* Dashboard específico do professor. */}
+        <Route
+          path="/professor/painel"
+          element={
+            <DashboardProfessorPage />
+          }
+        />
+
+        {/* Gestão de Turmas do professor. */}
+        <Route
+          path="/professor/turmas"
+          element={
+            <MinhasTurmasPage />
+          }
+        />
+
+        {/* Visualização dos alunos pertencentes a uma turma. */}
+        <Route
+          path="/professor/turmas/:id"
+          element={
+            <DetalhesTurmaPage />
+          }
+        />
+
+        {/* Visualização individual de um aluno da turma. */}
+        <Route
+          path="/professor/turmas/:id/alunos/:alunoId"
+          element={
+            <DetalhesAlunoPage />
+          }
+        />
+
+        {/* Lista somente os alunos marcados para acompanhamento. */}
+        <Route
+          path="/professor/acompanhamento"
+          element={
+            <AlunosAcompanhamentoPage />
+          }
+        />
+
+        {/* Lista de atividades do professor. */}
         <Route
           path="/professor/atividades"
           element={
@@ -64,6 +193,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Detalhes de uma atividade do professor. */}
         <Route
           path="/professor/atividades/:id"
           element={
@@ -71,6 +201,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Correção de uma atividade com ajustes solicitados. */}
         <Route
           path="/professor/atividades/:id/ajustes"
           element={
@@ -78,6 +209,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Aplicação de uma atividade validada. */}
         <Route
           path="/professor/atividades/:id/aplicar"
           element={
@@ -85,6 +217,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Confirmação de aplicação realizada com sucesso. */}
         <Route
           path="/professor/atividades/:id/aplicar/sucesso"
           element={
@@ -92,6 +225,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Estado de erro durante a aplicação da atividade. */}
         <Route
           path="/professor/atividades/:id/aplicar/erro"
           element={
@@ -99,6 +233,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Fila de atividades aguardando Curadoria. */}
         <Route
           path="/psicologo/curadoria"
           element={
@@ -106,6 +241,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Revisão de uma atividade pela Curadoria. */}
         <Route
           path="/psicologo/curadoria/:id"
           element={
@@ -113,6 +249,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Solicitação de ajustes pela Curadoria. */}
         <Route
           path="/psicologo/curadoria/:id/ajustes"
           element={
@@ -120,6 +257,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Histórico de validações realizadas. */}
         <Route
           path="/psicologo/historico"
           element={
@@ -127,6 +265,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Dashboard do aluno. */}
         <Route
           path="/aluno/painel"
           element={
@@ -134,6 +273,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Execução de uma atividade pelo aluno. */}
         <Route
           path="/aluno/atividades/:id/executar"
           element={
@@ -141,6 +281,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Feedback de uma atividade finalizada. */}
         <Route
           path="/aluno/atividades/:id/feedback"
           element={
@@ -148,6 +289,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Recomendações inteligentes — somente o front pertence à Pessoa 3. */}
         <Route
           path="/recomendacoes"
           element={
@@ -155,6 +297,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Painel administrativo mantido conforme estrutura existente. */}
         <Route
           path="/administracao"
           element={
@@ -162,6 +305,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Perfil e conta mantidos conforme estrutura existente. */}
         <Route
           path="/perfil"
           element={
@@ -169,6 +313,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Central compartilhada de notificações. */}
         <Route
           path="/notificacoes"
           element={
@@ -176,6 +321,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Conversas mantidas conforme estrutura existente. */}
         <Route
           path="/conversas"
           element={
@@ -183,6 +329,7 @@ export function AppRoutes() {
           }
         />
 
+        {/* Qualquer rota desconhecida apresenta página de erro 404. */}
         <Route
           path="*"
           element={

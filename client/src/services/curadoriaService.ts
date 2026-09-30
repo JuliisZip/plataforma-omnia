@@ -18,6 +18,7 @@ import type {
 } from "../types/curadoria.types";
 
 import type {
+  AtividadeDetalhada,
   StatusAtividade,
 } from "../types/atividade.types";
 
@@ -75,6 +76,59 @@ const CHAVE_REENVIOS_MOCK =
 
 const CHAVE_NOTIFICACOES_MOCK =
   "omnia:notificacoes";
+
+/*
+ * Mesma chave utilizada pelo atividadeService para persistir
+ * as atividades criadas pelo professor. A Curadoria precisa
+ * consumir essa coleção para que novos envios apareçam na fila.
+ */
+const CHAVE_ATIVIDADES_CRIADAS_MOCK =
+  "omnia:atividades-criadas";
+
+function getAtividadesCriadasProfessorMock():
+  AtividadeDetalhada[] {
+  try {
+    const dados =
+      localStorage.getItem(
+        CHAVE_ATIVIDADES_CRIADAS_MOCK,
+      );
+
+    if (!dados) {
+      return [];
+    }
+
+    const atividades =
+      JSON.parse(dados);
+
+    return Array.isArray(atividades)
+      ? (atividades as AtividadeDetalhada[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function getFilaAtividadesCriadasMock():
+  ItemFilaCuradoria[] {
+  return getAtividadesCriadasProfessorMock()
+    .filter(
+      (atividade) =>
+        atividade.status === "em_analise",
+    )
+    .map(
+      (atividade) => ({
+        id: `curadoria-criada-${atividade.id}`,
+        atividadeId: atividade.id,
+        titulo: atividade.titulo,
+        professorNome: "Ana Martins",
+        disciplina: atividade.disciplina,
+        atipicidade: atividade.atipicidade,
+        enviadoEm: atividade.enviadaEm,
+        quantidadeReenvios:
+          getQuantidadeReenviosMock(atividade.id),
+      }),
+    );
+}
 
 function aguardar(
   tempoMilissegundos: number,
@@ -341,7 +395,12 @@ function filtrarFilaMock(
   filtros:
     FiltrosFilaCuradoria,
 ): ItemFilaCuradoria[] {
-  return mockFilaCuradoria
+  const filaCompleta = [
+    ...mockFilaCuradoria,
+    ...getFilaAtividadesCriadasMock(),
+  ];
+
+  return filaCompleta
     .filter((item) =>
       deveAparecerNaFilaMock(
         item.atividadeId,
@@ -504,6 +563,35 @@ export function getStatusAtividadePeloFluxoMock(
     );
 
   if (!ultimaValidacao) {
+    /*
+     * Se a atividade já está presente na fila da Curadoria,
+     * ela não pode continuar aparecendo como rascunho para
+     * o professor. Isso também sincroniza os mocks estáticos
+     * antigos, que já estavam na fila antes da persistência
+     * das atividades criadas pelo professor.
+     */
+    const estaNaFilaEstatica =
+      mockFilaCuradoria.some(
+        (item) =>
+          item.atividadeId ===
+          atividadeId,
+      );
+
+    const estaNaFilaCriada =
+      getAtividadesCriadasProfessorMock()
+        .some(
+          (atividade) =>
+            atividade.id === atividadeId &&
+            atividade.status === "em_analise",
+        );
+
+    if (
+      estaNaFilaEstatica ||
+      estaNaFilaCriada
+    ) {
+      return "em_analise";
+    }
+
     return null;
   }
 
@@ -572,12 +660,52 @@ export async function getAtividadeParaRevisao(
   if (USAR_MOCK) {
     await aguardar(400);
 
-    const atividadeBase =
+    let atividadeBase =
       mockAtividadesRevisao.find(
         (item) =>
           item.atividadeId ===
           atividadeId,
       );
+
+    /*
+     * Atividades criadas pelo professor não fazem parte dos
+     * mocks estáticos. Quando uma delas chega à Curadoria,
+     * convertemos seus próprios dados para o formato de revisão.
+     */
+    if (!atividadeBase) {
+      const atividadeCriada =
+        getAtividadesCriadasProfessorMock()
+          .find(
+            (item) =>
+              item.id === atividadeId,
+          );
+
+      if (atividadeCriada) {
+        atividadeBase = {
+          id: `curadoria-criada-${atividadeCriada.id}`,
+          atividadeId: atividadeCriada.id,
+          titulo: atividadeCriada.titulo,
+          professorNome: "Ana Martins",
+          disciplina: atividadeCriada.disciplina,
+          atipicidade: atividadeCriada.atipicidade,
+          enviadoEm: atividadeCriada.enviadaEm,
+          quantidadeReenvios:
+            getQuantidadeReenviosMock(atividadeCriada.id),
+          nivelEnsino: atividadeCriada.nivelEnsino,
+          tempoEstimadoMinutos:
+            atividadeCriada.tempoEstimadoMinutos,
+          descricao: atividadeCriada.descricao,
+          objetivosAprendizagem:
+            atividadeCriada.objetivosAprendizagem,
+          instrucoesAplicacao:
+            atividadeCriada.instrucoesAplicacao,
+          adaptacoesPropostas: [],
+          anexos: atividadeCriada.anexos,
+          historicoRevisoes:
+            getValidacoesAtividadeMock(atividadeCriada.id),
+        };
+      }
+    }
 
     if (!atividadeBase) {
       throw new Error(

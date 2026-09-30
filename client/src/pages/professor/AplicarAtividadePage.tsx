@@ -1,5 +1,10 @@
 /*
- * Página utilizada pelo professor para aplicar uma atividade validada. Permite escolher turma e alunos, definir período de disponibilização, observações e notificação antes de enviar a aplicação.
+ * Página utilizada pelo professor para aplicar uma atividade validada.
+ *
+ * Permite escolher turma e alunos, definir período de disponibilização,
+ * observações e notificação antes de enviar a aplicação.
+ *
+ * Uma atividade que já possui publicação não pode ser aplicada novamente.
  */
 
 import {
@@ -20,14 +25,19 @@ import {
   getRascunhoAplicacao,
 } from "../../utils/rascunhoAplicacaoAtividade";
 
-import { useTituloPagina } from "../../hooks/useTituloPagina";
+import {
+  useTituloPagina,
+} from "../../hooks/useTituloPagina";
 
 import {
   applyAtividade,
+  getAplicacaoAtividade,
   getAtividadeById,
 } from "../../services/atividadeService";
 
-import { getTurmas } from "../../services/turmaService";
+import {
+  getTurmas,
+} from "../../services/turmaService";
 
 import type {
   AplicarAtividadePayload,
@@ -46,157 +56,253 @@ interface ErrosFormulario {
   dataEncerramento?: string;
 }
 
-/* Página de aplicação da atividade */
 export function AplicarAtividadePage() {
-  useTituloPagina("Aplicar Atividade");
+  useTituloPagina(
+    "Aplicar Atividade",
+  );
 
-  const { id } = useParams<{
+  const {
+    id,
+  } = useParams<{
     id: string;
   }>();
 
-  const navigate = useNavigate();
+  const navigate =
+    useNavigate();
 
-  const location = useLocation();
+  const location =
+    useLocation();
 
   const state =
     location.state as
       | {
-          rascunho?: AplicarAtividadePayload;
+          rascunho?:
+            AplicarAtividadePayload;
         }
       | null;
 
   const rascunhoInicial =
     state?.rascunho ??
     (id
-      ? getRascunhoAplicacao(id)
+      ? getRascunhoAplicacao(
+          id,
+        )
       : null);
 
   const [
     atividade,
     setAtividade,
-  ] = useState<AtividadeDetalhada | null>(null);
+  ] =
+    useState<
+      AtividadeDetalhada | null
+    >(null);
 
   const [
     turmas,
     setTurmas,
-  ] = useState<Turma[]>([]);
+  ] =
+    useState<Turma[]>([]);
+
+  const [
+    jaPublicada,
+    setJaPublicada,
+  ] =
+    useState(false);
 
   const [
     turmaId,
     setTurmaId,
-  ] = useState( rascunhoInicial?.turmaId ?? "",);
+  ] =
+    useState(
+      rascunhoInicial?.turmaId ??
+        "",
+    );
 
   const [
     tipoDestinatario,
     setTipoDestinatario,
-  ] = useState<TipoDestinatario>(
-    rascunhoInicial
-    ?.tipoDestinatario ??
-    "turma_completa",
-  );
+  ] =
+    useState<TipoDestinatario>(
+      rascunhoInicial
+        ?.tipoDestinatario ??
+        "turma_completa",
+    );
 
   const [
     alunosIds,
     setAlunosIds,
-  ] = useState<string[]>(rascunhoInicial
-    ?.alunosIds ?? [],);
+  ] =
+    useState<string[]>(
+      rascunhoInicial
+        ?.alunosIds ?? [],
+    );
 
   const [
     dataInicio,
     setDataInicio,
-  ] = useState( rascunhoInicial?.dataInicio ??
-    "",);
+  ] =
+    useState(
+      rascunhoInicial
+        ?.dataInicio ?? "",
+    );
 
   const [
     dataEncerramento,
     setDataEncerramento,
-  ] = useState(rascunhoInicial
-    ?.dataEncerramento ?? "",);
+  ] =
+    useState(
+      rascunhoInicial
+        ?.dataEncerramento ?? "",
+    );
 
   const [
     observacoes,
     setObservacoes,
-  ] = useState(rascunhoInicial
-    ?.observacoes ?? "",);
+  ] =
+    useState(
+      rascunhoInicial
+        ?.observacoes ?? "",
+    );
 
   const [
     enviarNotificacao,
     setEnviarNotificacao,
-  ] = useState(rascunhoInicial
-    ?.enviarNotificacao ??
-    true,);
+  ] =
+    useState(
+      rascunhoInicial
+        ?.enviarNotificacao ??
+        true,
+    );
 
   const [
     erros,
     setErros,
-  ] = useState<ErrosFormulario>({});
+  ] =
+    useState<ErrosFormulario>(
+      {},
+    );
 
   const [
     isLoading,
     setIsLoading,
-  ] = useState(true);
+  ] =
+    useState(true);
 
   const [
     isSubmitting,
     setIsSubmitting,
-  ] = useState(false);
+  ] =
+    useState(false);
 
   const [
     hasError,
     setHasError,
-  ] = useState(false);
+  ] =
+    useState(false);
 
-  /* Carrega atividade, turmas e rascunho */
+  /*
+   * Carrega:
+   * - atividade;
+   * - turmas;
+   * - publicação existente.
+   */
   const carregarDados =
-    useCallback(async () => {
-      if (!id) {
-        setHasError(true);
-        setIsLoading(false);
-        return;
-      }
+    useCallback(
+      async () => {
+        if (!id) {
+          setHasError(
+            true,
+          );
 
-      try {
-        setIsLoading(true);
-        setHasError(false);
+          setIsLoading(
+            false,
+          );
 
-        const [
-          atividadeResultado,
-          turmasResultado,
-        ] = await Promise.all([
-          getAtividadeById(id),
-          getTurmas(),
-        ]);
+          return;
+        }
 
-        setAtividade(atividadeResultado);
-        setTurmas(turmasResultado);
-      } catch {
-        setHasError(true);
-      } finally {
-        setIsLoading(false);
-      }
-    }, [id]);
+        try {
+          setIsLoading(
+            true,
+          );
 
-  /* Carrega dados ao abrir a página */
-  useEffect(() => {
-    void carregarDados();
-  }, [carregarDados]);
+          setHasError(
+            false,
+          );
+
+          const [
+            atividadeResultado,
+            turmasResultado,
+            aplicacaoExistente,
+          ] =
+            await Promise.all([
+              getAtividadeById(
+                id,
+              ),
+
+              getTurmas(),
+
+              getAplicacaoAtividade(
+                id,
+              ),
+            ]);
+
+          setAtividade(
+            atividadeResultado,
+          );
+
+          setTurmas(
+            turmasResultado,
+          );
+
+          setJaPublicada(
+            Boolean(
+              aplicacaoExistente,
+            ),
+          );
+        } catch {
+          setHasError(
+            true,
+          );
+        } finally {
+          setIsLoading(
+            false,
+          );
+        }
+      },
+      [
+        id,
+      ],
+    );
+
+  useEffect(
+    () => {
+      void carregarDados();
+    },
+    [
+      carregarDados,
+    ],
+  );
 
   const turmaSelecionada =
     turmas.find(
       (turma) =>
-        turma.id === turmaId,
+        turma.id ===
+        turmaId,
     );
 
-  /* Seleciona ou remove aluno */
   function toggleAluno(
     alunoId: string,
   ) {
     setAlunosIds(
       (idsAtuais) =>
-        idsAtuais.includes(alunoId)
+        idsAtuais.includes(
+          alunoId,
+        )
           ? idsAtuais.filter(
               (idAtual) =>
-                idAtual !== alunoId,
+                idAtual !==
+                alunoId,
             )
           : [
               ...idsAtuais,
@@ -205,8 +311,8 @@ export function AplicarAtividadePage() {
     );
   }
 
-  /* Valida formulário */
-  function validarFormulario(): boolean {
+  function validarFormulario():
+    boolean {
     const novosErros:
       ErrosFormulario = {};
 
@@ -237,28 +343,33 @@ export function AplicarAtividadePage() {
     if (
       dataInicio &&
       dataEncerramento &&
-      dataEncerramento < dataInicio
+      dataEncerramento <
+        dataInicio
     ) {
       novosErros.dataEncerramento =
         "A data e hora de encerramento devem ser posteriores ao início.";
     }
 
-    setErros(novosErros);
+    setErros(
+      novosErros,
+    );
 
     return (
-      Object.keys(novosErros)
-        .length === 0
+      Object.keys(
+        novosErros,
+      ).length === 0
     );
   }
 
-  /* Envia aplicação da atividade */
   async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
+    event:
+      FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
 
     if (
       !atividade ||
+      jaPublicada ||
       !validarFormulario()
     ) {
       return;
@@ -266,8 +377,11 @@ export function AplicarAtividadePage() {
 
     const payload:
       AplicarAtividadePayload = {
-        atividadeId: atividade.id,
+        atividadeId:
+          atividade.id,
+
         turmaId,
+
         tipoDestinatario,
 
         alunosIds:
@@ -277,7 +391,9 @@ export function AplicarAtividadePage() {
             : [],
 
         dataInicio,
+
         dataEncerramento,
+
         observacoes:
           observacoes.trim() ||
           undefined,
@@ -286,7 +402,9 @@ export function AplicarAtividadePage() {
       };
 
     try {
-      setIsSubmitting(true);
+      setIsSubmitting(
+        true,
+      );
 
       await applyAtividade(
         payload,
@@ -301,12 +419,38 @@ export function AplicarAtividadePage() {
         {
           state: {
             payload,
+
             turmaNome:
-              turmaSelecionada?.nome,
+              turmaSelecionada
+                ?.nome,
           },
         },
       );
-    } catch {
+    } catch (
+      error
+    ) {
+      /*
+       * Se outra ação já tiver publicado a atividade,
+       * retornamos aos detalhes em vez de abrir o fluxo
+       * de erro genérico.
+       */
+      if (
+        error instanceof
+          Error &&
+        error.message ===
+          "ATIVIDADE_JA_PUBLICADA"
+      ) {
+        navigate(
+          `/professor/atividades/${atividade.id}`,
+          {
+            replace:
+              true,
+          },
+        );
+
+        return;
+      }
+
       navigate(
         `/professor/atividades/${atividade.id}/aplicar/erro`,
         {
@@ -316,7 +460,9 @@ export function AplicarAtividadePage() {
         },
       );
     } finally {
-      setIsSubmitting(false);
+      setIsSubmitting(
+        false,
+      );
     }
   }
 
@@ -344,7 +490,6 @@ export function AplicarAtividadePage() {
             Não foi possível carregar a atividade
           </h1>
 
-          {/* Botão para voltar às atividades */}
           <button
             type="button"
             onClick={() => {
@@ -355,6 +500,42 @@ export function AplicarAtividadePage() {
             className="mt-6 rounded-lg bg-red-700 px-5 py-3 font-semibold text-white"
           >
             Voltar para Minhas Atividades
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  /*
+   * Bloqueia acesso direto à página de aplicação
+   * quando a atividade já foi publicada.
+   */
+  if (jaPublicada) {
+    return (
+      <main className="px-4 py-8 sm:px-8">
+        <section className="mx-auto max-w-5xl rounded-xl border border-indigo-200 bg-indigo-50 p-8 text-center">
+          <h1 className="text-xl font-bold text-indigo-950">
+            Esta atividade já foi publicada
+          </h1>
+
+          <p className="mt-2 text-indigo-800">
+            A atividade já foi disponibilizada e não pode ser aplicada novamente.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              navigate(
+                `/professor/atividades/${atividade.id}`,
+                {
+                  replace:
+                    true,
+                },
+              );
+            }}
+            className="mt-6 min-h-11 rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700"
+          >
+            Ver Publicação
           </button>
         </section>
       </main>
@@ -376,7 +557,6 @@ export function AplicarAtividadePage() {
             Apenas atividades validadas podem ser disponibilizadas aos alunos.
           </p>
 
-          {/* Botão para voltar aos detalhes */}
           <button
             type="button"
             onClick={() => {
@@ -396,7 +576,6 @@ export function AplicarAtividadePage() {
   return (
     <main className="px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
-        {/* Botão para voltar aos detalhes */}
         <button
           type="button"
           onClick={() => {
@@ -437,9 +616,10 @@ export function AplicarAtividadePage() {
           </p>
         </section>
 
-        {/* Formulário de aplicação da atividade */}
         <form
-          onSubmit={handleSubmit}
+          onSubmit={
+            handleSubmit
+          }
           className="space-y-6"
           noValidate
         >
@@ -457,12 +637,19 @@ export function AplicarAtividadePage() {
 
             <select
               id="turma"
-              value={turmaId}
-              onChange={(event) => {
+              value={
+                turmaId
+              }
+              onChange={(
+                event,
+              ) => {
                 setTurmaId(
                   event.target.value,
                 );
-                setAlunosIds([]);
+
+                setAlunosIds(
+                  [],
+                );
               }}
               className="mt-2 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-4"
             >
@@ -473,8 +660,12 @@ export function AplicarAtividadePage() {
               {turmas.map(
                 (turma) => (
                   <option
-                    key={turma.id}
-                    value={turma.id}
+                    key={
+                      turma.id
+                    }
+                    value={
+                      turma.id
+                    }
                   >
                     {turma.nome} —{" "}
                     {
@@ -488,7 +679,9 @@ export function AplicarAtividadePage() {
 
             {erros.turmaId && (
               <p className="mt-2 text-sm text-red-600">
-                {erros.turmaId}
+                {
+                  erros.turmaId
+                }
               </p>
             )}
 
@@ -506,7 +699,10 @@ export function AplicarAtividadePage() {
                       setTipoDestinatario(
                         "turma_completa",
                       );
-                      setAlunosIds([]);
+
+                      setAlunosIds(
+                        [],
+                      );
                     }}
                   />
 
@@ -615,8 +811,12 @@ export function AplicarAtividadePage() {
                 <input
                   id="data-inicio"
                   type="datetime-local"
-                  value={dataInicio}
-                  onChange={(event) => {
+                  value={
+                    dataInicio
+                  }
+                  onChange={(
+                    event,
+                  ) => {
                     setDataInicio(
                       event.target.value,
                     );
@@ -647,7 +847,9 @@ export function AplicarAtividadePage() {
                   value={
                     dataEncerramento
                   }
-                  onChange={(event) => {
+                  onChange={(
+                    event,
+                  ) => {
                     setDataEncerramento(
                       event.target.value,
                     );
@@ -682,8 +884,12 @@ export function AplicarAtividadePage() {
               id="observacoes"
               rows={5}
               maxLength={500}
-              value={observacoes}
-              onChange={(event) => {
+              value={
+                observacoes
+              }
+              onChange={(
+                event,
+              ) => {
                 setObservacoes(
                   event.target.value,
                 );
@@ -702,7 +908,9 @@ export function AplicarAtividadePage() {
                 checked={
                   enviarNotificacao
                 }
-                onChange={(event) => {
+                onChange={(
+                  event,
+                ) => {
                   setEnviarNotificacao(
                     event.target.checked,
                   );
@@ -722,7 +930,6 @@ export function AplicarAtividadePage() {
           </section>
 
           <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
-            {/* Botão para cancelar aplicação */}
             <button
               type="button"
               onClick={() => {
@@ -735,10 +942,11 @@ export function AplicarAtividadePage() {
               Cancelar
             </button>
 
-            {/* Botão para aplicar atividade */}
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={
+                isSubmitting
+              }
               className="min-h-11 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-400"
             >
               {isSubmitting

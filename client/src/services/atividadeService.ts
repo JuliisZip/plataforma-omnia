@@ -3,10 +3,16 @@
  *
  * Durante o desenvolvimento com mocks:
  * - consulta atividades;
- * - aplica os estados definidos pela curadoria;
+ * - cria atividades em rascunho;
+ * - persiste atividades criadas pelo professor;
+ * - envia rascunhos para a Curadoria;
+ * - aplica os estados definidos pela Curadoria;
  * - recupera conteúdos corrigidos;
  * - aplica atividades para turmas ou alunos;
  * - persiste aplicações para consumo da área do aluno;
+ * - identifica atividades já publicadas;
+ * - consulta os dados de publicação;
+ * - impede publicação duplicada;
  * - cria notificações para alunos quando solicitado.
  */
 
@@ -31,9 +37,35 @@ import type {
   AplicarAtividadePayload,
   Atividade,
   AtividadeDetalhada,
+  Atipicidade,
   FiltrosAtividade,
   TipoDestinatario,
 } from "../types/atividade.types";
+
+/*
+ * Dados recebidos pelo formulário de criação.
+ */
+export interface CriarAtividadeRascunhoPayload {
+  titulo: string;
+
+  disciplina: string;
+
+  nivelEnsino: string;
+
+  tempoEstimadoMinutos:
+    number;
+
+  atipicidade:
+    Atipicidade;
+
+  descricao: string;
+
+  objetivosAprendizagem:
+    string[];
+
+  instrucoesAplicacao:
+    string[];
+}
 
 interface RespostaAtividades {
   success: boolean;
@@ -63,13 +95,13 @@ interface RespostaAplicacao {
 }
 
 /*
- * Formato persistido para que o Dashboard do Aluno
- * consiga identificar a atividade aplicada.
+ * Formato persistido de uma publicação/aplicação.
  */
-interface AplicacaoAtividadeSalvaMock {
+export interface AplicacaoAtividadeSalvaMock {
   id: string;
 
   atividadeId: string;
+
   turmaId: string;
 
   tipoDestinatario:
@@ -78,6 +110,7 @@ interface AplicacaoAtividadeSalvaMock {
   alunosIds: string[];
 
   dataInicio: string;
+
   dataEncerramento: string;
 
   observacoes?: string;
@@ -102,12 +135,20 @@ const SIMULAR_ERRO_APLICACAO =
 const CHAVE_APLICACOES_MOCK =
   "omnia:aplicacoes-atividades";
 
-/* Simula o tempo de resposta da API. */
+const CHAVE_ATIVIDADES_CRIADAS_MOCK =
+  "omnia:atividades-criadas";
+
+/*
+ * Simula o tempo de resposta da API.
+ */
 function aguardar(
-  tempoMilissegundos: number,
+  tempoMilissegundos:
+    number,
 ): Promise<void> {
   return new Promise(
-    (resolve) => {
+    (
+      resolve,
+    ) => {
       window.setTimeout(
         resolve,
         tempoMilissegundos,
@@ -116,7 +157,257 @@ function aguardar(
   );
 }
 
-/* Lê as aplicações já realizadas pelo professor. */
+/* =========================================================
+ * ATIVIDADES CRIADAS PELO PROFESSOR
+ * ========================================================= */
+
+/*
+ * Lê as atividades criadas pelo professor.
+ */
+function getAtividadesCriadasMock():
+  AtividadeDetalhada[] {
+  try {
+    const dados =
+      localStorage.getItem(
+        CHAVE_ATIVIDADES_CRIADAS_MOCK,
+      );
+
+    if (!dados) {
+      return [];
+    }
+
+    const atividades =
+      JSON.parse(
+        dados,
+      );
+
+    if (
+      !Array.isArray(
+        atividades,
+      )
+    ) {
+      return [];
+    }
+
+    return atividades as AtividadeDetalhada[];
+  } catch {
+    return [];
+  }
+}
+
+/*
+ * Persiste todas as atividades criadas.
+ */
+function salvarAtividadesCriadasMock(
+  atividades:
+    AtividadeDetalhada[],
+): void {
+  localStorage.setItem(
+    CHAVE_ATIVIDADES_CRIADAS_MOCK,
+    JSON.stringify(
+      atividades,
+    ),
+  );
+}
+
+/*
+ * Cria uma atividade.
+ *
+ * Toda nova atividade nasce como rascunho.
+ */
+export async function criarAtividadeRascunho(
+  payload:
+    CriarAtividadeRascunhoPayload,
+): Promise<AtividadeDetalhada> {
+  if (USAR_MOCK) {
+    await aguardar(
+      400,
+    );
+
+    const agora =
+      new Date()
+        .toISOString();
+
+    const novaAtividade:
+      AtividadeDetalhada = {
+        id:
+          crypto.randomUUID(),
+
+        titulo:
+          payload.titulo,
+
+        disciplina:
+          payload.disciplina,
+
+        nivelEnsino:
+          payload.nivelEnsino,
+
+        tempoEstimadoMinutos:
+          payload.tempoEstimadoMinutos,
+
+        atipicidade:
+          payload.atipicidade,
+
+        status:
+          "rascunho",
+
+        enviadaEm:
+          agora,
+
+        descricao:
+          payload.descricao,
+
+        objetivosAprendizagem:
+          payload.objetivosAprendizagem,
+
+        instrucoesAplicacao:
+          payload.instrucoesAplicacao,
+
+        anexos:
+          [],
+      };
+
+    const atividades =
+      getAtividadesCriadasMock();
+
+    const novasAtividades = [
+      ...atividades,
+      novaAtividade,
+    ];
+
+    salvarAtividadesCriadasMock(
+      novasAtividades,
+    );
+
+    return novaAtividade;
+  }
+
+  const response =
+    await api.post<{
+      success: boolean;
+
+      data:
+        AtividadeDetalhada;
+
+      message?: string;
+    }>(
+      "/atividades",
+      payload,
+    );
+
+  return response.data.data;
+}
+
+/*
+ * Envia um rascunho para a Curadoria.
+ *
+ * Fluxo:
+ *
+ * rascunho
+ *    ↓
+ * em_analise
+ *
+ * No mock, a alteração é persistida no localStorage.
+ */
+export async function enviarAtividadeParaCuradoria(
+  atividadeRecebida:
+    AtividadeDetalhada,
+): Promise<AtividadeDetalhada> {
+  const atividadeId =
+    atividadeRecebida.id;
+
+  if (USAR_MOCK) {
+    await aguardar(
+      500,
+    );
+
+    const atividades =
+      getAtividadesCriadasMock();
+
+    const atividadePersistida =
+      atividades.find(
+        (
+          atividade,
+        ) =>
+          atividade.id ===
+          atividadeId,
+      );
+
+    /*
+     * A página de detalhes já possui a atividade completa.
+     * Se, por qualquer inconsistência anterior do mock, o registro
+     * não estiver mais presente na coleção persistida, usamos o
+     * próprio rascunho carregado pela página como fonte e o
+     * persistimos novamente. Isso mantém um único ID durante todo
+     * o fluxo e evita o falso ATIVIDADE_NAO_ENCONTRADA.
+     */
+    const atividadeAtual =
+      atividadePersistida ??
+      atividadeRecebida;
+
+    if (
+      atividadeAtual.status !==
+      "rascunho"
+    ) {
+      throw new Error(
+        "ATIVIDADE_NAO_E_RASCUNHO",
+      );
+    }
+
+    const atividadeAtualizada:
+      AtividadeDetalhada = {
+        ...atividadeAtual,
+
+        status:
+          "em_analise",
+
+        enviadaEm:
+          new Date()
+            .toISOString(),
+      };
+
+    const novasAtividades =
+      atividadePersistida
+        ? atividades.map(
+            (
+              atividade,
+            ) =>
+              atividade.id ===
+              atividadeId
+                ? atividadeAtualizada
+                : atividade,
+          )
+        : [
+            ...atividades,
+            atividadeAtualizada,
+          ];
+
+    salvarAtividadesCriadasMock(
+      novasAtividades,
+    );
+
+    return atividadeAtualizada;
+  }
+
+  const response =
+    await api.patch<{
+      success: boolean;
+
+      data:
+        AtividadeDetalhada;
+
+      message?: string;
+    }>(
+      `/atividades/${atividadeId}/enviar-curadoria`,
+    );
+
+  return response.data.data;
+}
+
+/* =========================================================
+ * APLICAÇÕES / PUBLICAÇÕES
+ * ========================================================= */
+
 function getAplicacoesMock():
   AplicacaoAtividadeSalvaMock[] {
   try {
@@ -129,15 +420,25 @@ function getAplicacoesMock():
       return [];
     }
 
-    return JSON.parse(
-      dados,
-    ) as AplicacaoAtividadeSalvaMock[];
+    const aplicacoes =
+      JSON.parse(
+        dados,
+      );
+
+    if (
+      !Array.isArray(
+        aplicacoes,
+      )
+    ) {
+      return [];
+    }
+
+    return aplicacoes as AplicacaoAtividadeSalvaMock[];
   } catch {
     return [];
   }
 }
 
-/* Persiste uma nova aplicação realizada pelo professor. */
 function salvarAplicacaoMock(
   aplicacao:
     AplicacaoAtividadeSalvaMock,
@@ -145,19 +446,115 @@ function salvarAplicacaoMock(
   const aplicacoes =
     getAplicacoesMock();
 
-  aplicacoes.push(
+  const novasAplicacoes = [
+    ...aplicacoes,
     aplicacao,
-  );
+  ];
 
   localStorage.setItem(
     CHAVE_APLICACOES_MOCK,
     JSON.stringify(
-      aplicacoes,
+      novasAplicacoes,
     ),
   );
 }
 
-/* Aplica o status mais recente definido pelo fluxo da curadoria. */
+/*
+ * Retorna a publicação de uma atividade.
+ */
+export async function getAplicacaoAtividade(
+  atividadeId:
+    string,
+): Promise<
+  AplicacaoAtividadeSalvaMock | null
+> {
+  if (USAR_MOCK) {
+    await aguardar(
+      150,
+    );
+
+    const aplicacoes =
+      getAplicacoesMock();
+
+    return (
+      aplicacoes.find(
+        (
+          aplicacao,
+        ) =>
+          aplicacao.atividadeId ===
+          atividadeId,
+      ) ?? null
+    );
+  }
+
+  return null;
+}
+
+/*
+ * Retorna os IDs das atividades publicadas.
+ */
+export async function getIdsAtividadesPublicadas():
+  Promise<string[]> {
+  if (USAR_MOCK) {
+    await aguardar(
+      150,
+    );
+
+    const aplicacoes =
+      getAplicacoesMock();
+
+    return Array.from(
+      new Set(
+        aplicacoes.map(
+          (
+            aplicacao,
+          ) =>
+            aplicacao.atividadeId,
+        ),
+      ),
+    );
+  }
+
+  return [];
+}
+
+/*
+ * Retorna somente atividades publicadas.
+ */
+export async function getAtividadesPublicadas():
+  Promise<Atividade[]> {
+  if (USAR_MOCK) {
+    const [
+      atividades,
+      idsPublicadas,
+    ] =
+      await Promise.all([
+        getAtividades(),
+        getIdsAtividadesPublicadas(),
+      ]);
+
+    const ids =
+      new Set(
+        idsPublicadas,
+      );
+
+    return atividades.filter(
+      (
+        atividade,
+      ) =>
+        ids.has(
+          atividade.id,
+        ),
+    );
+  }
+
+  return [];
+}
+
+/* =========================================================
+ * CURADORIA
+ * ========================================================= */
+
 function aplicarFluxoCuradoria(
   atividade:
     Atividade,
@@ -179,7 +576,6 @@ function aplicarFluxoCuradoria(
   };
 }
 
-/* Aplica status e conteúdo corrigido aos detalhes da atividade. */
 function aplicarFluxoCuradoriaDetalhado(
   atividade:
     AtividadeDetalhada,
@@ -218,17 +614,33 @@ function aplicarFluxoCuradoriaDetalhado(
   };
 }
 
-/* Aplica busca e filtros na listagem mock do professor. */
+/* =========================================================
+ * LISTAGEM
+ * ========================================================= */
+
+function getTodasAtividadesMock():
+  Atividade[] {
+  const atividadesCriadas =
+    getAtividadesCriadasMock();
+
+  return [
+    ...mockAtividades,
+    ...atividadesCriadas,
+  ];
+}
+
 function filtrarAtividadesMock(
   filtros:
     FiltrosAtividade,
 ): Atividade[] {
-  return mockAtividades
+  return getTodasAtividadesMock()
     .map(
       aplicarFluxoCuradoria,
     )
     .filter(
-      (atividade) => {
+      (
+        atividade,
+      ) => {
         if (
           filtros.status &&
           filtros.status !==
@@ -269,7 +681,6 @@ function filtrarAtividadesMock(
     );
 }
 
-/* Busca a listagem de atividades. */
 export async function getAtividades(
   filtros:
     FiltrosAtividade = {},
@@ -296,31 +707,67 @@ export async function getAtividades(
   return response.data.data;
 }
 
-/* Busca os detalhes completos de uma atividade. */
+/* =========================================================
+ * DETALHES
+ * ========================================================= */
+
 export async function getAtividadeById(
-  id: string,
+  id:
+    string,
 ): Promise<AtividadeDetalhada> {
   if (USAR_MOCK) {
     await aguardar(
       400,
     );
 
-    const atividade =
-      mockAtividadesDetalhadas
-        .find(
-          (item) =>
-            item.id ===
-            id,
-        );
+    /*
+     * Primeiro procura entre as atividades
+     * originais fornecidas pelos mocks.
+     */
+    const atividadeOriginal =
+      mockAtividadesDetalhadas.find(
+        (
+          item,
+        ) =>
+          item.id ===
+          id,
+      );
 
-    if (!atividade) {
+    if (
+      atividadeOriginal
+    ) {
+      return aplicarFluxoCuradoriaDetalhado(
+        atividadeOriginal,
+      );
+    }
+
+    /*
+     * Caso não seja uma atividade original,
+     * procura entre as atividades criadas
+     * pelo professor.
+     */
+    const atividadesCriadas =
+      getAtividadesCriadasMock();
+
+    const atividadeCriada =
+      atividadesCriadas.find(
+        (
+          item,
+        ) =>
+          item.id ===
+          id,
+      );
+
+    if (
+      !atividadeCriada
+    ) {
       throw new Error(
         "ATIVIDADE_NAO_ENCONTRADA",
       );
     }
 
     return aplicarFluxoCuradoriaDetalhado(
-      atividade,
+      atividadeCriada,
     );
   }
 
@@ -332,16 +779,10 @@ export async function getAtividadeById(
   return response.data.data;
 }
 
-/*
- * Aplica uma atividade.
- *
- * No mock:
- * 1. valida a simulação de erro;
- * 2. cria a aplicação;
- * 3. persiste todos os dados necessários;
- * 4. disponibiliza a aplicação para a Área do Aluno;
- * 5. cria notificação quando essa opção foi marcada.
- */
+/* =========================================================
+ * APLICAÇÃO DA ATIVIDADE
+ * ========================================================= */
+
 export async function applyAtividade(
   payload:
     AplicarAtividadePayload,
@@ -356,6 +797,28 @@ export async function applyAtividade(
     ) {
       throw new Error(
         "ERRO_SIMULADO_APLICACAO",
+      );
+    }
+
+    /*
+     * Impede que uma mesma atividade
+     * seja publicada duas vezes.
+     */
+    const aplicacaoExistente =
+      getAplicacoesMock()
+        .find(
+          (
+            aplicacao,
+          ) =>
+            aplicacao.atividadeId ===
+            payload.atividadeId,
+        );
+
+    if (
+      aplicacaoExistente
+    ) {
+      throw new Error(
+        "ATIVIDADE_JA_PUBLICADA",
       );
     }
 
@@ -397,10 +860,6 @@ export async function applyAtividade(
 
         aplicadaEm,
 
-        /*
-         * Enquanto não existe autenticação real,
-         * o perfil professor utilizado pelo mock é Ana Martins.
-         */
         professorNome:
           "Ana Martins",
       };
@@ -410,19 +869,21 @@ export async function applyAtividade(
     );
 
     /*
-     * A notificação somente é criada quando:
-     * - o professor marcou a opção;
-     * - a turma ou seleção inclui o aluno atual.
+     * Cria a notificação somente quando
+     * o professor marcou essa opção.
      */
     if (
       payload.enviarNotificacao
     ) {
       const atividade =
-        mockAtividades.find(
-          (item) =>
-            item.id ===
-            payload.atividadeId,
-        );
+        getTodasAtividadesMock()
+          .find(
+            (
+              item,
+            ) =>
+              item.id ===
+              payload.atividadeId,
+          );
 
       criarNotificacaoAtividadeDisponibilizadaAlunoMock(
         {

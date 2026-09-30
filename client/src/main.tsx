@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import App from "./App";
+import { ConfiguracoesAcessibilidadeProvider } from "./contexts/ConfiguracoesAcessibilidadeContext";
 import "./index.css";
 
 const rootElement =
@@ -16,8 +17,10 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <ConfiguracoesAcessibilidadeProvider>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </ConfiguracoesAcessibilidadeProvider>
   </StrictMode>,
 );

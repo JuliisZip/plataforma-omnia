@@ -34,37 +34,18 @@ import type {
   PerfilDestinoNotificacao,
 } from "../../types/notificacao.types";
 
+import {
+  ConfiguracoesAcessibilidadeModal,
+} from "./ConfiguracoesAcessibilidadeModal";
+
 interface ItemNavegacao {
   rotulo: string;
   rota: string;
 }
 
-const ITENS_NAVEGACAO:
-  ItemNavegacao[] = [
-    {
-      rotulo: "Painel",
-      rota: "/painel",
-    },
-
-    {
-      rotulo: "Atividades",
-      rota:
-        "/professor/atividades",
-    },
-
-    {
-      rotulo: "Curadoria",
-      rota:
-        "/psicologo/curadoria",
-    },
-
-    {
-      rotulo: "Conversas",
-      rota: "/conversas",
-    },
-  ];
-
-/* Retorna as classes visuais dos itens da navegação. */
+/*
+ * Retorna as classes visuais dos itens da navegação.
+ */
 function getClassesNavegacao(
   isActive: boolean,
 ): string {
@@ -87,6 +68,89 @@ function getClassesNavegacao(
   ].join(" ");
 }
 
+/*
+ * Retorna os itens de navegação conforme o perfil atual.
+ *
+ * Enquanto a autenticação completa não existe,
+ * mantemos as rotas já utilizadas pelo protótipo.
+ */
+function getItensNavegacao(
+  perfil:
+    PerfilDestinoNotificacao,
+): ItemNavegacao[] {
+  if (
+    perfil ===
+    "aluno"
+  ) {
+    return [
+      {
+        rotulo:
+          "Painel",
+        rota:
+          "/aluno/painel",
+      },
+
+      {
+        rotulo:
+          "Recomendações",
+        rota:
+          "/recomendacoes",
+      },
+    ];
+  }
+
+  if (
+    perfil ===
+    "psicologo"
+  ) {
+    return [
+      {
+        rotulo:
+          "Curadoria",
+        rota:
+          "/psicologo/curadoria",
+      },
+
+      {
+        rotulo:
+          "Histórico",
+        rota:
+          "/psicologo/historico",
+      },
+    ];
+  }
+
+  return [
+    {
+      rotulo:
+        "Painel",
+      rota:
+        "/professor/painel",
+    },
+
+    {
+      rotulo:
+        "Atividades",
+      rota:
+        "/professor/atividades",
+    },
+
+    {
+      rotulo:
+        "Curadoria",
+      rota:
+        "/psicologo/curadoria",
+    },
+
+    {
+      rotulo:
+        "Conversas",
+      rota:
+        "/conversas",
+    },
+  ];
+}
+
 export function HeaderSistema() {
   const location =
     useLocation();
@@ -96,6 +160,11 @@ export function HeaderSistema() {
     setQuantidadeNaoLidas,
   ] =
     useState(0);
+
+  const [
+    configuracoesAbertas,
+    setConfiguracoesAbertas,
+  ] = useState(false);
 
   /*
    * Identifica o perfil atual.
@@ -171,26 +240,58 @@ export function HeaderSistema() {
       location.search,
     ]);
 
-  /* Busca a quantidade de notificações não lidas do perfil atual. */
-  const carregarQuantidadeNaoLidas =
-    useCallback(async () => {
-      try {
-        const quantidade =
-          await getQuantidadeNotificacoesNaoLidas(
-            perfilAtual,
-          );
+  /*
+   * Define os itens de navegação exibidos
+   * para o perfil atual.
+   */
+  const itensNavegacao =
+    useMemo(
+      () =>
+        getItensNavegacao(
+          perfilAtual,
+        ),
+      [
+        perfilAtual,
+      ],
+    );
 
-        setQuantidadeNaoLidas(
-          quantidade,
-        );
-      } catch {
-        setQuantidadeNaoLidas(
-          0,
-        );
-      }
-    }, [
-      perfilAtual,
-    ]);
+  /*
+   * Define para onde o logo deve direcionar.
+   */
+  const rotaPainel =
+    perfilAtual ===
+    "aluno"
+      ? "/aluno/painel"
+      : perfilAtual ===
+          "professor"
+        ? "/professor/painel"
+        : "/psicologo/curadoria";
+
+  /*
+   * Busca a quantidade de notificações não lidas do perfil atual.
+   */
+  const carregarQuantidadeNaoLidas =
+    useCallback(
+      async () => {
+        try {
+          const quantidade =
+            await getQuantidadeNotificacoesNaoLidas(
+              perfilAtual,
+            );
+
+          setQuantidadeNaoLidas(
+            quantidade,
+          );
+        } catch {
+          setQuantidadeNaoLidas(
+            0,
+          );
+        }
+      },
+      [
+        perfilAtual,
+      ],
+    );
 
   useEffect(() => {
     void carregarQuantidadeNaoLidas();
@@ -201,7 +302,10 @@ export function HeaderSistema() {
   ]);
 
   useEffect(() => {
-    /* Atualiza o contador quando alguma notificação muda de estado. */
+    /*
+     * Atualiza o contador quando alguma
+     * notificação muda de estado.
+     */
     function handleAtualizacaoNotificacoes() {
       void carregarQuantidadeNaoLidas();
     }
@@ -212,11 +316,12 @@ export function HeaderSistema() {
     );
 
     /*
-     * Também acompanha alterações no localStorage realizadas
-     * por outra aba do navegador.
+     * Também acompanha alterações no localStorage
+     * realizadas por outra aba do navegador.
      */
     function handleStorage(
-      event: StorageEvent,
+      event:
+        StorageEvent,
     ) {
       if (
         event.key ===
@@ -249,30 +354,40 @@ export function HeaderSistema() {
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
       <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
-        {/* Logo volta para o painel principal. */}
+        {/* Logo volta para o painel correspondente ao perfil atual. */}
         <NavLink
-          to="/painel"
+          to={
+            rotaPainel
+          }
           className="flex shrink-0 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
           aria-label="Ir para o painel do Omnia"
         >
           <img
             src="/branding/monograma-omnia.png"
             alt=""
-            className="h-11 w-11 object-contain"
+            className="h-10 w-10 object-contain"
           />
 
-          <span className="text-2xl font-bold text-gray-900">
-            Omnia
-          </span>
+          <div className="hidden sm:block">
+            <span className="block text-lg font-bold leading-tight text-gray-900">
+              Omnia
+            </span>
+
+            <span className="block text-xs text-gray-500">
+              Educação inclusiva
+            </span>
+          </div>
         </NavLink>
 
-        {/* Navegação principal para telas maiores. */}
+        {/* Navegação principal muda conforme o perfil atual. */}
         <nav
-          className="hidden items-center gap-5 lg:flex"
+          className="hidden flex-1 items-center justify-center gap-4 md:flex"
           aria-label="Navegação principal"
         >
-          {ITENS_NAVEGACAO.map(
-            (item) => (
+          {itensNavegacao.map(
+            (
+              item,
+            ) => (
               <NavLink
                 key={
                   item.rota
@@ -296,94 +411,105 @@ export function HeaderSistema() {
           )}
         </nav>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Configurações globais de visualização e leitura do site. */}
+          <button
+            type="button"
+            onClick={() => setConfiguracoesAbertas(true)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            aria-label="Abrir configurações de acessibilidade"
+            title="Configurações"
+          >
+            <span className="text-xl" aria-hidden="true">⚙️</span>
+          </button>
+
           {/* Botão abre a Central de Notificações do perfil atual. */}
           <NavLink
             to={`/notificacoes?perfil=${perfilAtual}`}
-            className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-xl text-gray-600 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label={
               quantidadeNaoLidas >
               0
-                ? `Abrir notificações. ${quantidadeNaoLidas} não lida${quantidadeNaoLidas === 1 ? "" : "s"}.`
-                : "Abrir notificações"
+                ? `Notificações: ${quantidadeNaoLidas} não lida${quantidadeNaoLidas !== 1 ? "s" : ""}`
+                : "Notificações"
             }
           >
             <span
+              className="text-xl"
               aria-hidden="true"
             >
               🔔
             </span>
 
-            {/* Badge mostra a quantidade de notificações ainda não lidas. */}
             {quantidadeNaoLidas >
               0 && (
-              <span
-                className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white"
-                aria-hidden="true"
-              >
+              <span className="absolute right-0 top-0 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
                 {quantidadeNaoLidas >
-                9
-                  ? "9+"
+                99
+                  ? "99+"
                   : quantidadeNaoLidas}
               </span>
             )}
           </NavLink>
 
-          {/* Botão abre o perfil e a conta do usuário. */}
+          {/* Botão abre a área de perfil e conta existente no projeto. */}
           <NavLink
             to="/perfil"
-            className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label="Abrir perfil e conta"
           >
-            <span
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white"
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
               aria-hidden="true"
             >
               AM
-            </span>
+            </div>
 
-            <span className="hidden text-left sm:block">
-              <span className="block text-sm font-semibold text-gray-900">
-                Ana Martins
-              </span>
-
-              <span className="block text-xs text-gray-500">
-                Professora
-              </span>
+            <span className="hidden text-sm font-semibold lg:block">
+              Ana Martins
             </span>
           </NavLink>
         </div>
       </div>
 
-      {/* Navegação principal para dispositivos móveis. */}
+      {/* Navegação compacta exibida em telas menores. */}
       <nav
-        className="flex overflow-x-auto border-t border-gray-100 px-4 lg:hidden"
-        aria-label="Navegação principal para dispositivos móveis"
+        className="overflow-x-auto border-t border-gray-100 px-4 md:hidden"
+        aria-label="Navegação principal móvel"
       >
-        {ITENS_NAVEGACAO.map(
-          (item) => (
-            <NavLink
-              key={
-                item.rota
-              }
-              to={
-                item.rota
-              }
-              className={({
-                isActive,
-              }) =>
-                getClassesNavegacao(
+        <div className="flex min-w-max gap-3">
+          {itensNavegacao.map(
+            (
+              item,
+            ) => (
+              <NavLink
+                key={
+                  item.rota
+                }
+                to={
+                  item.rota
+                }
+                className={({
                   isActive,
-                )
-              }
-            >
-              {
-                item.rotulo
-              }
-            </NavLink>
-          ),
-        )}
+                }) =>
+                  getClassesNavegacao(
+                    isActive,
+                  )
+                }
+              >
+                {
+                  item.rotulo
+                }
+              </NavLink>
+            ),
+          )}
+        </div>
       </nav>
+
+      <ConfiguracoesAcessibilidadeModal
+        aberto={configuracoesAbertas}
+        onFechar={() => setConfiguracoesAbertas(false)}
+      />
     </header>
   );
 }
