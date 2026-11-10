@@ -19,3 +19,318 @@ body {
   min-height: 100vh;
   margin: 0;
 }
+/* =========================================================
+ * Preferências globais de acessibilidade do Omnia
+ * Não interferem nas configurações internas de uma atividade.
+ * ========================================================= */
+html[data-omnia-font-size="pequena"] { font-size: 14px; }
+html[data-omnia-font-size="padrao"] { font-size: 16px; }
+html[data-omnia-font-size="grande"] { font-size: 18px; }
+html[data-omnia-font-size="muito_grande"] { font-size: 20px; }
+
+html[data-omnia-theme="escuro"] {
+  color-scheme: dark;
+  background: #0f172a;
+}
+html[data-omnia-theme="escuro"] body,
+html[data-omnia-theme="escuro"] #root,
+html[data-omnia-theme="escuro"] .bg-gray-50 { background-color: #0f172a !important; }
+html[data-omnia-theme="escuro"] .bg-white { background-color: #111827 !important; }
+html[data-omnia-theme="escuro"] .bg-gray-100 { background-color: #1f2937 !important; }
+html[data-omnia-theme="escuro"] .bg-gray-200 { background-color: #374151 !important; }
+html[data-omnia-theme="escuro"] .text-gray-900,
+html[data-omnia-theme="escuro"] .text-gray-800,
+html[data-omnia-theme="escuro"] .text-gray-700 { color: #f9fafb !important; }
+html[data-omnia-theme="escuro"] .text-gray-600,
+html[data-omnia-theme="escuro"] .text-gray-500 { color: #d1d5db !important; }
+html[data-omnia-theme="escuro"] .border-gray-100,
+html[data-omnia-theme="escuro"] .border-gray-200,
+html[data-omnia-theme="escuro"] .border-gray-300 { border-color: #374151 !important; }
+html[data-omnia-theme="escuro"] input,
+html[data-omnia-theme="escuro"] textarea,
+html[data-omnia-theme="escuro"] select { background-color: #111827; color: #f9fafb; border-color: #4b5563; }
+
+/* Modo de alto contraste pensado para diferentes tipos de daltonismo:
+   evita depender exclusivamente de pares vermelho/verde e reforça bordas. */
+html[data-omnia-theme="daltonico"] {
+  --omnia-accent: #0057b8;
+  --omnia-warm: #d97706;
+  background: #ffffff;
+}
+html[data-omnia-theme="daltonico"] .text-indigo-600,
+html[data-omnia-theme="daltonico"] .text-indigo-700,
+html[data-omnia-theme="daltonico"] .text-indigo-800,
+html[data-omnia-theme="daltonico"] .text-blue-600,
+html[data-omnia-theme="daltonico"] .text-blue-700 { color: #004b9b !important; }
+html[data-omnia-theme="daltonico"] .bg-indigo-600,
+html[data-omnia-theme="daltonico"] .bg-indigo-700 { background-color: #0057b8 !important; }
+html[data-omnia-theme="daltonico"] .bg-indigo-50,
+html[data-omnia-theme="daltonico"] .bg-indigo-100 { background-color: #e6f0ff !important; }
+html[data-omnia-theme="daltonico"] .border-indigo-200,
+html[data-omnia-theme="daltonico"] .border-indigo-500,
+html[data-omnia-theme="daltonico"] .border-indigo-600 { border-color: #0057b8 !important; }
+html[data-omnia-theme="daltonico"] .text-red-600,
+html[data-omnia-theme="daltonico"] .text-red-700,
+html[data-omnia-theme="daltonico"] .text-red-800 { color: #9a3412 !important; }
+html[data-omnia-theme="daltonico"] .bg-red-50,
+html[data-omnia-theme="daltonico"] .bg-red-100 { background-color: #fff1e6 !important; }
+html[data-omnia-theme="daltonico"] .border-red-200 { border-color: #c2410c !important; }
+html[data-omnia-theme="daltonico"] button,
+html[data-omnia-theme="daltonico"] a,
+html[data-omnia-theme="daltonico"] input,
+html[data-omnia-theme="daltonico"] select,
+html[data-omnia-theme="daltonico"] textarea { outline-offset: 2px; }
+
+/* =========================================================
+ * Alto contraste / paleta acessível
+ * Reforça contraste global e converte as cores semânticas
+ * do Tailwind para azul + âmbar, sem depender de vermelho/verde.
+ * ========================================================= */
+html[data-omnia-theme="daltonico"] {
+  color-scheme: light;
+  color: #0a0a0a;
+  background-color: #ffffff;
+}
+html[data-omnia-theme="daltonico"] body,
+html[data-omnia-theme="daltonico"] #root,
+html[data-omnia-theme="daltonico"] .bg-gray-50 {
+  background-color: #ffffff !important;
+  color: #0a0a0a !important;
+}
+html[data-omnia-theme="daltonico"] .bg-white { background-color: #ffffff !important; }
+html[data-omnia-theme="daltonico"] .bg-gray-100 { background-color: #f2f2f2 !important; }
+html[data-omnia-theme="daltonico"] .bg-gray-200 { background-color: #dedede !important; }
+html[data-omnia-theme="daltonico"] .text-gray-900,
+html[data-omnia-theme="daltonico"] .text-gray-800,
+html[data-omnia-theme="daltonico"] .text-gray-700,
+html[data-omnia-theme="daltonico"] .text-gray-600,
+html[data-omnia-theme="daltonico"] .text-gray-500 { color: #0a0a0a !important; }
+html[data-omnia-theme="daltonico"] .border-gray-100,
+html[data-omnia-theme="daltonico"] .border-gray-200,
+html[data-omnia-theme="daltonico"] .border-gray-300 { border-color: #595959 !important; }
+
+/* Cor principal: azul escuro de alto contraste. */
+html[data-omnia-theme="daltonico"] .bg-violet-600,
+html[data-omnia-theme="daltonico"] .bg-indigo-600,
+html[data-omnia-theme="daltonico"] .bg-indigo-700,
+html[data-omnia-theme="daltonico"] .bg-blue-600 { background-color: #004c97 !important; color: #ffffff !important; }
+html[data-omnia-theme="daltonico"] .text-violet-800,
+html[data-omnia-theme="daltonico"] .text-violet-950,
+html[data-omnia-theme="daltonico"] .text-indigo-600,
+html[data-omnia-theme="daltonico"] .text-indigo-700,
+html[data-omnia-theme="daltonico"] .text-indigo-800,
+html[data-omnia-theme="daltonico"] .text-indigo-900,
+html[data-omnia-theme="daltonico"] .text-indigo-950,
+html[data-omnia-theme="daltonico"] .text-blue-700,
+html[data-omnia-theme="daltonico"] .text-blue-800,
+html[data-omnia-theme="daltonico"] .text-blue-900,
+html[data-omnia-theme="daltonico"] .text-blue-950 { color: #003b73 !important; }
+html[data-omnia-theme="daltonico"] .bg-violet-50,
+html[data-omnia-theme="daltonico"] .bg-indigo-50,
+html[data-omnia-theme="daltonico"] .bg-indigo-100,
+html[data-omnia-theme="daltonico"] .bg-blue-50,
+html[data-omnia-theme="daltonico"] .bg-blue-100 { background-color: #e7f1ff !important; }
+html[data-omnia-theme="daltonico"] .border-violet-200,
+html[data-omnia-theme="daltonico"] .border-violet-300,
+html[data-omnia-theme="daltonico"] .border-violet-600,
+html[data-omnia-theme="daltonico"] .border-indigo-100,
+html[data-omnia-theme="daltonico"] .border-indigo-200,
+html[data-omnia-theme="daltonico"] .border-indigo-300,
+html[data-omnia-theme="daltonico"] .border-indigo-500,
+html[data-omnia-theme="daltonico"] .border-indigo-600,
+html[data-omnia-theme="daltonico"] .border-blue-200 { border-color: #004c97 !important; }
+
+/* Estados positivos e negativos usam azul/âmbar e continuam legíveis sem cor. */
+html[data-omnia-theme="daltonico"] .bg-green-50,
+html[data-omnia-theme="daltonico"] .bg-green-100,
+html[data-omnia-theme="daltonico"] .bg-emerald-50,
+html[data-omnia-theme="daltonico"] .bg-emerald-100,
+html[data-omnia-theme="daltonico"] .bg-cyan-100 { background-color: #e7f1ff !important; }
+html[data-omnia-theme="daltonico"] .bg-green-500,
+html[data-omnia-theme="daltonico"] .bg-emerald-600,
+html[data-omnia-theme="daltonico"] .bg-emerald-700 { background-color: #004c97 !important; color: #ffffff !important; }
+html[data-omnia-theme="daltonico"] .text-green-700,
+html[data-omnia-theme="daltonico"] .text-green-800,
+html[data-omnia-theme="daltonico"] .text-emerald-600,
+html[data-omnia-theme="daltonico"] .text-emerald-700,
+html[data-omnia-theme="daltonico"] .text-emerald-800,
+html[data-omnia-theme="daltonico"] .text-emerald-950,
+html[data-omnia-theme="daltonico"] .text-cyan-700 { color: #003b73 !important; }
+html[data-omnia-theme="daltonico"] .border-green-200,
+html[data-omnia-theme="daltonico"] .border-emerald-200 { border-color: #004c97 !important; }
+
+html[data-omnia-theme="daltonico"] .bg-red-50,
+html[data-omnia-theme="daltonico"] .bg-red-100,
+html[data-omnia-theme="daltonico"] .bg-amber-50,
+html[data-omnia-theme="daltonico"] .bg-amber-100,
+html[data-omnia-theme="daltonico"] .bg-pink-100 { background-color: #fff2cc !important; }
+html[data-omnia-theme="daltonico"] .bg-red-600,
+html[data-omnia-theme="daltonico"] .bg-red-700,
+html[data-omnia-theme="daltonico"] .bg-red-800,
+html[data-omnia-theme="daltonico"] .bg-amber-600,
+html[data-omnia-theme="daltonico"] .bg-amber-700 { background-color: #a84b00 !important; color: #ffffff !important; }
+html[data-omnia-theme="daltonico"] .text-red-600,
+html[data-omnia-theme="daltonico"] .text-red-700,
+html[data-omnia-theme="daltonico"] .text-red-800,
+html[data-omnia-theme="daltonico"] .text-red-900,
+html[data-omnia-theme="daltonico"] .text-red-950,
+html[data-omnia-theme="daltonico"] .text-amber-500,
+html[data-omnia-theme="daltonico"] .text-amber-700,
+html[data-omnia-theme="daltonico"] .text-amber-800,
+html[data-omnia-theme="daltonico"] .text-amber-900,
+html[data-omnia-theme="daltonico"] .text-amber-950,
+html[data-omnia-theme="daltonico"] .text-pink-700 { color: #7a3500 !important; }
+html[data-omnia-theme="daltonico"] .border-red-200,
+html[data-omnia-theme="daltonico"] .border-red-300,
+html[data-omnia-theme="daltonico"] .border-red-400,
+html[data-omnia-theme="daltonico"] .border-red-500,
+html[data-omnia-theme="daltonico"] .border-amber-200,
+html[data-omnia-theme="daltonico"] .border-amber-300 { border-color: #a84b00 !important; }
+
+/* Controles e foco ficam identificáveis também por forma/contorno. */
+html[data-omnia-theme="daltonico"] input,
+html[data-omnia-theme="daltonico"] textarea,
+html[data-omnia-theme="daltonico"] select {
+  background-color: #ffffff;
+  color: #0a0a0a;
+  border-color: #595959 !important;
+}
+html[data-omnia-theme="daltonico"] button:focus-visible,
+html[data-omnia-theme="daltonico"] a:focus-visible,
+html[data-omnia-theme="daltonico"] input:focus-visible,
+html[data-omnia-theme="daltonico"] textarea:focus-visible,
+html[data-omnia-theme="daltonico"] select:focus-visible {
+  outline: 3px solid #d97706 !important;
+  outline-offset: 3px !important;
+}
+html[data-omnia-theme="daltonico"] a { text-decoration-thickness: 2px; }
+
+/* =========================================================
+ * Acessibilidade global: as escolhas no Onboarding e no painel
+ * interno são as mesmas, em todas as rotas (inclusive públicas).
+ * ========================================================= */
+html[data-omnia-espacamento="confortavel"] {
+  letter-spacing: 0.015em;
+}
+html[data-omnia-espacamento="confortavel"] p,
+html[data-omnia-espacamento="confortavel"] li {
+  line-height: 1.75 !important;
+}
+html[data-omnia-reduzir-animacoes="sim"] *,
+html[data-omnia-reduzir-animacoes="sim"] *::before,
+html[data-omnia-reduzir-animacoes="sim"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html *,
+  html *::before,
+  html *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Fundos e textos suaves no modo escuro: evita textos brancos
+ * sobre cartões indigo-50 ainda claros em telas não personalizadas. */
+html[data-omnia-theme="escuro"] .bg-indigo-50,
+html[data-omnia-theme="escuro"] .bg-violet-50,
+html[data-omnia-theme="escuro"] .bg-blue-50 { background-color: #24213c !important; }
+html[data-omnia-theme="escuro"] .bg-indigo-100,
+html[data-omnia-theme="escuro"] .bg-violet-100,
+html[data-omnia-theme="escuro"] .bg-blue-100 { background-color: #312e55 !important; }
+html[data-omnia-theme="escuro"] .text-indigo-600,
+html[data-omnia-theme="escuro"] .text-indigo-700,
+html[data-omnia-theme="escuro"] .text-indigo-800,
+html[data-omnia-theme="escuro"] .text-indigo-900,
+html[data-omnia-theme="escuro"] .text-violet-700,
+html[data-omnia-theme="escuro"] .text-violet-800,
+html[data-omnia-theme="escuro"] .text-blue-700 { color: #c4b5fd !important; }
+html[data-omnia-theme="escuro"] .border-indigo-100,
+html[data-omnia-theme="escuro"] .border-indigo-200,
+html[data-omnia-theme="escuro"] .border-indigo-300,
+html[data-omnia-theme="escuro"] .border-indigo-600,
+html[data-omnia-theme="escuro"] .border-violet-200 { border-color: #8174d6 !important; }
+html[data-omnia-theme="escuro"] .bg-amber-50,
+html[data-omnia-theme="escuro"] .bg-yellow-50 { background-color: #302817 !important; }
+html[data-omnia-theme="escuro"] .text-amber-700,
+html[data-omnia-theme="escuro"] .text-amber-800,
+html[data-omnia-theme="escuro"] .text-amber-900,
+html[data-omnia-theme="escuro"] .text-yellow-700,
+html[data-omnia-theme="escuro"] .text-yellow-800 { color: #fcd34d !important; }
+html[data-omnia-theme="escuro"] .border-amber-200,
+html[data-omnia-theme="escuro"] .border-yellow-200 { border-color: #92400e !important; }
+html[data-omnia-theme="escuro"] .bg-red-50,
+html[data-omnia-theme="escuro"] .bg-rose-50 { background-color: #3f202c !important; }
+html[data-omnia-theme="escuro"] .text-red-600,
+html[data-omnia-theme="escuro"] .text-red-700,
+html[data-omnia-theme="escuro"] .text-red-800,
+html[data-omnia-theme="escuro"] .text-rose-700 { color: #fda4af !important; }
+html[data-omnia-theme="escuro"] .border-red-200,
+html[data-omnia-theme="escuro"] .border-rose-200 { border-color: #be5367 !important; }
+html[data-omnia-theme="escuro"] input::placeholder,
+html[data-omnia-theme="escuro"] textarea::placeholder { color: #a5adba !important; }
+/* O navegador não deve esconder focos no tema escuro. */
+html[data-omnia-theme="escuro"] :is(a,button,input,textarea,select):focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 3px;
+}
+
+/* Garantir que o destaque escolhido no Onboarding/Modal permaneça legível. */
+html[data-omnia-theme="escuro"] .omnia-onboarding-selecionado,
+html[data-omnia-theme="escuro"] .omnia-opcao-acessibilidade[aria-pressed="true"] {
+  background-color: #312e81 !important;
+  border-color: #a5b4fc !important;
+  color: #ffffff !important;
+}
+html[data-omnia-theme="escuro"] .omnia-opcao-acessibilidade[aria-pressed="true"] .text-gray-900 {
+  color: #ffffff !important;
+}
+html[data-omnia-theme="escuro"] .omnia-opcao-acessibilidade[aria-pressed="true"] .text-gray-600 {
+  color: #e5e7eb !important;
+}
+html[data-omnia-theme="escuro"] .omnia-opcao-acessibilidade[aria-pressed="true"].text-indigo-700 {
+  color: #ffffff !important;
+}
+
+/* Evita que controles selecionados no alto contraste dependam só da cor. */
+html[data-omnia-theme="daltonico"] .omnia-onboarding-selecionado,
+html[data-omnia-theme="daltonico"] .omnia-opcao-acessibilidade[aria-pressed="true"] {
+  background-color: #e7f1ff !important;
+  border: 2px solid #004c97 !important;
+  box-shadow: inset 0 0 0 1px #004c97;
+}
+
+html[data-omnia-theme="escuro"] .placeholder\\:text-gray-400::placeholder { color: #a5adba !important; }
+
+/* Cartões semânticos das áreas de aluno, professor e psicólogo. */
+html[data-omnia-theme="escuro"] .bg-emerald-50,
+html[data-omnia-theme="escuro"] .bg-green-50,
+html[data-omnia-theme="escuro"] .bg-emerald-100,
+html[data-omnia-theme="escuro"] .bg-green-100,
+html[data-omnia-theme="escuro"] .bg-cyan-100 { background-color: #10352d !important; }
+html[data-omnia-theme="escuro"] .text-emerald-600,
+html[data-omnia-theme="escuro"] .text-emerald-700,
+html[data-omnia-theme="escuro"] .text-emerald-800,
+html[data-omnia-theme="escuro"] .text-emerald-950,
+html[data-omnia-theme="escuro"] .text-green-700,
+html[data-omnia-theme="escuro"] .text-green-800,
+html[data-omnia-theme="escuro"] .text-cyan-700 { color: #86efac !important; }
+html[data-omnia-theme="escuro"] .border-green-200,
+html[data-omnia-theme="escuro"] .border-emerald-200 { border-color: #3b866b !important; }
+html[data-omnia-theme="escuro"] .bg-red-100 { background-color: #3f202c !important; }
+html[data-omnia-theme="escuro"] .bg-amber-100 { background-color: #302817 !important; }
+html[data-omnia-theme="escuro"] .text-red-900,
+html[data-omnia-theme="escuro"] .text-red-950 { color: #fda4af !important; }
+html[data-omnia-theme="escuro"] .text-amber-950 { color: #fcd34d !important; }
+html[data-omnia-theme="escuro"] .text-blue-800,
+html[data-omnia-theme="escuro"] .text-blue-900,
+html[data-omnia-theme="escuro"] .text-blue-950,
+html[data-omnia-theme="escuro"] .text-indigo-950 { color: #c4b5fd !important; }
+html[data-omnia-theme="escuro"] .bg-gray-300 { background-color: #4b5563 !important; }
+html[data-omnia-theme="escuro"] .hover\:bg-indigo-50:hover { background-color: #312e55 !important; }
+html[data-omnia-theme="escuro"] .hover\:bg-gray-50:hover,
+html[data-omnia-theme="escuro"] .hover\:bg-white:hover { background-color: #1f2937 !important; }
