@@ -1,0 +1,20 @@
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { painelPorPerfil, useAuth } from '../contexts/AuthContext';
+
+export function ProtectedRoute() {
+  const { usuario, carregando, erro, restaurar } = useAuth();
+  const { pathname } = useLocation();
+  if (carregando) return <p role="status" className="p-8">Verificando sessão…</p>;
+  if (erro) return <main className="p-8"><p role="alert">{erro}</p><button onClick={() => void restaurar()} className="mt-4 rounded bg-indigo-700 px-4 py-2 text-white">Tentar novamente</button></main>;
+  if (!usuario) return <Navigate to="/login" replace />;
+  const area = pathname.split('/')[1];
+  const required = area === 'administracao' ? 'admin' : ['professor', 'psicologo', 'aluno'].includes(area) ? area : null;
+  if ((required && required !== usuario.perfil) || (pathname === '/notificacoes' && usuario.perfil === 'admin')) {
+    return <main className="p-8"><h1 className="text-2xl font-bold">Acesso não permitido</h1><p className="my-4">Esta área não está disponível para seu perfil.</p><a className="text-indigo-700 underline" href={painelPorPerfil[usuario.perfil]}>Voltar ao meu painel</a></main>;
+  }
+  return <Outlet />;
+}
+export function HomeRedirect() {
+  const { usuario } = useAuth();
+  return <Navigate to={usuario ? painelPorPerfil[usuario.perfil] : '/login'} replace />;
+}

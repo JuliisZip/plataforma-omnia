@@ -1,141 +1,356 @@
+/*
+ * Arquivo central de rotas do Omnia.
+ *
+ * Organiza as páginas compartilhadas e as áreas específicas
+ * de professor, psicólogo, aluno e administração.
+ */
+
 import {
-  BrowserRouter,
-  Navigate,
   Route,
   Routes,
 } from "react-router-dom";
 
-import { MinhasAtividadesPage } from "../pages/professor/MinhasAtividadesPage";
-import { DetalhesAtividadePage } from "../pages/professor/DetalhesAtividadePage";
-import { AplicarAtividadePage } from "../pages/professor/AplicarAtividadePage";
-import { ConversasPage } from "../pages/professor/ConversasPage";
+import {
+  SistemaLayout,
+} from "../components/shared/SistemaLayout";
 
-import { FilaDeCuradoriaPage } from "../pages/psicologo/FilaDeCuradoriaPage";
-import { RevisaoAtividadePage } from "../pages/psicologo/RevisaoAtividadePage";
-import { SolicitarAjustesPage } from "../pages/psicologo/SolicitarAjustesPage";
-import { HistoricoValidacoesPage } from "../pages/psicologo/HistoricoValidacoesPage";
+import {
+  PaginaNaoEncontrada,
+} from "../pages/comum/PaginaNaoEncontrada";
 
-import { PainelAlunoPage } from "../pages/aluno/PainelAlunoPage";
-import { ExecutarAtividadePage } from "../pages/aluno/ExecutarAtividadePage";
-import { FeedbackAtividadePage } from "../pages/aluno/FeedbackAtividadePage";
-import { RecomendacaoInteligentePage } from "../pages/aluno/RecomendacaoInteligentePage";
+import {
+  PainelAdministrativoPage,
+} from "../pages/administracao/PainelAdministrativoPage";
 
-import { PainelAdministrativoPage } from "../pages/administracao/PainelAdministrativoPage";
+import {
+  DashboardProfessorPage,
+} from "../pages/professor/DashboardProfessorPage";
 
-import { PerfilContaPage } from "../pages/comum/PerfilContaPage";
-import { CentralNotificacoesPage } from "../pages/comum/CentralNotificacoesPage";
-import { PainelInteligentePage } from "../pages/comum/PainelInteligentePage";
+import {
+  MinhasTurmasPage,
+} from "../pages/professor/MinhasTurmasPage";
 
-function PaginaNaoEncontrada() {
-  return (
-    <main className="min-h-screen bg-gray-50 p-8">
-      <section className="mx-auto max-w-4xl rounded-lg bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-gray-900">
-          Página não encontrada
-        </h1>
+import {
+  DetalhesTurmaPage,
+} from "../pages/professor/DetalhesTurmaPage";
 
-        <p className="mt-3 text-gray-600">
-          Verifique se o endereço informado está correto.
-        </p>
-      </section>
-    </main>
-  );
+import {
+  DetalhesAlunoPage,
+} from "../pages/professor/DetalhesAlunoPage";
+
+import {
+  AlunosAcompanhamentoPage,
+} from "../pages/professor/AlunosAcompanhamentoPage";
+
+import {
+  AplicarAtividadePage,
+} from "../pages/professor/AplicarAtividadePage";
+
+import {
+  AjustarAtividadePage,
+} from "../pages/professor/AjustarAtividadePage";
+
+import {
+  ConfirmacaoEnvioPage,
+} from "../pages/professor/ConfirmacaoEnvioPage";
+
+import {
+  DetalhesAtividadePage,
+} from "../pages/professor/DetalhesAtividadePage";
+
+import {
+  ErroSalvarAtividadePage,
+} from "../pages/professor/ErroSalvarAtividadePage";
+
+import {
+  MinhasAtividadesPage,
+} from "../pages/professor/MinhasAtividadesPage";
+
+import {
+  FilaDeCuradoriaPage,
+} from "../pages/psicologo/FilaDeCuradoriaPage";
+
+import {
+  HistoricoValidacoesPage,
+} from "../pages/psicologo/HistoricoValidacoesPage";
+
+import {
+  RevisaoAtividadePage,
+} from "../pages/psicologo/RevisaoAtividadePage";
+
+import {
+  SolicitarAjustesPage,
+} from "../pages/psicologo/SolicitarAjustesPage";
+
+import {
+  ExecutarAtividadePage,
+} from "../pages/aluno/ExecutarAtividadePage";
+
+import {
+  FeedbackAtividadePage,
+} from "../pages/aluno/FeedbackAtividadePage";
+
+import {
+  PainelAlunoPage,
+} from "../pages/aluno/PainelAlunoPage";
+
+import {
+  CentralNotificacoesPage,
+} from "../pages/comum/CentralNotificacoesPage";
+
+import {
+  ConversasPage,
+} from "../pages/comum/ConversasPage";
+
+import { ProtectedRoute, HomeRedirect } from './ProtectedRoute';
+import { LoginPage } from '../pages/comum/LoginPage';
+
+// Páginas públicas da Pessoa 2 — nenhuma mudança nas telas internas.
+import { LandingPage } from '../pages/publico/LandingPage';
+import { CadastroPage } from '../pages/publico/CadastroPage';
+import { RecuperarSenhaPage, RedefinirSenhaPage } from '../pages/publico/RecuperarSenhaPage';
+import { OnboardingPage } from '../pages/publico/OnboardingPage';
+import { useAuth } from '../contexts/AuthContext';
+
+import {
+  PerfilContaPage,
+} from "../pages/comum/PerfilContaPage";
+
+import {
+  RecomendacaoInteligentePage,
+} from "../pages/comum/RecomendacaoInteligentePage";
+
+/**
+ * Na página inicial, visitantes veem a Landing Page e usuários com sessão ativa
+ * seguem para o painel do próprio perfil (comportamento anterior da rota /).
+ */
+function PaginaInicial() {
+  const { usuario } = useAuth();
+  return usuario ? <HomeRedirect /> : <LandingPage />;
 }
 
+/*
+ * Define todas as rotas disponíveis no front-end.
+ */
 export function AppRoutes() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={<Navigate to="/painel" replace />}
-        />
+    <Routes>
+      {/* Área pública — acessível mesmo sem iniciar o backend. */}
+      <Route path="/" element={<PaginaInicial />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/cadastro" element={<CadastroPage />} />
+      <Route path="/recuperar-senha" element={<RecuperarSenhaPage />} />
+      <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
+      <Route path="/onboarding" element={<OnboardingPage />} />
 
-        <Route
-          path="/professor/atividades"
-          element={<MinhasAtividadesPage />}
-        />
-
-        <Route
-          path="/professor/atividades/:id"
-          element={<DetalhesAtividadePage />}
-        />
-
-        <Route
-          path="/professor/atividades/:id/aplicar"
-          element={<AplicarAtividadePage />}
-        />
-
-        <Route
-          path="/psicologo/curadoria"
-          element={<FilaDeCuradoriaPage />}
-        />
-
-        <Route
-          path="/psicologo/curadoria/:id"
-          element={<RevisaoAtividadePage />}
-        />
-
-        <Route
-          path="/psicologo/curadoria/:id/ajustes"
-          element={<SolicitarAjustesPage />}
-        />
-
-        <Route
-          path="/psicologo/historico"
-          element={<HistoricoValidacoesPage />}
-        />
-
-        <Route
-          path="/aluno/painel"
-          element={<PainelAlunoPage />}
-        />
-
-        <Route
-          path="/aluno/atividades/:id/executar"
-          element={<ExecutarAtividadePage />}
-        />
-
-        <Route
-          path="/aluno/atividades/:id/feedback"
-          element={<FeedbackAtividadePage />}
-        />
-
-        <Route
-          path="/recomendacoes"
-          element={<RecomendacaoInteligentePage />}
-        />
-
-        <Route
-          path="/administracao"
-          element={<PainelAdministrativoPage />}
-        />
-
-        <Route
-          path="/perfil"
-          element={<PerfilContaPage />}
-        />
-
-        <Route
-          path="/notificacoes"
-          element={<CentralNotificacoesPage />}
-        />
-
-        <Route
-          path="/conversas"
-          element={<ConversasPage />}
-        />
-
+      <Route element={<ProtectedRoute />}>
+      <Route
+        element={
+          <SistemaLayout />
+        }
+      >
+        {/* Dashboard Inteligente será desenvolvido na Etapa 08. */}
         <Route
           path="/painel"
-          element={<PainelInteligentePage />}
+          element={
+            <HomeRedirect />
+          }
         />
 
+        {/* Dashboard específico do professor. */}
+        <Route
+          path="/professor/painel"
+          element={
+            <DashboardProfessorPage />
+          }
+        />
+
+        {/* Gestão de Turmas do professor. */}
+        <Route
+          path="/professor/turmas"
+          element={
+            <MinhasTurmasPage />
+          }
+        />
+
+        {/* Visualização dos alunos pertencentes a uma turma. */}
+        <Route
+          path="/professor/turmas/:id"
+          element={
+            <DetalhesTurmaPage />
+          }
+        />
+
+        {/* Visualização individual de um aluno da turma. */}
+        <Route
+          path="/professor/turmas/:id/alunos/:alunoId"
+          element={
+            <DetalhesAlunoPage />
+          }
+        />
+
+        {/* Lista somente os alunos marcados para acompanhamento. */}
+        <Route
+          path="/professor/acompanhamento"
+          element={
+            <AlunosAcompanhamentoPage />
+          }
+        />
+
+        {/* Lista de atividades do professor. */}
+        <Route
+          path="/professor/atividades"
+          element={
+            <MinhasAtividadesPage />
+          }
+        />
+
+        {/* Detalhes de uma atividade do professor. */}
+        <Route
+          path="/professor/atividades/:id"
+          element={
+            <DetalhesAtividadePage />
+          }
+        />
+
+        {/* Correção de uma atividade com ajustes solicitados. */}
+        <Route
+          path="/professor/atividades/:id/ajustes"
+          element={
+            <AjustarAtividadePage />
+          }
+        />
+
+        {/* Aplicação de uma atividade validada. */}
+        <Route
+          path="/professor/atividades/:id/aplicar"
+          element={
+            <AplicarAtividadePage />
+          }
+        />
+
+        {/* Confirmação de aplicação realizada com sucesso. */}
+        <Route
+          path="/professor/atividades/:id/aplicar/sucesso"
+          element={
+            <ConfirmacaoEnvioPage />
+          }
+        />
+
+        {/* Estado de erro durante a aplicação da atividade. */}
+        <Route
+          path="/professor/atividades/:id/aplicar/erro"
+          element={
+            <ErroSalvarAtividadePage />
+          }
+        />
+
+        {/* Fila de atividades aguardando Curadoria. */}
+        <Route
+          path="/psicologo/curadoria"
+          element={
+            <FilaDeCuradoriaPage />
+          }
+        />
+
+        {/* Revisão de uma atividade pela Curadoria. */}
+        <Route
+          path="/psicologo/curadoria/:id"
+          element={
+            <RevisaoAtividadePage />
+          }
+        />
+
+        {/* Solicitação de ajustes pela Curadoria. */}
+        <Route
+          path="/psicologo/curadoria/:id/ajustes"
+          element={
+            <SolicitarAjustesPage />
+          }
+        />
+
+        {/* Histórico de validações realizadas. */}
+        <Route
+          path="/psicologo/historico"
+          element={
+            <HistoricoValidacoesPage />
+          }
+        />
+
+        {/* Dashboard do aluno. */}
+        <Route
+          path="/aluno/painel"
+          element={
+            <PainelAlunoPage />
+          }
+        />
+
+        {/* Execução de uma atividade pelo aluno. */}
+        <Route
+          path="/aluno/atividades/:id/executar"
+          element={
+            <ExecutarAtividadePage />
+          }
+        />
+
+        {/* Feedback de uma atividade finalizada. */}
+        <Route
+          path="/aluno/atividades/:id/feedback"
+          element={
+            <FeedbackAtividadePage />
+          }
+        />
+
+        {/* Recomendações inteligentes — somente o front pertence à Pessoa 3. */}
+        <Route
+          path="/recomendacoes"
+          element={
+            <RecomendacaoInteligentePage />
+          }
+        />
+
+        {/* Painel administrativo mantido conforme estrutura existente. */}
+        <Route
+          path="/administracao"
+          element={
+            <PainelAdministrativoPage />
+          }
+        />
+
+        {/* Perfil e conta mantidos conforme estrutura existente. */}
+        <Route
+          path="/perfil"
+          element={
+            <PerfilContaPage />
+          }
+        />
+
+        {/* Central compartilhada de notificações. */}
+        <Route
+          path="/notificacoes"
+          element={
+            <CentralNotificacoesPage />
+          }
+        />
+
+        {/* Conversas mantidas conforme estrutura existente. */}
+        <Route
+          path="/conversas"
+          element={
+            <ConversasPage />
+          }
+        />
+
+        {/* Qualquer rota desconhecida apresenta página de erro 404. */}
         <Route
           path="*"
-          element={<PaginaNaoEncontrada />}
+          element={
+            <PaginaNaoEncontrada />
+          }
         />
-      </Routes>
-    </BrowserRouter>
+      </Route>
+      </Route>
+    </Routes>
+    
   );
 }

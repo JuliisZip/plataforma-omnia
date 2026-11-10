@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: omnia
+      POSTGRES_PASSWORD: omnia_local_only
+      POSTGRES_DB: omnia
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - omnia_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omnia -d omnia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  omnia_db:
