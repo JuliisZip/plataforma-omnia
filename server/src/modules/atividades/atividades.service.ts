@@ -1,0 +1,134 @@
+import type { Prisma, Perfil, AtividadeVersao, Curadoria } from '@prisma/client';
+import { db } from '../../shared/database.js';
+import { AppError } from '../../shared/errors.js';
+import { criterios, type Conteudo, type Parecer, type Reenvio } from './atividades.schemas.js';
+
+type Actor = { id: string; perfil: Perfil };
+const include = { autor: { select: { id: true, nome: true } }, versoes: { orderBy: { numero: 'desc' as const }, take: 1, include: { parecer: { include: { psicologo: { select: { nome: true } } } } } } };
+type Full = Prisma.AtividadeGetPayload<{ include: typeof include }>;
+const conflito = () => new AppError(409, 'INVALID_STATE', 'A versão ou o estado mudou. Recarregue a atividade.');
+const naoEncontrada = () => new AppError(404, 'NOT_FOUND', 'Atividade não encontrada.');
+function atual(a: Full) { const v = a.versoes[0]; if (!v) throw naoEncontrada(); return v; }
+function dto(v: AtividadeVersao) {
+  return { id: v.atividadeId, versaoId: v.id, numeroVersao: v.numero,
+    titulo: v.titulo, disciplina: v.disciplina, nivelEnsino: v.nivelEnsino, tempoEstimadoMinutos: v.tempoEstimadoMinutos,
+    atipicidade: v.atipicidade, descricao: v.descricao, objetivosAprendizagem: v.objetivosAprendizagem,
+    instrucoesAplicacao: v.instrucoesAplicacao, adaptacoesPropostas: v.adaptacoesPropostas,
+    status: v.status, enviadaEm: (v.enviadaEm ?? v.criadoEm).toISOString(), anexos: [],
+  };
+}
+function detail(a: Full) {
+  const v = atual(a);
+  return { ...dto(v), validadaPor: v.status === 'validada' ? v.parecer?.psicologo.nome : undefined,
+    validadaEm: v.status === 'validada' ? v.parecer?.criadoEm.toISOString() : undefined };
+}
+function conteudo(v: AtividadeVersao): Conteudo {
+  return { titulo: v.titulo, disciplina: v.disciplina, nivelEnsino: v.nivelEnsino, tempoEstimadoMinutos: v.tempoEstimadoMinutos,
+    atipicidade: v.atipicidade as Conteudo['atipicidade'], descricao: v.descricao, objetivosAprendizagem: v.objetivosAprendizagem,
+    instrucoesAplicacao: v.instrucoesAplicacao, adaptacoesPropostas: v.adaptacoesPropostas };
+}
+async function buscar(actor: Actor, id: string) {
+  const a = await db.atividade.findFirst({ where: { id, ...(actor.perfil === 'professor' ? { autorId: actor.id } : {}) }, include });
+  if (!a) throw naoEncontrada();
+  if (actor.perfil === 'psicologo' && atual(a).status === 'rascunho') throw naoEncontrada();
+  return a;
+}
+// A linha da atividade serializa edições, envios e decisões concorrentes.
+async function locked<T>(actor: Actor, id: string, versaoId: string, action: (tx: Prisma.TransactionClient, a: Full) => Promise<T>) {
+  return db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM atividades WHERE id = ${id}::uuid FOR UPDATE`;
+    const a = await tx.atividade.findUnique({ where: { id }, include });
+    if (!a || (actor.perfil === 'professor' && a.autorId !== actor.id)) throw naoEncontrada();
+    if (atual(a).id !== versaoId) throw conflito();
+    return action(tx, a);
+  });
+}
+export async function criar(actor: Actor, data: Conteudo) {
+  return detail(await db.atividade.create({ data: { autorId: actor.id, versoes: { create: { ...data, numero: 1 } } }, include }));
+}
+export async function obter(actor: Actor, id: string) { return detail(await buscar(actor, id)); }
+export async function listar(actor: Actor, status?: string, busca?: string) {
+  const atividades = await db.atividade.findMany({ where: { autorId: actor.id }, include, orderBy: [{ criadoEm: 'desc' }, { id: 'asc' }] });
+  return atividades.map(detail).filter(a => (!status || status === 'todas' || a.status === status) && (!busca || `${a.titulo} ${a.disciplina}`.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR'))));
+}
+export async function editar(actor: Actor, id: string, versaoId: string, data: Conteudo) {
+  await locked(actor, id, versaoId, async (tx, a) => {
+    const v = atual(a);
+    // Ajustes têm fluxo próprio para exigir respostas ao parecer.
+    if (!['rascunho', 'validada', 'recusada'].includes(v.status)) throw conflito();
+    await tx.atividadeVersao.create({ data: { ...data, atividadeId: id, numero: a.ultimaVersao + 1 } });
+    await tx.atividade.update({ where: { id }, data: { ultimaVersao: { increment: 1 } } });
+  });
+  return obter(actor, id);
+}
+export async function enviar(actor: Actor, id: string, versaoId: string) {
+  await locked(actor, id, versaoId, async (tx, a) => {
+    if (atual(a).status !== 'rascunho') throw conflito();
+    await tx.atividadeVersao.update({ where: { id: versaoId }, data: { status: 'em_analise', enviadaEm: new Date() } });
+  });
+  return obter(actor, id);
+}
+function avaliacoes(p: Curadoria) { return p.avaliacoesCriterios as unknown as Parecer['avaliacoesCriterios']; }
+export async function ajustes(actor: Actor, id: string) {
+  const a = await buscar(actor, id); const v = atual(a);
+  if (v.status !== 'ajustes_solicitados' || !v.parecer) return null;
+  return { registroValidacaoId: v.parecer.id, atividadeId: id, versaoId: v.id, tituloAtividade: v.titulo,
+    solicitadoEm: v.parecer.criadoEm.toISOString(), rodada: v.numero, criteriosPendentes: avaliacoes(v.parecer).filter(c => !c.atendido) };
+}
+export async function reenviar(actor: Actor, id: string, input: Reenvio) {
+  await locked(actor, id, input.versaoId, async (tx, a) => {
+    const v = atual(a);
+    if (v.status !== 'ajustes_solicitados' || !v.parecer) throw conflito();
+    const pending = avaliacoes(v.parecer).filter(c => !c.atendido).map(c => c.criterioId);
+    const received = new Set(input.respostasAjustes.map(c => c.criterioId));
+    if (received.size !== input.respostasAjustes.length || received.size !== pending.length || pending.some(c => !received.has(c))) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Responda exatamente aos critérios pendentes.');
+    }
+    await tx.atividadeVersao.create({ data: { ...conteudo(v), ...input.conteudoAtualizado, atividadeId: id, numero: a.ultimaVersao + 1,
+      status: 'em_analise', enviadaEm: new Date(), respostasAjustes: input.respostasAjustes.map(c => ({ ...c, titulo: criterios[c.criterioId] })) } });
+    await tx.atividade.update({ where: { id }, data: { ultimaVersao: { increment: 1 } } });
+  });
+  return obter(actor, id);
+}
+export async function fila(atipicidade?: string) {
+  const rows = await db.atividade.findMany({ where: { versoes: { some: { status: 'em_analise' } } }, include, orderBy: { criadoEm: 'asc' } });
+  return rows.filter(a => atual(a).status === 'em_analise' && (!atipicidade || atipicidade === 'todas' || atual(a).atipicidade === atipicidade)).map(a => ({
+    ...dto(atual(a)), atividadeId: a.id, professorNome: a.autor.nome, enviadoEm: atual(a).enviadaEm!.toISOString(), quantidadeReenvios: a.ultimaVersao - 1,
+  }));
+}
+export async function historico(actor: Actor, atividadeId?: string) {
+  const rows = await db.curadoria.findMany({ where: { versao: { atividade: { ...(actor.perfil === 'professor' ? { autorId: actor.id } : {}), ...(atividadeId ? { id: atividadeId } : {}) } } },
+    include: { versao: true, psicologo: { select: { nome: true } } }, orderBy: { criadoEm: 'desc' } });
+  return rows.map(p => ({ id: p.id, atividadeId: p.versao.atividadeId, versaoId: p.versaoId, tituloAtividade: p.versao.titulo,
+    decisao: p.decisao, avaliacoesCriterios: p.avaliacoesCriterios, responsavelNome: p.psicologo.nome, validadoEm: p.criadoEm.toISOString(), rodada: p.versao.numero }));
+}
+export async function revisao(actor: Actor, id: string) {
+  const a = await buscar(actor, id); const v = atual(a);
+  const history = await historico(actor, id);
+  const respostas = v.respostasAjustes as unknown as Reenvio['respostasAjustes'];
+  // Compõe a leitura da resposta sem alterar o parecer original armazenado.
+  const historicoRevisoes = history.map((h, index) => ({ ...h,
+    avaliacoesCriterios: (h.avaliacoesCriterios as unknown as Parecer['avaliacoesCriterios']).map(c => ({ ...c,
+      respostaProfessor: index === 0 && h.versaoId !== v.id ? respostas.find(r => r.criterioId === c.criterioId)?.resposta : undefined,
+    })),
+  }));
+  return { ...detail(a), atividadeId: id, professorNome: a.autor.nome, enviadoEm: v.enviadaEm!.toISOString(), quantidadeReenvios: v.numero - 1,
+    respostasAjustes: v.respostasAjustes, historicoRevisoes };
+}
+export async function decidir(actor: Actor, id: string, decisao: 'aprovada' | 'recusada' | 'ajustes_solicitados', input: Parecer) {
+  const count = input.avaliacoesCriterios.filter(c => c.atendido).length;
+  if ((decisao === 'aprovada' && count !== 5) || (decisao === 'recusada' && count !== 0) || (decisao === 'ajustes_solicitados' && (count === 0 || count === 5))) {
+    throw new AppError(422, 'INVALID_DECISION', 'A decisão deve corresponder aos critérios atendidos.');
+  }
+  await locked(actor, id, input.versaoId, async (tx, a) => {
+    if (atual(a).status !== 'em_analise') throw conflito();
+    await tx.curadoria.create({ data: { versaoId: input.versaoId, psicologoId: actor.id, decisao,
+      avaliacoesCriterios: input.avaliacoesCriterios.map(c => ({ ...c, titulo: criterios[c.criterioId] })) } });
+    await tx.atividadeVersao.update({ where: { id: input.versaoId }, data: { status: decisao === 'aprovada' ? 'validada' : decisao } });
+  });
+  return (await historico(actor, id))[0];
+}
+export async function versoes(actor: Actor, id: string) {
+  await buscar(actor, id);
+  return (await db.atividadeVersao.findMany({ where: { atividadeId: id, ...(actor.perfil === 'psicologo' ? { status: { not: 'rascunho' as const } } : {}) }, orderBy: { numero: 'desc' } })).map(dto);
+}

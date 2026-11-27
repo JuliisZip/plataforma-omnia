@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Perfil {
+  professor
+  psicologo
+  aluno
+  admin
+  @@map("perfil")
+}
+
+// Identidade e credenciais. A API expõe apenas a projeção usuarioSeguro.
+model Usuario {
+  id        String   @id @default(uuid()) @db.Uuid
+  nome      String   @db.VarChar(160)
+  email     String   @unique @db.VarChar(320)
+  senhaHash String   @map("senha_hash")
+  perfil    Perfil   @default(aluno)
+  ativo     Boolean  @default(true)
+  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  sessoes   Sessao[]
+  turmas    Turma[]
+  matriculas Matricula[]
+  atividades Atividade[]
+  pareceres Curadoria[]
+  aplicacoesCriadas Aplicacao[]
+  aplicacoesDestinadas AplicacaoAluno[]
+  progressos ProgressoAtividade[]
+  respostasAluno RespostaAtividade[]
+  feedbacks FeedbackAtividade[]
+  notificacoes Notificacao[]
+  favoritos Favorito[]
+  @@map("usuarios")
+}
+
+// Responsável é definido pela sessão. Não pode ser transferido por PATCH.
+model Turma {
+  id           String @id @default(uuid()) @db.Uuid
+  professorId  String @map("professor_id") @db.Uuid
+  nome         String @db.VarChar(120)
+  serie        String @db.VarChar(80)
+  anoLetivo    Int @map("ano_letivo")
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  professor    Usuario @relation(fields: [professorId], references: [id], onDelete: Restrict)
+  matriculas   Matricula[]
+  aplicacoes Aplicacao[]
+  @@unique([professorId, nome, anoLetivo])
+  @@index([professorId, anoLetivo])
+  @@map("turmas")
+}
+
+// Remover aluno desativa o vínculo, preservando sua identidade para o histórico futuro.
+model Matricula {
+  turmaId       String @map("turma_id") @db.Uuid
+  alunoId       String @map("aluno_id") @db.Uuid
+  ativa         Boolean @default(true)
+  emAcompanhamento Boolean @default(false) @map("em_acompanhamento")
+  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  turma         Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  aluno         Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
+  @@id([turmaId, alunoId])
+  @@index([alunoId, ativa])
+  @@map("turma_alunos")
+}
+
+// Cada login gera uma sessão; renovar cria outra e revoga a anterior.
+// Guarda somente o hash do refresh, nunca o token original.
+model Sessao {
+  id          String   @id @default(uuid()) @db.Uuid
+  usuarioId   String   @map("usuario_id") @db.Uuid
+  tokenHash   String   @unique @map("token_hash")
+  expiraEm    DateTime @map("expira_em") @db.Timestamptz(3)
+  revogadaEm  DateTime? @map("revogada_em") @db.Timestamptz(3)
+  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  @@index([usuarioId])
+  @@index([expiraEm])
+  @@map("sessoes")
+}
+
+enum StatusAtividade {
+  rascunho
+  em_analise
+  ajustes_solicitados
+  validada
+  recusada
+}
+
+model Atividade {
+  id String @id @default(uuid()) @db.Uuid
+  autorId String @map("autor_id") @db.Uuid
+  ultimaVersao Int @default(1) @map("ultima_versao")
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  autor Usuario @relation(fields: [autorId], references: [id], onDelete: Restrict)
+  versoes AtividadeVersao[]
+  favoritos Favorito[]
+  @@index([autorId])
+  @@map("atividades")
+}
+
+// Conteúdo é somente inserido. Transições alteram apenas status e enviadaEm.
+model AtividadeVersao {
+  id String @id @default(uuid()) @db.Uuid
+  atividadeId String @map("atividade_id") @db.Uuid
+  numero Int
+  titulo String @db.VarChar(200)
+  disciplina String @db.VarChar(100)
+  nivelEnsino String @map("nivel_ensino") @db.VarChar(80)
+  tempoEstimadoMinutos Int @map("tempo_estimado_minutos")
+  atipicidade String @db.VarChar(20)
+  descricao String
+  objetivosAprendizagem String[] @map("objetivos_aprendizagem")
+  instrucoesAplicacao String[] @map("instrucoes_aplicacao")
+  adaptacoesPropostas String[] @map("adaptacoes_propostas")
+  respostasAjustes Json @default("[]") @map("respostas_ajustes")
+  status StatusAtividade @default(rascunho)
+  enviadaEm DateTime? @map("enviada_em") @db.Timestamptz(3)
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atividade Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  parecer Curadoria?
+  aplicacoes Aplicacao[]
+  @@unique([atividadeId, numero])
+  @@index([status, enviadaEm])
+  @@map("atividade_versoes")
+}
+
+model Curadoria {
+  id String @id @default(uuid()) @db.Uuid
+  versaoId String @unique @map("versao_id") @db.Uuid
+  psicologoId String @map("psicologo_id") @db.Uuid
+  decisao String @db.VarChar(30)
+  avaliacoesCriterios Json @map("avaliacoes_criterios")
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  versao AtividadeVersao @relation(fields: [versaoId], references: [id], onDelete: Cascade)
+  psicologo Usuario @relation(fields: [psicologoId], references: [id], onDelete: Restrict)
+  @@index([psicologoId, criadoEm])
+  @@map("curadorias")
+}
+
+enum TipoDestinatario {
+  turma_completa
+  alunos_especificos
+}
+enum StatusProgresso {
+  pendente
+  em_andamento
+  concluida
+}
+
+model Aplicacao {
+  id String @id @default(uuid()) @db.Uuid
+  versaoId String @map("versao_id") @db.Uuid
+  turmaId String @map("turma_id") @db.Uuid
+  professorId String @map("professor_id") @db.Uuid
+  tipoDestinatario TipoDestinatario @map("tipo_destinatario")
+  dataInicio DateTime @map("data_inicio") @db.Timestamptz(3)
+  dataEncerramento DateTime @map("data_encerramento") @db.Timestamptz(3)
+  observacoes String?
+  aplicadaEm DateTime @default(now()) @map("aplicada_em") @db.Timestamptz(3)
+  versao AtividadeVersao @relation(fields: [versaoId], references: [id], onDelete: Restrict)
+  turma Turma @relation(fields: [turmaId], references: [id], onDelete: Restrict)
+  professor Usuario @relation(fields: [professorId], references: [id], onDelete: Restrict)
+  alunos AplicacaoAluno[]
+  progressos ProgressoAtividade[]
+  respostas RespostaAtividade[]
+  feedbacks FeedbackAtividade[]
+  @@index([professorId, aplicadaEm])
+  @@index([turmaId, dataInicio, dataEncerramento])
+  @@map("aplicacoes")
+}
+
+model AplicacaoAluno {
+  aplicacaoId String @map("aplicacao_id") @db.Uuid
+  alunoId String @map("aluno_id") @db.Uuid
+  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
+  @@id([aplicacaoId, alunoId])
+  @@index([alunoId])
+  @@map("aplicacao_alunos")
+}
+
+model ProgressoAtividade {
+  aplicacaoId String @map("aplicacao_id") @db.Uuid
+  alunoId String @map("aluno_id") @db.Uuid
+  passoAtual Int @default(0) @map("passo_atual")
+  status StatusProgresso @default(pendente)
+  concluidaEm DateTime? @map("concluida_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
+  @@id([aplicacaoId, alunoId])
+  @@map("progresso_atividades")
+}
+
+model RespostaAtividade {
+  aplicacaoId String @map("aplicacao_id") @db.Uuid
+  alunoId String @map("aluno_id") @db.Uuid
+  texto String @default("")
+  finalizada Boolean @default(false)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
+  @@id([aplicacaoId, alunoId])
+  @@map("respostas")
+}
+
+model FeedbackAtividade {
+  aplicacaoId String @map("aplicacao_id") @db.Uuid
+  alunoId String @map("aluno_id") @db.Uuid
+  sentimento String @db.VarChar(30)
+  nivelAjuda String @map("nivel_ajuda") @db.VarChar(30)
+  recursosAjudaram String[] @map("recursos_ajudaram")
+  comentario String?
+  enviadoEm DateTime @default(now()) @map("enviado_em") @db.Timestamptz(3)
+  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
+  @@id([aplicacaoId, alunoId])
+  @@map("feedbacks")
+}
+
+model Notificacao {
+  id String @id @default(uuid()) @db.Uuid
+  usuarioId String @map("usuario_id") @db.Uuid
+  tipo String @db.VarChar(50)
+  titulo String @db.VarChar(200)
+  mensagem String
+  atividadeId String? @map("atividade_id") @db.Uuid
+  lida Boolean @default(false)
+  criadaEm DateTime @default(now()) @map("criada_em") @db.Timestamptz(3)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  @@index([usuarioId, lida, criadaEm])
+  @@map("notificacoes")
+}
+
+model Favorito {
+  usuarioId String @map("usuario_id") @db.Uuid
+  atividadeId String @map("atividade_id") @db.Uuid
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  atividade Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  @@id([usuarioId, atividadeId])
+  @@map("favoritos")
+}
