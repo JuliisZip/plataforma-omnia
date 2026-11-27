@@ -1,0 +1,189 @@
+// Modelo físico do Omnia. Colunas, chaves primárias, unicidade e relações.
+Project omnia {
+  database_type: 'PostgreSQL'
+}
+
+Enum StatusAtividade {
+  rascunho
+  em_analise
+  ajustes_solicitados
+  validada
+  recusada
+}
+
+Enum StatusProgresso {
+  pendente
+  em_andamento
+  concluida
+}
+
+Enum TipoDestinatario {
+  turma_completa
+  alunos_especificos
+}
+
+Enum perfil {
+  professor
+  psicologo
+  aluno
+  admin
+}
+
+Table usuarios {
+  id uuid [pk]
+  nome varchar(160) [not null]
+  email varchar(320) [not null, unique]
+  senha_hash text [not null]
+  perfil perfil [not null]
+  ativo boolean [not null]
+  criado_em timestamptz(3) [not null]
+  atualizado_em timestamptz(3) [not null]
+}
+
+Table turmas {
+  id uuid [pk]
+  professor_id uuid [not null, ref: > usuarios.id]
+  nome varchar(120) [not null]
+  serie varchar(80) [not null]
+  ano_letivo integer [not null]
+  criado_em timestamptz(3) [not null]
+  atualizado_em timestamptz(3) [not null]
+  indexes {
+    (professor_id, nome, ano_letivo) [unique]
+  }
+}
+
+Table turma_alunos {
+  turma_id uuid [not null, ref: > turmas.id]
+  aluno_id uuid [not null, ref: > usuarios.id]
+  ativa boolean [not null]
+  em_acompanhamento boolean [not null]
+  criado_em timestamptz(3) [not null]
+  atualizado_em timestamptz(3) [not null]
+  indexes {
+    (turma_id, aluno_id) [pk]
+  }
+}
+
+Table sessoes {
+  id uuid [pk]
+  usuario_id uuid [not null, ref: > usuarios.id]
+  token_hash text [not null, unique]
+  expira_em timestamptz(3) [not null]
+  revogada_em timestamptz(3)
+  criado_em timestamptz(3) [not null]
+}
+
+Table atividades {
+  id uuid [pk]
+  autor_id uuid [not null, ref: > usuarios.id]
+  ultima_versao integer [not null]
+  criado_em timestamptz(3) [not null]
+}
+
+Table atividade_versoes {
+  id uuid [pk]
+  atividade_id uuid [not null, ref: > atividades.id]
+  numero integer [not null]
+  titulo varchar(200) [not null]
+  disciplina varchar(100) [not null]
+  nivel_ensino varchar(80) [not null]
+  tempo_estimado_minutos integer [not null]
+  atipicidade varchar(20) [not null]
+  descricao text [not null]
+  objetivos_aprendizagem text[] [not null]
+  instrucoes_aplicacao text[] [not null]
+  adaptacoes_propostas text[] [not null]
+  respostas_ajustes jsonb [not null]
+  status StatusAtividade [not null]
+  enviada_em timestamptz(3)
+  criado_em timestamptz(3) [not null]
+  indexes {
+    (atividade_id, numero) [unique]
+  }
+}
+
+Table curadorias {
+  id uuid [pk]
+  versao_id uuid [not null, ref: > atividade_versoes.id, unique]
+  psicologo_id uuid [not null, ref: > usuarios.id]
+  decisao varchar(30) [not null]
+  avaliacoes_criterios jsonb [not null]
+  criado_em timestamptz(3) [not null]
+}
+
+Table aplicacoes {
+  id uuid [pk]
+  versao_id uuid [not null, ref: > atividade_versoes.id]
+  turma_id uuid [not null, ref: > turmas.id]
+  professor_id uuid [not null, ref: > usuarios.id]
+  tipo_destinatario TipoDestinatario [not null]
+  data_inicio timestamptz(3) [not null]
+  data_encerramento timestamptz(3) [not null]
+  observacoes text
+  aplicada_em timestamptz(3) [not null]
+}
+
+Table aplicacao_alunos {
+  aplicacao_id uuid [not null, ref: > aplicacoes.id]
+  aluno_id uuid [not null, ref: > usuarios.id]
+  indexes {
+    (aplicacao_id, aluno_id) [pk]
+  }
+}
+
+Table progresso_atividades {
+  aplicacao_id uuid [not null, ref: > aplicacoes.id]
+  aluno_id uuid [not null, ref: > usuarios.id]
+  passo_atual integer [not null]
+  status StatusProgresso [not null]
+  concluida_em timestamptz(3)
+  atualizado_em timestamptz(3) [not null]
+  indexes {
+    (aplicacao_id, aluno_id) [pk]
+  }
+}
+
+Table respostas {
+  aplicacao_id uuid [not null, ref: > aplicacoes.id]
+  aluno_id uuid [not null, ref: > usuarios.id]
+  texto text [not null]
+  finalizada boolean [not null]
+  atualizado_em timestamptz(3) [not null]
+  indexes {
+    (aplicacao_id, aluno_id) [pk]
+  }
+}
+
+Table feedbacks {
+  aplicacao_id uuid [not null, ref: > aplicacoes.id]
+  aluno_id uuid [not null, ref: > usuarios.id]
+  sentimento varchar(30) [not null]
+  nivel_ajuda varchar(30) [not null]
+  recursos_ajudaram text[] [not null]
+  comentario text
+  enviado_em timestamptz(3) [not null]
+  indexes {
+    (aplicacao_id, aluno_id) [pk]
+  }
+}
+
+Table notificacoes {
+  id uuid [pk]
+  usuario_id uuid [not null, ref: > usuarios.id]
+  tipo varchar(50) [not null]
+  titulo varchar(200) [not null]
+  mensagem text [not null]
+  atividade_id uuid
+  lida boolean [not null]
+  criada_em timestamptz(3) [not null]
+}
+
+Table favoritos {
+  usuario_id uuid [not null, ref: > usuarios.id]
+  atividade_id uuid [not null, ref: > atividades.id]
+  criado_em timestamptz(3) [not null]
+  indexes {
+    (usuario_id, atividade_id) [pk]
+  }
+}
