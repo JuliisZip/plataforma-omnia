@@ -35,7 +35,7 @@ import {
 
 import {
   getAtividadeById,
-} from "../../services/atividadeService";
+} from "../../services/atividadeAlunoDemoService";
 
 import {
   enviarFeedbackAtividadeAluno,

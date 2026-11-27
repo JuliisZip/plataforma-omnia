@@ -39,7 +39,10 @@ import type {
 /*
  * Página principal da Gestão de Turmas.
  */
+import { TurmaForm } from '../../components/professor/TurmaForm';
+
 export function MinhasTurmasPage() {
+  const [criando, setCriando] = useState(false);
   useTituloPagina(
     "Minhas Turmas",
   );
@@ -192,6 +195,9 @@ export function MinhasTurmasPage() {
             Voltar ao Painel
           </button>
         </header>
+
+        <button type="button" onClick={() => setCriando(true)} className="mt-6 min-h-11 rounded-lg bg-indigo-700 px-5 py-2 font-semibold text-white">Nova turma</button>
+        {criando && <TurmaForm onCancel={() => setCriando(false)} onSaved={async () => { setCriando(false); await carregarTurmas(); }} />}
 
         {series.length ===
         0 ? (

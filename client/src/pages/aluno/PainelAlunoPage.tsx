@@ -139,7 +139,10 @@ function formatarPrazo(
   );
 }
 
+import { useAuth } from '../../contexts/AuthContext';
+
 export function PainelAlunoPage() {
+  const { usuario } = useAuth();
   useTituloPagina(
     "Painel do Aluno",
   );
@@ -290,7 +293,7 @@ export function PainelAlunoPage() {
             <h1 className="mt-1 text-3xl font-bold text-gray-900">
               Olá,{" "}
               {
-                painel.aluno.nome.split(
+                (usuario?.nome ?? '').split(
                   " ",
                 )[0]
               }

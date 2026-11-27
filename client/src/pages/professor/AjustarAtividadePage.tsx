@@ -356,8 +356,7 @@ export function AjustarAtividadePage() {
       await reenviarAtividadeAjustada({
         atividadeId: id,
 
-        professorNome:
-          "Ana Martins",
+        versaoId: atividade.versaoId!,
 
         respostasAjustes:
           solicitacao.criteriosPendentes.map(

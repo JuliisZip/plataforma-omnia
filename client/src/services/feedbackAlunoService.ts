@@ -33,9 +33,7 @@ interface RespostaFeedbackAluno {
   message?: string;
 }
 
-const USAR_MOCK =
-  import.meta.env.VITE_USE_MOCK ===
-  "true";
+const USAR_MOCK = false;
 
 const CHAVE_FEEDBACKS_ALUNO_MOCK =
   "omnia:feedbacks-aluno";
@@ -206,7 +204,8 @@ export async function enviarFeedbackAtividadeAluno(
   const response =
     await api.post<RespostaFeedbackAluno>(
       `/aluno/atividades/${payload.atividadeId}/feedback`,
-      payload,
+      { sentimento: payload.sentimento, nivelAjuda: payload.nivelAjuda,
+        recursosAjudaram: payload.recursosAjudaram, comentario: payload.comentario },
     );
 
   return response.data.data;

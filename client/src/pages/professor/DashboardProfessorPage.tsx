@@ -173,7 +173,10 @@ function CardIndicador({
 /*
  * Dashboard do professor.
  */
+import { useAuth } from '../../contexts/AuthContext';
+
 export function DashboardProfessorPage() {
+  const { usuario } = useAuth();
   useTituloPagina(
     "Dashboard Professor",
   );
@@ -517,7 +520,7 @@ export function DashboardProfessorPage() {
             </p>
 
             <h1 className="mt-1 text-3xl font-bold text-gray-900">
-              Olá, Ana!
+              Olá, {usuario?.nome.split(' ')[0]}!
             </h1>
 
             <p className="mt-2 max-w-2xl text-gray-600">

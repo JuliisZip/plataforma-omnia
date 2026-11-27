@@ -29,6 +29,7 @@ import {
 
 import {
   getTurmaPorId,
+  removerAlunoDaTurma,
 } from "../../services/turmaService";
 
 import {
@@ -48,7 +49,13 @@ import type {
   AlunoDisponivel,
 } from "../../services/vinculoAlunoTurmaService";
 
+import { TurmaForm } from '../../components/professor/TurmaForm';
+
 export function DetalhesTurmaPage() {
+  const [editando, setEditando] = useState(false);
+  const [removendo, setRemovendo] = useState(false);
+  const [erroRemocao, setErroRemocao] = useState('');
+  const [buscandoAlunos, setBuscandoAlunos] = useState(false);
   useTituloPagina(
     "Detalhes da Turma",
   );
@@ -254,14 +261,11 @@ export function DetalhesTurmaPage() {
       null,
     );
 
-    const resultado =
-      await getAlunosDisponiveisParaTurma(
-        id,
-      );
-
-    setAlunosDisponiveis(
-      resultado,
-    );
+    setBuscandoAlunos(true);
+    setAlunosDisponiveis([]);
+    try { setAlunosDisponiveis(await getAlunosDisponiveisParaTurma(id)); }
+    catch { setMensagemModal('Não foi possível buscar alunos. Feche e tente novamente.'); }
+    finally { setBuscandoAlunos(false); }
   }
 
   function fecharAdicionarAluno() {
@@ -356,6 +360,14 @@ export function DetalhesTurmaPage() {
         false,
       );
     }
+  }
+
+  async function removerAluno(alunoId: string, nome: string) {
+    if (!id || removendo || !window.confirm(`Remover ${nome} desta turma? A conta do aluno será preservada.`)) return;
+    setRemovendo(true); setErroRemocao('');
+    try { await removerAlunoDaTurma(id, alunoId); await carregarTurma(); }
+    catch { setErroRemocao('Não foi possível remover o aluno. Tente novamente.'); }
+    finally { setRemovendo(false); }
   }
 
   if (isLoading) {
@@ -543,6 +555,7 @@ export function DetalhesTurmaPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" disabled={removendo} onClick={() => void removerAluno(aluno.id, aluno.nome)} className="min-h-10 rounded-lg border border-red-200 px-3 text-sm text-red-700 disabled:opacity-50">Remover da turma</button>
                       <AtipicidadeBadge
                         atipicidade={
                           aluno.atipicidade
@@ -567,6 +580,12 @@ export function DetalhesTurmaPage() {
             </div>
           )}
         </section>
+      </section>
+
+      <section className="mx-auto mt-6 max-w-7xl">
+        {erroRemocao && <p role="alert" className="text-red-700">{erroRemocao}</p>}
+        <button type="button" onClick={() => setEditando(true)} className="min-h-11 rounded-lg border bg-white px-5 py-2 font-semibold">Editar turma</button>
+        {editando && <TurmaForm turma={turma} onCancel={() => setEditando(false)} onSaved={async () => { setEditando(false); await carregarTurma(); }} />}
       </section>
 
       {modalAberto && (
@@ -657,6 +676,7 @@ export function DetalhesTurmaPage() {
                 </div>
               )}
 
+              {buscandoAlunos && <p role="status" className="mt-4">Buscando alunos cadastrados…</p>}
               <div className="mt-5 max-h-[45vh] overflow-y-auto">
                 {alunosFiltrados.length ===
                 0 ? (

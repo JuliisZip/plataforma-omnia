@@ -17,6 +17,7 @@
  * - resumo da publicação quando a atividade já foi aplicada.
  */
 
+import { VersoesAtividade } from '../../components/professor/VersoesAtividade';
 import {
   useCallback,
   useEffect,
@@ -270,10 +271,7 @@ export function DetalhesAtividadePage() {
             aplicacaoEncontrada,
           );
 
-          setIsFavorita(
-            getAtividadesFavoritas()
-              .includes(id),
-          );
+          setIsFavorita((await getAtividadesFavoritas()).includes(id));
 
           if (
             aplicacaoEncontrada
@@ -345,15 +343,12 @@ export function DetalhesAtividadePage() {
     ],
   );
 
-  function handleFavoritar() {
+  async function handleFavoritar() {
     if (!atividade) {
       return;
     }
 
-    const novoEstado =
-      toggleAtividadeFavorita(
-        atividade.id,
-      );
+    const novoEstado = await toggleAtividadeFavorita(atividade.id);
 
     setIsFavorita(
       novoEstado,
@@ -506,17 +501,14 @@ export function DetalhesAtividadePage() {
     );
   }
 
-  const podeAplicar =
-    atividade.status ===
-      "validada" &&
-    !aplicacao;
+  const podeAplicar = atividade.status === 'validada' && !aplicacao;
 
   const temHistoricoCuradoria =
     validacoesAtividade.length >
     0;
 
   const ultimaValidacao =
-    validacoesAtividade[0] ??
+    validacoesAtividade.find(registro => registro.versaoId === atividade.versaoId) ??
     null;
 
   const ultimaAprovacao =
@@ -598,6 +590,11 @@ export function DetalhesAtividadePage() {
         )}
 
         <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b p-6">
+            <span>Versão {atividade.numeroVersao}</span>
+            {['rascunho', 'validada', 'recusada'].includes(atividade.status) && <button className="min-h-11 rounded border px-4 text-indigo-700" onClick={() => navigate(`/professor/atividades/${atividade.id}/editar`)}>Editar atividade</button>}
+          </div>
+          <VersoesAtividade key={atividade.versaoId} id={atividade.id} />
           <header className="border-b border-gray-200 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
               <div className="min-w-0">
@@ -1299,7 +1296,7 @@ export function DetalhesAtividadePage() {
                           : atividade.status ===
                               "ajustes_solicitados"
                             ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
-                            : "Esta atividade precisa ser validada antes de ser aplicada."}
+                            : "A atividade precisa ser validada antes da distribuição."}
                       </p>
                     )}
                   </div>

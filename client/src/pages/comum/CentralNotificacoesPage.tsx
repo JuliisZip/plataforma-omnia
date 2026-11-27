@@ -8,8 +8,7 @@
  * - marcar todas como lidas;
  * - acessar diretamente a ação relacionada.
  *
- * A rota utiliza ?perfil=professor, psicologo ou aluno
- * para separar corretamente os diferentes contextos.
+ * O perfil vem da sessão autenticada; parâmetros da URL não alteram a identidade.
  */
 
 import {
@@ -20,7 +19,6 @@ import {
 } from "react";
 
 import {
-  useLocation,
   useNavigate,
 } from "react-router-dom";
 
@@ -39,37 +37,11 @@ import type {
   PerfilDestinoNotificacao,
 } from "../../types/notificacao.types";
 
+import { useAuth } from "../../contexts/AuthContext";
+
 type FiltroNotificacao =
   | "todas"
   | "nao_lidas";
-
-/* Obtém o perfil que está utilizando a Central de Notificações. */
-function getPerfilAtual(
-  search: string,
-): PerfilDestinoNotificacao {
-  const parametros =
-    new URLSearchParams(
-      search,
-    );
-
-  const perfil =
-    parametros.get(
-      "perfil",
-    );
-
-  if (
-    perfil ===
-      "psicologo" ||
-    perfil ===
-      "aluno" ||
-    perfil ===
-      "professor"
-  ) {
-    return perfil;
-  }
-
-  return "professor";
-}
 
 /* Retorna o título contextual da Central. */
 function getTituloPerfil(
@@ -238,19 +210,8 @@ export function CentralNotificacoesPage() {
   const navigate =
     useNavigate();
 
-  const location =
-    useLocation();
-
-  const perfilAtual =
-    useMemo(
-      () =>
-        getPerfilAtual(
-          location.search,
-        ),
-      [
-        location.search,
-      ],
-    );
+  const { usuario } = useAuth();
+  const perfilAtual = usuario!.perfil as PerfilDestinoNotificacao;
 
   const [
     notificacoes,

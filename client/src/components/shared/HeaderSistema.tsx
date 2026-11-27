@@ -8,9 +8,7 @@
  * - contador de notificações não lidas;
  * - acesso ao perfil do usuário.
  *
- * O perfil atual é identificado pela área acessada ou pelo parâmetro
- * da Central de Notificações enquanto a autenticação completa
- * ainda não está disponível.
+ * O perfil atual vem da sessão autenticada, inclusive nas páginas compartilhadas.
  */
 
 import {
@@ -30,13 +28,12 @@ import {
   getQuantidadeNotificacoesNaoLidas,
 } from "../../services/notificacaoService";
 
-import type {
-  PerfilDestinoNotificacao,
-} from "../../types/notificacao.types";
 
 import {
   ConfiguracoesAcessibilidadeModal,
 } from "./ConfiguracoesAcessibilidadeModal";
+
+import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
 
 interface ItemNavegacao {
   rotulo: string;
@@ -71,13 +68,13 @@ function getClassesNavegacao(
 /*
  * Retorna os itens de navegação conforme o perfil atual.
  *
- * Enquanto a autenticação completa não existe,
- * mantemos as rotas já utilizadas pelo protótipo.
+ * Exibe apenas os destinos disponíveis ao perfil autenticado.
  */
 function getItensNavegacao(
   perfil:
-    PerfilDestinoNotificacao,
+    Perfil,
 ): ItemNavegacao[] {
+  if (perfil === 'admin') return [{ rotulo: 'Administração', rota: '/administracao' }];
   if (
     perfil ===
     "aluno"
@@ -134,13 +131,9 @@ function getItensNavegacao(
       rota:
         "/professor/atividades",
     },
+    { rotulo: 'Turmas', rota: '/professor/turmas' },
 
-    {
-      rotulo:
-        "Curadoria",
-      rota:
-        "/psicologo/curadoria",
-    },
+
 
     {
       rotulo:
@@ -166,79 +159,17 @@ export function HeaderSistema() {
     setConfiguracoesAbertas,
   ] = useState(false);
 
-  /*
-   * Identifica o perfil atual.
-   *
-   * Nas páginas específicas, utiliza o início da rota.
-   * Na Central de Notificações, utiliza o parâmetro ?perfil=.
-   */
-  const perfilAtual =
-    useMemo<
-      PerfilDestinoNotificacao
-    >(() => {
-      if (
-        location.pathname.startsWith(
-          "/psicologo",
-        )
-      ) {
-        return "psicologo";
-      }
+  // Identidade e navegação vêm exclusivamente da sessão autenticada.
+  const { usuario, sair } = useAuth();
+  const perfilAtual = usuario!.perfil;
+  const [saindo, setSaindo] = useState(false);
+  const [erroSaida, setErroSaida] = useState('');
+  async function encerrarSessao() {
+    setSaindo(true); setErroSaida('');
+    try { await sair(); } catch { setErroSaida('Não foi possível sair. Tente novamente.'); }
+    finally { setSaindo(false); }
+  }
 
-      if (
-        location.pathname.startsWith(
-          "/aluno",
-        )
-      ) {
-        return "aluno";
-      }
-
-      if (
-        location.pathname.startsWith(
-          "/professor",
-        )
-      ) {
-        return "professor";
-      }
-
-      /*
-       * A Central de Notificações é uma rota compartilhada.
-       * Por isso, utiliza o perfil enviado pela query string.
-       */
-      if (
-        location.pathname ===
-        "/notificacoes"
-      ) {
-        const parametros =
-          new URLSearchParams(
-            location.search,
-          );
-
-        const perfil =
-          parametros.get(
-            "perfil",
-          );
-
-        if (
-          perfil ===
-            "psicologo" ||
-          perfil ===
-            "professor" ||
-          perfil ===
-            "aluno"
-        ) {
-          return perfil;
-        }
-      }
-
-      /*
-       * Enquanto não existe autenticação completa,
-       * o professor permanece como perfil padrão.
-       */
-      return "professor";
-    }, [
-      location.pathname,
-      location.search,
-    ]);
 
   /*
    * Define os itens de navegação exibidos
@@ -258,14 +189,7 @@ export function HeaderSistema() {
   /*
    * Define para onde o logo deve direcionar.
    */
-  const rotaPainel =
-    perfilAtual ===
-    "aluno"
-      ? "/aluno/painel"
-      : perfilAtual ===
-          "professor"
-        ? "/professor/painel"
-        : "/psicologo/curadoria";
+  const rotaPainel = painelPorPerfil[perfilAtual];
 
   /*
    * Busca a quantidade de notificações não lidas do perfil atual.
@@ -273,6 +197,7 @@ export function HeaderSistema() {
   const carregarQuantidadeNaoLidas =
     useCallback(
       async () => {
+        if (perfilAtual === 'admin') { setQuantidadeNaoLidas(0); return; }
         try {
           const quantidade =
             await getQuantidadeNotificacoesNaoLidas(
@@ -424,8 +349,8 @@ export function HeaderSistema() {
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
-          <NavLink
-            to={`/notificacoes?perfil=${perfilAtual}`}
+          {perfilAtual !== "admin" && <NavLink
+            to="/notificacoes"
             className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label={
               quantidadeNaoLidas >
@@ -450,7 +375,7 @@ export function HeaderSistema() {
                   : quantidadeNaoLidas}
               </span>
             )}
-          </NavLink>
+          </NavLink>}
 
           {/* Botão abre a área de perfil e conta existente no projeto. */}
           <NavLink
@@ -462,13 +387,15 @@ export function HeaderSistema() {
               className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
               aria-hidden="true"
             >
-              AM
+              {usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase()}
             </div>
 
             <span className="hidden text-sm font-semibold lg:block">
-              Ana Martins
+              {usuario!.nome}
             </span>
           </NavLink>
+          <button type="button" onClick={() => void encerrarSessao()} disabled={saindo} className="min-h-11 rounded-lg px-3 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60">{saindo ? 'Saindo…' : 'Sair'}</button>
+          {erroSaida && <p role="alert" className="text-sm text-red-700">{erroSaida}</p>}
         </div>
       </div>
 

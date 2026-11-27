@@ -63,9 +63,7 @@ interface CriarNotificacaoAtividadeAlunoPayload {
   criadaEm: string;
 }
 
-const USAR_MOCK =
-  import.meta.env.VITE_USE_MOCK ===
-  "true";
+const USAR_MOCK = false;
 
 const CHAVE_NOTIFICACOES =
   "omnia:notificacoes";
@@ -436,14 +434,6 @@ export async function getNotificacoes(
   const response =
     await api.get<RespostaNotificacoes>(
       "/notificacoes",
-      {
-        params:
-          perfilDestino
-            ? {
-                perfilDestino,
-              }
-            : undefined,
-      },
     );
 
   return response.data.data;

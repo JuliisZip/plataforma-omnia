@@ -122,6 +122,7 @@ export function DetalhesAlunoPage() {
           const resultado =
             await getAlunoPorId(
               alunoId,
+              turmaId,
             );
 
           if (
@@ -193,6 +194,7 @@ export function DetalhesAlunoPage() {
         await atualizarAcompanhamentoAluno(
           dadosAluno.aluno.id,
           novoValor,
+          dadosAluno.turma.id,
         );
 
       if (!resultado) {

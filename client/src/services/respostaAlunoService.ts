@@ -28,9 +28,7 @@ interface RespostaApiRespostaAluno {
   message?: string;
 }
 
-const USAR_MOCK =
-  import.meta.env.VITE_USE_MOCK ===
-  "true";
+const USAR_MOCK = false;
 
 const CHAVE_RESPOSTAS_ALUNO =
   "omnia:respostas-aluno";
@@ -205,7 +203,7 @@ export async function salvarRespostaAtividadeAluno(
   const response =
     await api.put<RespostaApiRespostaAluno>(
       `/aluno/atividades/${payload.atividadeId}/resposta`,
-      payload,
+      { texto: payload.texto, anexos: payload.anexos },
     );
 
   return response.data.data;

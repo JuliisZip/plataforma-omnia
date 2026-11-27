@@ -6,7 +6,6 @@
  */
 
 import {
-  Navigate,
   Route,
   Routes,
 } from "react-router-dom";
@@ -103,9 +102,9 @@ import {
   ConversasPage,
 } from "../pages/comum/ConversasPage";
 
-import {
-  PainelInteligentePage,
-} from "../pages/comum/PainelInteligentePage";
+import { ProtectedRoute, HomeRedirect } from './ProtectedRoute';
+import { LoginPage } from '../pages/comum/LoginPage';
+import { EditarAtividadePage } from '../pages/professor/EditarAtividadePage';
 
 import {
   PerfilContaPage,
@@ -121,6 +120,8 @@ import {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
       <Route
         element={
           <SistemaLayout />
@@ -130,10 +131,7 @@ export function AppRoutes() {
         <Route
           path="/"
           element={
-            <Navigate
-              to="/painel"
-              replace
-            />
+            <HomeRedirect />
           }
         />
 
@@ -141,7 +139,7 @@ export function AppRoutes() {
         <Route
           path="/painel"
           element={
-            <PainelInteligentePage />
+            <HomeRedirect />
           }
         />
 
@@ -201,6 +199,7 @@ export function AppRoutes() {
           }
         />
 
+        <Route path="/professor/atividades/:id/editar" element={<EditarAtividadePage />} />
         {/* Correção de uma atividade com ajustes solicitados. */}
         <Route
           path="/professor/atividades/:id/ajustes"
@@ -337,6 +336,8 @@ export function AppRoutes() {
           }
         />
       </Route>
+      </Route>
     </Routes>
+    
   );
 }

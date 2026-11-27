@@ -31,9 +31,7 @@ interface RespostaProgressoAluno {
   message?: string;
 }
 
-const USAR_MOCK =
-  import.meta.env.VITE_USE_MOCK ===
-  "true";
+const USAR_MOCK = false;
 
 const CHAVE_PROGRESSO_ALUNO_MOCK =
   "omnia:progresso-aluno";

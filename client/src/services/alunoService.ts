@@ -16,7 +16,7 @@ import api from "./api";
 
 import {
   getAtividadeById,
-} from "./atividadeService";
+} from "./atividadeAlunoDemoService";
 
 import {
   getMockAplicacoesAluno,
@@ -473,6 +473,9 @@ function ordenarAtividadesAluno(
 /* Busca o painel completo do aluno. */
 export async function getPainelAluno():
   Promise<PainelAluno> {
+  const painelResponse = await api.get<RespostaPainelAluno>("/aluno/painel");
+  return painelResponse.data.data;
+  /* Fluxo demonstrativo legado mantido para referência local. */
   if (USAR_MOCK) {
     await aguardar(
       350,
