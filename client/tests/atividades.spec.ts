@@ -1,0 +1,147 @@
+import { test, expect } from '@playwright/test';
+import { createHash, randomUUID } from 'node:crypto';
+import { limparAtividadeTeste, conferirPersistencia, limparSessoesTeste } from '../../server/scripts/atividades-e2e.mjs';
+
+test('atividade: aprovar, distribuir, responder, enviar feedback e conferir persistência', async ({ page }) => {
+  test.setTimeout(120000);
+  page.setDefaultTimeout(10000);
+  const senha = process.env.SEED_PASSWORD;
+  if (!senha) throw new Error('Configure SEED_PASSWORD.');
+  const titulo = `E2E Atividade ${randomUUID()}`;
+  let id: string | undefined;
+  const hashes = new Set<string>();
+  const capturas: Promise<void>[] = [];
+  page.on('response', response => {
+    if (response.ok() && /\/api\/auth\/browser\/(login|refresh)$/.test(response.url())) {
+      capturas.push(response.headerValue('set-cookie').then(header => {
+        const cookie = header?.match(/omnia_refresh=([a-f0-9]{96})/);
+        if (cookie) hashes.add(createHash('sha256').update(cookie[1]).digest('hex'));
+      }));
+    }
+  });
+  const resposta = 'As duas imagens têm formas semelhantes.';
+  const comentario = 'Separar as etapas ajudou na comparação.';
+  async function entrar(perfil: string) {
+    await page.goto('/login');
+    await page.getByLabel('E-mail', { exact: true }).fill(`${perfil}@omnia.example`);
+    await page.getByLabel('Senha', { exact: true }).fill(senha!);
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/${perfil}/`));
+  }
+  async function sair() {
+    await page.request.post('http://localhost:3000/api/auth/browser/logout', { headers: { Origin: 'http://localhost:5173' } });
+  }
+  try {
+    await entrar('professor');
+    await page.goto('/professor/atividades');
+    await page.getByRole('button', { name: /Nova atividade/i }).click();
+    await page.locator('#nova-atividade-titulo').fill(titulo);
+    await page.locator('#nova-atividade-disciplina').fill('Ciências');
+    await page.locator('#nova-atividade-nivel').fill('5º Ano');
+    await page.locator('#nova-atividade-atipicidade').selectOption('tea');
+    await page.locator('#nova-atividade-duracao').fill('30');
+    await page.locator('#nova-atividade-descricao').fill('Observar e comparar imagens.');
+    await page.getByPlaceholder('Digite um objetivo').fill('Identificar semelhanças');
+    await page.getByPlaceholder('Digite um objetivo').press('Enter');
+    await page.getByPlaceholder('Digite uma instrução').fill('Compare as duas imagens');
+    await page.getByPlaceholder('Digite uma instrução').press('Enter');
+    await page.getByPlaceholder('Digite uma instrução').fill('Descreva uma semelhança');
+    await page.getByPlaceholder('Digite uma instrução').press('Enter');
+    const created = page.waitForResponse(r => r.url().endsWith('/api/atividades') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Salvar Rascunho', exact: true }).click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    id = (await response.json()).data.id;
+    await page.goto(`/professor/atividades/${id}`);
+    await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: /Enviar para.*Curadoria/i }).click();
+    await expect(page.locator('[role="status"]').filter({ hasText: 'enviada para a Curadoria' })).toBeVisible();
+    await sair();
+    await entrar('psicologo');
+    await page.goto(`/psicologo/curadoria/${id}`);
+    await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
+    for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
+    for (const criterio of ['perfil','instrucoes','carga_cognitiva','objetivos','adaptacoes']) {
+      await page.locator(`#parecer-${criterio}`).fill('Proposta atende ao critério.');
+    }
+    const approved = page.waitForResponse(r => r.url().endsWith(`/curadoria/${id}/aprovar`));
+    await page.getByRole('button', { name: 'Aprovar Atividade', exact: true }).click();
+    expect((await approved).status()).toBe(200);
+    await sair();
+    await entrar('professor');
+    await page.goto(`/professor/atividades/${id}`);
+    await expect(page.getByText('Validada', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Aplicar Atividade', exact: true }).click();
+    const turma = page.getByRole('option', { name: /^Turma demonstração — 1 alunos$/ });
+    await expect(turma).toHaveCount(1);
+    await page.getByRole('combobox').selectOption(await turma.getAttribute('value') as string);
+    await page.getByRole('radio', { name: /Alunos Específicos/ }).check();
+    await expect(page.getByRole('checkbox', { name: 'Demo aluno', exact: true })).toBeVisible();
+    await page.getByRole('radio', { name: /Turma Completa/ }).check();
+    const dia = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+    await page.locator('#data-inicio').fill(dia(-1) + 'T08:00');
+    await page.locator('#data-encerramento').fill(dia(1) + 'T18:00');
+    const publicacao = page.waitForResponse(r => r.url().endsWith('/api/aplicacoes') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Aplicar Atividade', exact: true }).click();
+    const publicada = await publicacao;
+    expect(publicada.status()).toBe(201);
+    const aplicacao = (await publicada.json()).data;
+    expect(aplicacao.alunosIds).toHaveLength(1);
+    await expect(page).toHaveURL(/aplicar\/sucesso/);
+    await page.goto(`/professor/atividades/${id}`);
+    await page.getByRole('button', { name: 'Editar atividade', exact: true }).click();
+    await page.getByLabel('Título', { exact: true }).fill(`${titulo} revisada`);
+    await page.getByRole('button', { name: 'Salvar nova versão' }).click();
+    await expect(page.getByRole('heading', { name: `${titulo} revisada`, exact: true })).toBeVisible();
+    await expect(page.getByText('Rascunho', { exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Consultar versões' }).click();
+    await expect(page.locator('summary').filter({ hasText: `Versão 1 — validada — ${titulo}` })).toBeVisible();
+    await expect(page.locator('summary').filter({ hasText: 'Versão 2 — rascunho' })).toBeVisible();
+    await sair();
+    await entrar('aluno');
+    const painel = page.url();
+    const cartao = page.getByRole('article').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
+    await cartao.getByRole('button', { name: 'Começar Atividade' }).click();
+    await expect(page.getByText('Compare as duas imagens', { exact: true }).first()).toBeVisible();
+    const campo = page.getByPlaceholder('Escreva sua resposta aqui...');
+    const salvou = page.waitForResponse(r => r.url().endsWith('/resposta') && r.request().method() === 'PUT' && r.request().postDataJSON().texto === resposta);
+    await campo.fill(resposta);
+    expect((await salvou).status()).toBe(200);
+    await page.getByRole('button', { name: /Próxima Etapa/ }).click();
+    await expect(page.getByRole('button', { name: /Finalizar Atividade/ })).toBeVisible();
+    await page.reload();
+    await expect(campo).toHaveValue(resposta);
+    await page.getByRole('button', { name: /Finalizar Atividade/ }).click();
+    await page.getByRole('button', { name: /Muito bem/i }).click();
+    await page.getByRole('button', { name: 'Um pouco', exact: true }).click();
+    await page.getByRole('button', { name: 'Etapas separadas' }).click();
+    await page.getByPlaceholder('Comentário opcional...').fill(comentario);
+    const enviou = page.waitForResponse(r => r.url().endsWith('/feedback') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Enviar Feedback' }).click();
+    expect((await enviou).status()).toBe(201);
+    await page.reload();
+    await expect(page.getByText(comentario, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Ver Atividade' }).click();
+    await expect(campo).toHaveValue(resposta);
+    await expect(campo).toHaveAttribute('readonly', '');
+    await page.goto('/notificacoes');
+    const aviso = page.getByRole('article').filter({ hasText: titulo });
+    await expect(aviso.getByRole('heading', { name: 'Nova atividade disponível' })).toBeVisible();
+    await aviso.getByRole('button', { name: 'Marcar como lida' }).click();
+    await expect(aviso.getByText('Nova', { exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(aviso).toBeVisible();
+    await expect(aviso.getByRole('button', { name: 'Marcar como lida' })).toHaveCount(0);
+    await page.goto(painel);
+    await expect(cartao.getByRole('button', { name: 'Ver Feedback' })).toBeVisible();
+    await conferirPersistencia(id, aplicacao.id, titulo, resposta, comentario);
+    console.log('Fluxo persistido no PostgreSQL. Atividade %s, aplicação %s', id, aplicacao.id);
+  } finally {
+    await sair();
+    await Promise.all(capturas);
+    try { if (id) await limparAtividadeTeste(id, titulo); }
+    finally { await limparSessoesTeste([...hashes]); }
+  }
+});
