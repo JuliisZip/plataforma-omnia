@@ -1,3 +1,4 @@
+import { AplicacoesLegadasPage } from '../pages/aluno/AplicacoesLegadasPage';
 /*
  * Arquivo central de rotas do Omnia.
  *
@@ -274,7 +275,8 @@ export function AppRoutes() {
 
         {/* Execução de uma atividade pelo aluno. */}
         <Route
-          path="/aluno/atividades/:id/executar"
+          path="/aluno/atividades/:id/executar" element={<AplicacoesLegadasPage destino="executar"/>}/>
+        <Route path="/aluno/aplicacoes/:id/executar"
           element={
             <ExecutarAtividadePage />
           }
@@ -282,7 +284,8 @@ export function AppRoutes() {
 
         {/* Feedback de uma atividade finalizada. */}
         <Route
-          path="/aluno/atividades/:id/feedback"
+          path="/aluno/atividades/:id/feedback" element={<AplicacoesLegadasPage destino="feedback"/>}/>
+        <Route path="/aluno/aplicacoes/:id/feedback"
           element={
             <FeedbackAtividadePage />
           }

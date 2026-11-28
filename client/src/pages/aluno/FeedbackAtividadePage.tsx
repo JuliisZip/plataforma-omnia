@@ -376,7 +376,7 @@ export function FeedbackAtividadePage() {
               .atividades
               .find(
                 (item) =>
-                  item.atividadeId ===
+                  item.aplicacaoId ===
                   id,
               );
 
@@ -483,8 +483,7 @@ export function FeedbackAtividadePage() {
       const feedback =
         await enviarFeedbackAtividadeAluno(
           {
-            atividadeId:
-              id,
+            aplicacaoId: id,
 
             sentimento,
 
@@ -673,7 +672,7 @@ export function FeedbackAtividadePage() {
               type="button"
               onClick={() => {
                 navigate(
-                  `/aluno/atividades/${atividade.id}/executar`,
+                  `/aluno/aplicacoes/${id}/executar`,
                 );
               }}
               className="min-h-11 rounded-lg border border-indigo-300 bg-white px-5 py-2 font-semibold text-indigo-700 hover:bg-indigo-50"
@@ -712,7 +711,7 @@ export function FeedbackAtividadePage() {
             type="button"
             onClick={() => {
               navigate(
-                `/aluno/atividades/${atividade.id}/executar`,
+                `/aluno/aplicacoes/${id}/executar`,
               );
             }}
             className="mt-5 rounded-lg bg-amber-700 px-5 py-2 text-white"

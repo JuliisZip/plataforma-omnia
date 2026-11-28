@@ -52,7 +52,6 @@ import {
 } from "../../services/progressoAlunoService";
 
 import {
-  finalizarRespostaAtividadeAluno,
   getRespostaAtividadeAluno,
   salvarRespostaAtividadeAluno,
 } from "../../services/respostaAlunoService";
@@ -435,7 +434,7 @@ export function ExecutarAtividadePage() {
               .atividades
               .find(
                 (item) =>
-                  item.atividadeId ===
+                  item.aplicacaoId ===
                   id,
               );
 
@@ -458,10 +457,7 @@ export function ExecutarAtividadePage() {
             );
 
           const progressoResultado =
-            await iniciarOuObterProgressoAtividadeAluno(
-              id,
-              totalPassos,
-            );
+            await iniciarOuObterProgressoAtividadeAluno(id);
 
           setAtividade(
             atividadeResultado,
@@ -617,8 +613,7 @@ export function ExecutarAtividadePage() {
         try {
           await salvarRespostaAtividadeAluno(
             {
-              atividadeId:
-                id,
+              aplicacaoId: id,
 
               texto:
                 respostaTexto,
@@ -1084,22 +1079,13 @@ export function ExecutarAtividadePage() {
       return;
     }
 
+    if(!respostaTexto.trim()){setMensagemErro('Escreva a resposta antes de concluir.');return;}
     try {
       setIsSaving(
         true,
       );
 
-      await salvarRespostaAtual();
-
-      const progressoAtualizado =
-        await concluirAtividadeAluno(
-          id,
-          totalPassos,
-        );
-
-      await finalizarRespostaAtividadeAluno(
-        id,
-      );
+      const progressoAtualizado = await concluirAtividadeAluno(id,respostaTexto);
 
       setProgresso(
         progressoAtualizado,
@@ -1108,7 +1094,7 @@ export function ExecutarAtividadePage() {
       pararLeitura();
 
       navigate(
-        `/aluno/atividades/${id}/feedback`,
+        `/aluno/aplicacoes/${id}/feedback`,
       );
     } catch {
       setMensagemErro(
@@ -1773,14 +1759,14 @@ export function ExecutarAtividadePage() {
                       progresso.feedbackEnviado
                     ) {
                       navigate(
-                        `/aluno/atividades/${id}/feedback`,
+                        `/aluno/aplicacoes/${id}/feedback`,
                       );
 
                       return;
                     }
 
                     navigate(
-                      `/aluno/atividades/${id}/feedback`,
+                      `/aluno/aplicacoes/${id}/feedback`,
                     );
                   }}
                   className="min-h-11 rounded-lg bg-indigo-600 px-6 py-2.5 font-semibold text-white"

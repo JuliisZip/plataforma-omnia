@@ -499,7 +499,7 @@ export function PainelAlunoPage() {
                           type="button"
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/executar`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
                             );
                           }}
                           className="min-h-11 rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
@@ -512,7 +512,7 @@ export function PainelAlunoPage() {
                           type="button"
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/feedback`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/feedback`,
                             );
                           }}
                           className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
@@ -528,7 +528,7 @@ export function PainelAlunoPage() {
                           type="button"
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/executar`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
                             );
                           }}
                           className="min-h-11 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"

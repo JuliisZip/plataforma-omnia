@@ -1,6 +1,6 @@
 import { escolar } from '../instituicoes/contexto.js';
-import type { Aplicacao, Prisma } from '@prisma/client';
-import { Router, type RequestHandler } from 'express';
+import type { Prisma } from '@prisma/client';
+import { Router } from 'express';
 import { z, uuidSchema } from '../../shared/validation.js';
 import { requireAuth, requireRole } from '../auth/auth.middleware.js';
 import { contexto, vigente, type OperacaoEscolar } from '../instituicoes/contexto.js';
@@ -104,7 +104,7 @@ aplicacoesRouter.post(
             usuarioId,
             tipo: 'atividade_disponibilizada',
             titulo: 'Nova atividade disponível',
-            mensagem: `A atividade "${version.titulo}" foi disponibilizada para sua turma.`,
+            mensagem: 'Consulte as atividades disponíveis no seu painel.',
             atividadeId: version.atividadeId,
           })),
         });
@@ -130,13 +130,26 @@ aplicacoesRouter.post(
 aplicacoesRouter.get(
   '/',
   requireRole('professor'),
-  escolar(async (_req, res) => {
+  escolar(async (req, res) => {
+    const { atividadeId } = z.object({ atividadeId: uuid.optional() }).strict().parse(req.query);
+    const escopo = {
+      instituicao_id: contexto().escola,
+      professorId: res.locals.auth.usuario.id,
+      responsabilidades_docentes: { vinculo_docente_id: contexto().vinculo, ...vigente() },
+    };
+    if (!atividadeId) {
+      const rows = await contexto().tx.aplicacao.findMany({
+        where: escopo,
+        select: { versao: { select: { atividadeId: true } } },
+      });
+      res.json({
+        success: true,
+        data: [...new Set(rows.map((a) => a.versao.atividadeId))].map((atividadeId) => ({ atividadeId })),
+      });
+      return;
+    }
     const rows = await contexto().tx.aplicacao.findMany({
-      where: {
-        instituicao_id: contexto().escola,
-        professorId: res.locals.auth.usuario.id,
-        responsabilidades_docentes: { vinculo_docente_id: contexto().vinculo, ...vigente() },
-      },
+      where: { ...escopo, versao: { atividadeId } },
       include: {
         alunos: { where: { instituicao_id: contexto().escola }, select: { alunoId: true } },
         versao: { select: { atividadeId: true } },
@@ -169,12 +182,27 @@ alunoRouter.get(
       now = new Date();
     const rows = await contexto().tx.aplicacao.findMany({
       where: elegivel(alunoId, now),
-      include: {
-        versao: true,
-        turma: true,
+      select: {
+        id: true,
+        dataInicio: true,
+        dataEncerramento: true,
+        observacoes: true,
+        versao: {
+          select: {
+            atividadeId: true,
+            titulo: true,
+            disciplina: true,
+            tempoEstimadoMinutos: true,
+            atipicidade: true,
+            instrucoesAplicacao: true,
+          },
+        },
         professor: { select: { nome: true } },
-        progressos: { where: { alunoId, instituicao_id: contexto().escola } },
-        feedbacks: { where: { alunoId, instituicao_id: contexto().escola } },
+        progressos: {
+          select: { status: true, passoAtual: true },
+          where: { alunoId, instituicao_id: contexto().escola },
+        },
+        feedbacks: { select: { aplicacaoId: true }, where: { alunoId, instituicao_id: contexto().escola } },
       },
       orderBy: { dataEncerramento: 'asc' },
     });
@@ -207,7 +235,7 @@ alunoRouter.get(
         vinculo_discente_id: contexto().vinculo,
         ...vigente(),
       },
-      include: { turmas: true },
+      select: { turma_id: true, turmas: { select: { nome: true } } },
       orderBy: { inicio_em: 'asc' },
     });
     res.json({
@@ -251,9 +279,38 @@ function elegivel(alunoId: string, agora = new Date()): Prisma.AplicacaoWhereInp
   };
 }
 
+alunoRouter.get(
+  '/atividades/:id/aplicacoes',
+  escolar(async (req, res) => {
+    const atividadeId = uuid.parse(req.params.id);
+    const opcoes = await contexto().tx.aplicacao.findMany({
+      where: { ...elegivel(res.locals.auth.usuario.id), versao: { atividadeId } },
+      select: {
+        id: true,
+        dataInicio: true,
+        dataEncerramento: true,
+        aplicadaEm: true,
+        turma: { select: { nome: true } },
+      },
+      orderBy: [{ dataInicio: 'asc' }, { id: 'asc' }],
+    });
+    if (!opcoes.length) throw new AppError(404, 'NOT_FOUND', 'Atividade não disponível para este aluno.');
+    res.json({
+      success: true,
+      data: opcoes.map((a) => ({
+        aplicacaoId: a.id,
+        turma: a.turma.nome,
+        dataInicio: a.dataInicio,
+        dataEncerramento: a.dataEncerramento,
+        aplicadaEm: a.aplicadaEm,
+      })),
+    });
+  }),
+);
+
 type Contexto = {
   tx: Prisma.TransactionClient;
-  app: Aplicacao;
+  app: { id: string; turmaId: string; versaoId: string; aplicadaEm: Date };
   id: string;
   alunoId: string;
   body: unknown;
@@ -266,8 +323,14 @@ function naAplicacao(operacao: (contexto: Contexto) => Promise<unknown>, status 
     const indisponivel = () => new AppError(404, 'NOT_FOUND', 'Atividade não disponível para este aluno.');
     const data = await (async (tx) => {
       const app = await tx.aplicacao.findFirst({
-        where: { versao: { atividadeId: id }, ...elegivel(alunoId) },
-        orderBy: [{ aplicadaEm: 'desc' }, { id: 'desc' }],
+        where: { id, ...elegivel(alunoId) },
+        select: {
+          id: true,
+          turmaId: true,
+          versaoId: true,
+          aplicadaEm: true,
+          versao: { select: { atividadeId: true } },
+        },
       });
       if (!app) throw indisponivel();
 
@@ -283,7 +346,7 @@ function naAplicacao(operacao: (contexto: Contexto) => Promise<unknown>, status 
       ) {
         throw indisponivel();
       }
-      return operacao({ tx, app, alunoId, id, body: req.body });
+      return operacao({ tx, app, alunoId, id: app.versao.atividadeId, body: req.body });
     })(contexto().tx);
     res.status(status).json({ success: true, data });
   };
@@ -309,12 +372,14 @@ function progressoDto(
   };
 }
 alunoRouter.get(
-  '/atividades/:id',
+  '/aplicacoes/:id',
   escolar(
     naAplicacao(async ({ tx, app, id }) => {
       const v = await tx.atividadeVersao.findUniqueOrThrow({ where: { id: app.versaoId } });
       return {
         id,
+        atividadeId: id,
+        aplicacaoId: app.id,
         versaoId: v.id,
         numeroVersao: v.numero,
         titulo: v.titulo,
@@ -334,7 +399,7 @@ alunoRouter.get(
   ),
 );
 alunoRouter.post(
-  '/atividades/:id/iniciar',
+  '/aplicacoes/:id/iniciar',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId }) => {
       const v = await tx.atividadeVersao.findUniqueOrThrow({ where: { id: app.versaoId } });
@@ -370,7 +435,7 @@ alunoRouter.post(
   ),
 );
 alunoRouter.patch(
-  '/atividades/:id/progresso',
+  '/aplicacoes/:id/progresso',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId, body }) => {
       const { passoAtual, totalPassos } = z
@@ -380,7 +445,16 @@ alunoRouter.patch(
         })
         .strict()
         .parse(body);
-      if (passoAtual > totalPassos) throw new AppError(422, 'INVALID_STEP', 'Etapa inválida.');
+      const versao = await tx.atividadeVersao.findUniqueOrThrow({
+        where: { id: app.versaoId },
+        select: { instrucoesAplicacao: true },
+      });
+      const completo = await tx.progressoAtividade.count({
+        where: { instituicao_id: contexto().escola, aplicacaoId: app.id, alunoId, status: 'concluida' },
+      });
+      if (completo) throw new AppError(409, 'ALREADY_COMPLETED', 'Atividade já concluída.');
+      if (totalPassos !== Math.max(1, versao.instrucoesAplicacao.length) || passoAtual > totalPassos)
+        throw new AppError(422, 'INVALID_STEP', 'Etapa inválida.');
       const r = await tx.progressoAtividade.upsert({
         where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
         create: {
@@ -397,32 +471,50 @@ alunoRouter.patch(
   ),
 );
 alunoRouter.patch(
-  '/atividades/:id/concluir',
+  '/aplicacoes/:id/concluir',
   escolar(
-    naAplicacao(async ({ tx, app, id, alunoId }) => {
-      const v = await tx.atividadeVersao.findUniqueOrThrow({ where: { id: app.versaoId } }),
-        total = Math.max(1, v.instrucoesAplicacao.length),
-        r = await tx.progressoAtividade.upsert({
-          where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
-          create: {
-            instituicao_id: contexto().escola,
-            aplicacaoId: app.id,
-            alunoId,
-            passoAtual: total,
-            status: 'concluida',
-            concluidaEm: new Date(),
-          },
-          update: { passoAtual: total, status: 'concluida', concluidaEm: new Date() },
-        }),
-        feedback = await tx.feedbackAtividade.findUnique({
-          where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
+    naAplicacao(async ({ tx, app, id, alunoId, body }) => {
+      const { texto } = z
+        .object({ texto: z.string().max(10000) })
+        .strict()
+        .parse(body);
+      if (!texto.trim()) throw new AppError(422, 'ANSWER_REQUIRED', 'Escreva a resposta antes de concluir.');
+      const where = {
+        instituicao_id: contexto().escola,
+        aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId },
+      };
+      const anterior = await tx.respostaAtividade.findUnique({
+        where,
+        select: { texto: true, finalizada: true },
+      });
+      if (anterior?.finalizada && anterior.texto !== texto)
+        throw new AppError(409, 'ANSWER_FINALIZED', 'Resposta já finalizada.');
+      const versao = await tx.atividadeVersao.findUniqueOrThrow({
+        where: { id: app.versaoId },
+        select: { instrucoesAplicacao: true },
+      });
+      const total = Math.max(1, versao.instrucoesAplicacao.length);
+      const chave = { instituicao_id: contexto().escola, aplicacaoId: app.id, alunoId };
+      let registro = await tx.progressoAtividade.findUnique({ where });
+      if (registro?.status === 'concluida' && !anterior?.finalizada)
+        throw new AppError(409, 'ALREADY_COMPLETED', 'Atividade já concluída.');
+      if (!anterior?.finalizada)
+        await tx.respostaAtividade.upsert({
+          where,
+          create: { ...chave, texto, finalizada: true },
+          update: { texto, finalizada: true },
         });
-      return progressoDto(alunoId, id, total, total, r.status, r.atualizadoEm, !!feedback);
+      if (registro?.status !== 'concluida') {
+        const fim = { passoAtual: total, status: 'concluida' as const, concluidaEm: new Date() };
+        registro = await tx.progressoAtividade.upsert({ where, create: { ...chave, ...fim }, update: fim });
+      }
+      const feedback = await tx.feedbackAtividade.count({ where: chave });
+      return progressoDto(alunoId, id, total, total, registro.status, registro.atualizadoEm, feedback > 0);
     }),
   ),
 );
 alunoRouter.get(
-  '/atividades/:id/resposta',
+  '/aplicacoes/:id/resposta',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId }) => {
       const r = await tx.respostaAtividade.findUnique({
@@ -442,7 +534,7 @@ alunoRouter.get(
   ),
 );
 alunoRouter.put(
-  '/atividades/:id/resposta',
+  '/aplicacoes/:id/resposta',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId, body }) => {
       const { texto } = z
@@ -452,7 +544,10 @@ alunoRouter.put(
       const old = await tx.respostaAtividade.findUnique({
         where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
       });
-      if (old?.finalizada) throw new AppError(409, 'ANSWER_FINALIZED', 'Resposta já finalizada.');
+      const completa = await tx.progressoAtividade.count({
+        where: { instituicao_id: contexto().escola, aplicacaoId: app.id, alunoId, status: 'concluida' },
+      });
+      if (completa || old?.finalizada) throw new AppError(409, 'ANSWER_FINALIZED', 'Resposta já finalizada.');
       const r = await tx.respostaAtividade.upsert({
         where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
         create: { instituicao_id: contexto().escola, aplicacaoId: app.id, alunoId, texto },
@@ -469,28 +564,8 @@ alunoRouter.put(
     }),
   ),
 );
-alunoRouter.patch(
-  '/atividades/:id/resposta/finalizar',
-  escolar(
-    naAplicacao(async ({ tx, app, id, alunoId }) => {
-      const r = await tx.respostaAtividade.upsert({
-        where: { instituicao_id: contexto().escola, aplicacaoId_alunoId: { aplicacaoId: app.id, alunoId } },
-        create: { instituicao_id: contexto().escola, aplicacaoId: app.id, alunoId, finalizada: true },
-        update: { finalizada: true },
-      });
-      return {
-        alunoId,
-        atividadeId: id,
-        texto: r.texto,
-        anexos: [],
-        finalizada: true,
-        atualizadoEm: r.atualizadoEm.toISOString(),
-      };
-    }),
-  ),
-);
 alunoRouter.get(
-  '/atividades/:id/feedback',
+  '/aplicacoes/:id/feedback',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId }) => {
       const f = await tx.feedbackAtividade.findUnique({
@@ -512,7 +587,7 @@ alunoRouter.get(
   ),
 );
 alunoRouter.post(
-  '/atividades/:id/feedback',
+  '/aplicacoes/:id/feedback',
   escolar(
     naAplicacao(async ({ tx, app, id, alunoId, body }) => {
       const input = z

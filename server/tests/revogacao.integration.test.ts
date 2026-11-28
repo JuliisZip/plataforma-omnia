@@ -101,7 +101,7 @@ function distribuir(alunosIds = [aluno, colega]) {
     dataEncerramento: new Date(Date.now() + 3600000),
   });
 }
-const rota = () => '/api/aluno/atividades/' + atividadeId;
+const rota = (id: string) => '/api/aluno/aplicacoes/' + id;
 const remover = () => como(professor, request(app).delete('/api/turmas/' + turmaId + '/alunos/' + aluno));
 const painel = () => como(aluno, request(app).get('/api/aluno/painel'));
 const feedback = { sentimento: 'bem', nivelAjuda: 'um_pouco', recursosAjudaram: [] };
@@ -117,11 +117,13 @@ async function historico(aplicacaoId: string) {
 describe('Revogação da distribuição individual', () => {
   it('encerra operações com sessão aberta e preserva o trabalho e o acesso do colega', async () => {
     const dist = await distribuir().expect(201);
-    const base = rota();
+    const base = rota(dist.body.data.id);
     await como(aluno, request(app).put(base + '/resposta'))
       .send({ texto: 'Duas formas' })
       .expect(200);
-    await como(aluno, request(app).patch(base + '/concluir')).expect(200);
+    await como(aluno, request(app).patch(base + '/concluir'))
+      .send({ texto: 'Duas formas' })
+      .expect(200);
     await como(aluno, request(app).post(base + '/feedback'))
       .send(feedback)
       .expect(201);
@@ -163,13 +165,13 @@ describe('Revogação da distribuição individual', () => {
     await como(professor, request(app).post('/api/turmas/' + turmaId + '/alunos'))
       .send({ alunoId: aluno })
       .expect(200);
-    await como(aluno, request(app).get(rota())).expect(404);
+    await como(aluno, request(app).get(rota(anterior))).expect(404);
     const nova = (await distribuir([aluno]).expect(201)).body.data.id;
     const itens = (await painel()).body.data.atividades.filter(
       (a: { atividadeId: string }) => a.atividadeId === atividadeId,
     );
     expect(itens.map((a: { aplicacaoId: string }) => a.aplicacaoId)).toEqual([nova]);
-    await como(aluno, request(app).post(rota() + '/iniciar')).expect(200);
+    await como(aluno, request(app).post(rota(nova) + '/iniciar')).expect(200);
     expect(await db.aplicacaoAluno.findUnique({ where })).toEqual(encerrado);
   });
 
@@ -194,7 +196,7 @@ describe('Revogação da distribuição individual', () => {
       (a: { atividadeId: string }) => a.atividadeId === atividadeId,
     );
     expect(itens.map((a: { aplicacaoId: string }) => a.aplicacaoId)).toEqual([nova]);
-    await como(aluno, request(app).put(rota() + '/resposta'))
+    await como(aluno, request(app).put(rota(nova) + '/resposta'))
       .send({ texto: 'Outra turma' })
       .expect(200);
     expect(await db.respostaAtividade.count({ where: { aplicacaoId: nova, alunoId: aluno } })).toBe(1);
@@ -206,7 +208,8 @@ describe('Revogação da distribuição individual', () => {
     // o UPDATE real da rota esperando pelo lock no PostgreSQL.
     let remocao!: Promise<request.Response>,
       envio!: Promise<request.Response>,
-      escrita!: Promise<request.Response>;
+      escrita!: Promise<request.Response>,
+      finalizacao!: Promise<request.Response>;
     await db.$transaction(
       async (tx) => {
         await tx.$executeRaw`SET LOCAL stats_fetch_consistency = 'none'`;
@@ -232,16 +235,102 @@ describe('Revogação da distribuição individual', () => {
         }
         await aguardar(1);
         envio = distribuir([aluno]).then((r) => r);
-        escrita = como(aluno, request(app).put(rota() + '/resposta'))
+        escrita = como(aluno, request(app).put(rota(anterior) + '/resposta'))
           .send({ texto: 'Concorrente' })
           .then((r) => r);
-        await aguardar(3);
+        finalizacao = como(aluno, request(app).patch(rota(anterior) + '/concluir'))
+          .send({ texto: 'Conclusão concorrente' })
+          .then((r) => r);
+        await aguardar(4);
       },
       { timeout: 10000 },
     );
-    const resultados = await Promise.all([remocao, envio, escrita]);
-    expect(resultados.map((r) => r.status)).toEqual([204, 422, 404]);
+    const resultados = await Promise.all([remocao, envio, escrita, finalizacao]);
+    expect(resultados.map((r) => r.status)).toEqual([204, 422, 404, 404]);
     expect(await db.aplicacao.count({ where: { turmaId } })).toBe(1);
     expect(await db.respostaAtividade.count({ where: { aplicacaoId: anterior } })).toBe(0);
   }, 15000);
+});
+
+it('resolve links legados e mantém respostas, conclusão e feedback independentes', async () => {
+  const resolver = () =>
+    como(aluno, request(app).get('/api/aluno/atividades/' + atividadeId + '/aplicacoes'));
+  await resolver().expect(404);
+  const a = (await distribuir([aluno]).expect(201)).body.data.id;
+  expect((await resolver().expect(200)).body.data.map((o: { aplicacaoId: string }) => o.aplicacaoId)).toEqual(
+    [a],
+  );
+  const b = (await distribuir([aluno]).expect(201)).body.data.id;
+  expect(
+    (await resolver().expect(200)).body.data.map((o: { aplicacaoId: string }) => o.aplicacaoId).sort(),
+  ).toEqual([a, b].sort());
+  await como(colega, request(app).get(rota(b))).expect(404);
+  await como(aluno, request(app).put(rota(b) + '/resposta'))
+    .send({ texto: 'Rascunho B' })
+    .expect(200);
+  const concluir = (texto: string) => como(aluno, request(app).patch(rota(a) + '/concluir')).send({ texto });
+  await concluir('   ').expect(422);
+  const resultados = await Promise.all([concluir('Texto A'), concluir('Texto A')]);
+  expect(resultados.map((r) => r.status)).toEqual([200, 200]);
+  const primeiro = await db.progressoAtividade.findUniqueOrThrow({
+    where: { aplicacaoId_alunoId: { aplicacaoId: a, alunoId: aluno } },
+  });
+  await concluir('Texto A').expect(200);
+  await concluir('Outro texto').expect(409);
+  expect(
+    await db.progressoAtividade.findUniqueOrThrow({
+      where: { aplicacaoId_alunoId: { aplicacaoId: a, alunoId: aluno } },
+    }),
+  ).toEqual(primeiro);
+  await como(aluno, request(app).patch(rota(a) + '/progresso'))
+    .send({ passoAtual: 1, totalPassos: 1 })
+    .expect(409);
+  await como(aluno, request(app).post(rota(a) + '/feedback'))
+    .send(feedback)
+    .expect(201);
+  expect((await como(aluno, request(app).get(rota(b) + '/feedback'))).body.data).toBeNull();
+  expect((await como(aluno, request(app).get(rota(b) + '/resposta'))).body.data).toMatchObject({
+    texto: 'Rascunho B',
+    finalizada: false,
+  });
+  expect((await como(aluno, request(app).get(rota(a) + '/resposta'))).body.data).toMatchObject({
+    texto: 'Texto A',
+    finalizada: true,
+  });
+  await db.aplicacao.update({ where: { id: b }, data: { dataEncerramento: new Date(Date.now() - 1000) } });
+  expect((await resolver()).body.data.map((o: { aplicacaoId: string }) => o.aplicacaoId)).toEqual([a]);
+  await remover().expect(204);
+  await resolver().expect(404);
+});
+it('desfaz a resposta se a persistência do progresso falha após sua gravação', async () => {
+  const id = (await distribuir([aluno]).expect(201)).body.data.id;
+  const where = { aplicacaoId_alunoId: { aplicacaoId: id, alunoId: aluno } };
+  await como(aluno, request(app).put(rota(id) + '/resposta'))
+    .send({ texto: 'Parcial' })
+    .expect(200);
+  // Linha legada não classificada ocupa a PK e impede a segunda gravação da transação.
+  await db.progressoAtividade.update({ where, data: { instituicao_id: null } });
+  const r = await como(aluno, request(app).patch(rota(id) + '/concluir')).send({ texto: 'Final' });
+  expect(r.status).toBe(409);
+  expect(await db.respostaAtividade.findUnique({ where })).toMatchObject({
+    texto: 'Parcial',
+    finalizada: false,
+  });
+  expect(await db.progressoAtividade.findUnique({ where })).toMatchObject({
+    status: 'pendente',
+    concluidaEm: null,
+  });
+});
+
+it('preserva uma conclusão legada mesmo com resposta incompleta', async () => {
+  const dist = (await distribuir([aluno]).expect(201)).body.data.id;
+  const where = { aplicacaoId_alunoId: { aplicacaoId: dist, alunoId: aluno } };
+  await db.progressoAtividade.update({ where, data: { status: 'concluida', concluidaEm: new Date() } });
+  await como(aluno, request(app).put(rota(dist) + '/resposta'))
+    .send({ texto: 'Posterior' })
+    .expect(409);
+  await como(aluno, request(app).patch(rota(dist) + '/concluir'))
+    .send({ texto: 'Posterior' })
+    .expect(409);
+  expect(await db.respostaAtividade.findUnique({ where })).toBeNull();
 });
