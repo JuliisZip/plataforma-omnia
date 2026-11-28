@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import { Prisma } from '@prisma/client';
-import { ZodError } from 'zod';
+import { z } from './validation.js';
 import { logger } from './logger.js';
 
 // Erros esperados do domínio carregam status e código públicos controlados.
@@ -10,8 +10,8 @@ export class AppError extends Error {
 // Traduz validação, conflitos e falhas HTTP para um único formato de resposta.
 // Falhas inesperadas retornam mensagem genérica, sem stack nem detalhes do banco.
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error instanceof ZodError) {
-    res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Entrada inválida.', details: error.flatten() });
+  if (error instanceof z.ZodError) {
+    res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Entrada inválida.', details: z.flattenError(error) });
   } else if (error instanceof AppError) {
     res.status(error.status).json({ success: false, code: error.code, message: error.message });
   // P2002 indica violação de unicidade, como cadastrar um e-mail já existente.

@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import { z, uuidSchema } from '../../shared/validation.js';
 import { requireAuth, requireRole } from '../auth/auth.middleware.js';
 import * as service from './turmas.service.js';
 
 export const turmasRouter = Router();
 turmasRouter.use(requireAuth, requireRole('professor'));
-const id = z.string().uuid();
-const dados = z.object({ nome: z.string().trim().min(1).max(120), serie: z.string().trim().min(1).max(80), anoLetivo: z.number().int().min(2000).max(2100) }).strict();
-const paginacao = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) }).strict();
+const id = uuidSchema;
+const dados = z.object({ nome: z.string().trim().min(1).max(120), serie: z.string().trim().min(1).max(80), anoLetivo: z.number().refine(Number.isInteger, 'Expected integer, received float').min(2000).max(2100) }).strict();
+const paginacao = z.object({ page: z.coerce.number().refine(Number.isInteger, 'Expected integer, received float').min(1).max(100000).default(1), pageSize: z.coerce.number().refine(Number.isInteger, 'Expected integer, received float').min(1).max(100).default(50) }).strict();
 turmasRouter.get('/', async (req, res) => {
   const { page, pageSize } = paginacao.parse(req.query);
   res.json({ success: true, ...await service.listar(res.locals.auth.usuario.id, page, pageSize) });

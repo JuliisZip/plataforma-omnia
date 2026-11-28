@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import { z, uuidSchema } from '../../shared/validation.js';
 import { requireAuth } from '../auth/auth.middleware.js';
 import { db } from '../../shared/database.js';
 import { AppError } from '../../shared/errors.js';
 export const notificacoesRouter=Router();
 notificacoesRouter.use(requireAuth);
 notificacoesRouter.get('/',async(req,res)=>{const q=z.object({lida:z.enum(['true','false']).optional()}).strict().parse(req.query);const rows=await db.notificacao.findMany({where:{usuarioId:res.locals.auth.usuario.id,...(q.lida?{lida:q.lida==='true'}:{})},orderBy:[{criadaEm:'desc'},{id:'desc'}]});res.json({success:true,data:rows.map(n=>({id:n.id,perfilDestino:res.locals.auth.usuario.perfil,tipo:n.tipo,titulo:n.titulo,mensagem:n.mensagem,atividadeId:n.atividadeId??undefined,lida:n.lida,criadaEm:n.criadaEm.toISOString()}))})});
-notificacoesRouter.patch('/:id/lida',async(req,res)=>{const id=z.string().uuid().parse(req.params.id),usuarioId=res.locals.auth.usuario.id;const r=await db.notificacao.updateMany({where:{id,usuarioId},data:{lida:true}});if(!r.count)throw new AppError(404,'NOT_FOUND','Notificação não encontrada.');const n=await db.notificacao.findFirstOrThrow({where:{id,usuarioId}});res.json({success:true,data:{id:n.id,perfilDestino:res.locals.auth.usuario.perfil,tipo:n.tipo,titulo:n.titulo,mensagem:n.mensagem,atividadeId:n.atividadeId??undefined,lida:n.lida,criadaEm:n.criadaEm.toISOString()}})});
+notificacoesRouter.patch('/:id/lida',async(req,res)=>{const id=uuidSchema.parse(req.params.id),usuarioId=res.locals.auth.usuario.id;const r=await db.notificacao.updateMany({where:{id,usuarioId},data:{lida:true}});if(!r.count)throw new AppError(404,'NOT_FOUND','Notificação não encontrada.');const n=await db.notificacao.findFirstOrThrow({where:{id,usuarioId}});res.json({success:true,data:{id:n.id,perfilDestino:res.locals.auth.usuario.perfil,tipo:n.tipo,titulo:n.titulo,mensagem:n.mensagem,atividadeId:n.atividadeId??undefined,lida:n.lida,criadaEm:n.criadaEm.toISOString()}})});
 notificacoesRouter.patch('/marcar-todas-lidas',async(_req,res)=>{await db.notificacao.updateMany({where:{usuarioId:res.locals.auth.usuario.id,lida:false},data:{lida:true}});res.json({success:true,data:{atualizadas:true}})});

@@ -3,13 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.16.0 <23" },
+  "engines": {
+    "node": ">=22.16.0 <23"
+  },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run tests/auth.test.ts",
+    "test": "vitest run tests/auth.test.ts tests/validation.test.ts",
     "test:integration": "vitest run tests/auth.integration.test.ts tests/turmas.integration.test.ts tests/atividades.integration.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
@@ -18,8 +20,8 @@
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@prisma/client": "7.10.1",
     "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
@@ -28,7 +30,7 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "pino": "^9.7.0",
-    "zod": "^3.25.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.18",
@@ -41,5 +43,10 @@
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vitest": "5.0.5"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.5"
+    }
   }
 }

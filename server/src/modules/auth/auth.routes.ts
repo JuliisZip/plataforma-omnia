@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { z } from 'zod';
+import { z } from '../../shared/validation.js';
 import * as service from './auth.service.js';
 import { requireAuth } from './auth.middleware.js';
 import { env } from '../../config.js';

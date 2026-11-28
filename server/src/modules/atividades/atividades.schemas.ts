@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z, uuidSchema } from '../../shared/validation.js';
 
 export const criterios = {
   perfil: 'Adequação ao perfil indicado', instrucoes: 'Clareza das instruções',
@@ -9,12 +9,12 @@ const texto = z.string().trim().min(1).max(4000);
 const lista = z.array(z.string().trim().min(1).max(1000)).min(1).max(50);
 export const conteudo = z.object({
   titulo: z.string().trim().min(1).max(200), disciplina: z.string().trim().min(1).max(100), nivelEnsino: z.string().trim().min(1).max(80),
-  tempoEstimadoMinutos: z.number().int().min(1).max(1440), atipicidade: z.enum(['tdah','tea','dislexia','geral']),
+  tempoEstimadoMinutos: z.number().refine(Number.isInteger, 'Expected integer, received float').min(1).max(1440), atipicidade: z.enum(['tdah','tea','dislexia','geral']),
   descricao: texto, objetivosAprendizagem: lista, instrucoesAplicacao: lista,
   adaptacoesPropostas: z.array(z.string().trim().min(1).max(1000)).max(50).default([]),
 }).strict();
-export const versao = z.object({ versaoId: z.string().uuid() }).strict();
-export const edicao = conteudo.extend({ versaoId: z.string().uuid() });
+export const versao = z.object({ versaoId: uuidSchema }).strict();
+export const edicao = conteudo.extend({ versaoId: uuidSchema });
 export const reenvio = versao.extend({
   respostasAjustes: z.array(z.object({ criterioId, titulo: z.string().max(200).optional(), resposta: texto }).strict()).min(1).max(5),
   conteudoAtualizado: conteudo.pick({ descricao: true, objetivosAprendizagem: true, instrucoesAplicacao: true }),

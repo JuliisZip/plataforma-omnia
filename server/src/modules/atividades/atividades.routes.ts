@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import { z, uuidSchema } from '../../shared/validation.js';
 import { requireAuth, requireRole } from '../auth/auth.middleware.js';
 import * as s from './atividades.service.js';
 import { conteudo, edicao, parecer, reenvio, versao } from './atividades.schemas.js';
 
-const uuid = z.string().uuid();
+const uuid = uuidSchema;
 export const atividadesRouter = Router();
 atividadesRouter.use(requireAuth, requireRole('professor', 'psicologo'));
 atividadesRouter.get('/', requireRole('professor'), async (req, res) => {
