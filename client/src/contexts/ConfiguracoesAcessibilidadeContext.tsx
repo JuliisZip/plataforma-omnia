@@ -1,3 +1,4 @@
+import { useAuth } from "./AuthContext";
 import {
   createContext,
   useCallback,
@@ -40,13 +41,16 @@ const CONFIGURACOES_PADRAO: ConfiguracoesAcessibilidade = {
 
 const ConfiguracoesContext = createContext<ContextoConfiguracoes | null>(null);
 
-function carregarConfiguracoes(): ConfiguracoesAcessibilidade {
+function carregarConfiguracoes(chave: string): ConfiguracoesAcessibilidade {
   try {
-    const salvo = window.localStorage.getItem(STORAGE_KEY);
+    const salvo = window.localStorage.getItem(chave);
     if (!salvo) return CONFIGURACOES_PADRAO;
+    const v = JSON.parse(salvo);
     return {
-      ...CONFIGURACOES_PADRAO,
-      ...(JSON.parse(salvo) as Partial<ConfiguracoesAcessibilidade>),
+      tema: ["claro","escuro","daltonico"].includes(v.tema) ? v.tema : "claro",
+      tamanhoFonte: ["pequena","padrao","grande","muito_grande"].includes(v.tamanhoFonte) ? v.tamanhoFonte : "padrao",
+      voz: v.voz === "masculina" ? "masculina" : "feminina",
+      velocidadeLeitura: Number.isFinite(v.velocidadeLeitura) && v.velocidadeLeitura >= 0.6 && v.velocidadeLeitura <= 1.8 ? v.velocidadeLeitura : 1,
     };
   } catch {
     return CONFIGURACOES_PADRAO;
@@ -80,15 +84,21 @@ export function ConfiguracoesAcessibilidadeProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [configuracoes, setConfiguracoes] = useState(carregarConfiguracoes);
+  const { usuario } = useAuth();
+  const chave = STORAGE_KEY + ":" + (usuario?.id ?? "anonimo");
+  return <Preferencias key={chave} chave={chave}>{children}</Preferencias>;
+}
+function Preferencias({ chave, children }: { chave: string; children: React.ReactNode }) {
+  const [configuracoes, setConfiguracoes] = useState(() => carregarConfiguracoes(chave));
   const [lendo, setLendo] = useState(false);
   const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.omniaTheme = configuracoes.tema;
     document.documentElement.dataset.omniaFontSize = configuracoes.tamanhoFonte;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(configuracoes));
-  }, [configuracoes]);
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.setItem(chave, JSON.stringify(configuracoes));
+  }, [configuracoes, chave]);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
