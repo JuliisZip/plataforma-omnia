@@ -4,7 +4,12 @@ import { db } from './shared/database.js';
 import { logger } from './shared/logger.js';
 
 // O servidor só começa a atender depois de estabelecer conexão com o banco.
-await db.$connect();
+try {
+  await db.$connect();
+} catch {
+  logger.fatal('Falha ao conectar ao banco durante a inicialização');
+  process.exit(1);
+}
 const server = createApp().listen(env.PORT, () => logger.info({ port: env.PORT }, 'Omnia API iniciada'));
 let stopping = false;
 // Interrompe novas conexões e libera o banco ao encerrar o processo.

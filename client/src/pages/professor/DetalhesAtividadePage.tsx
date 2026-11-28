@@ -415,11 +415,6 @@ export function DetalhesAtividadePage() {
         "Atividade enviada para a Curadoria com sucesso.",
       );
     } catch (error) {
-      console.error(
-        "ERRO AO ENVIAR PARA CURADORIA:",
-        error,
-      );
-
       setErroEnvioCuradoria(
         error instanceof Error
           ? error.message

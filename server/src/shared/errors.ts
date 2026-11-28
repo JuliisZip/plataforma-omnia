@@ -20,7 +20,7 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   } else if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
     res.status(error.type === 'entity.too.large' ? 413 : 400).json({ success: false, code: 'INVALID_BODY', message: 'Corpo da requisição inválido.' });
   } else {
-    logger.error({ errorType: error?.name }, 'Falha interna na requisição');
+    logger.error('Falha interna na requisição');
     res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
   }
 };
