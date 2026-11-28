@@ -1,3 +1,4 @@
+import { DialogoModal } from "../shared/DialogoModal";
 /*
  * Modal responsável pela criação de uma nova atividade.
  *
@@ -372,12 +373,7 @@ export function NovaAtividadeModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="titulo-nova-atividade"
-    >
+    <DialogoModal titulo="titulo-nova-atividade" fechar={handleFechar} classe="m-auto max-h-[90dvh] w-[95%] max-w-3xl overflow-y-auto rounded-2xl bg-white">
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="flex items-start justify-between border-b border-gray-200 p-6">
           <div>
@@ -825,6 +821,6 @@ export function NovaAtividadeModal({
           </button>
         </footer>
       </div>
-    </div>
+    </DialogoModal>
   );
 }

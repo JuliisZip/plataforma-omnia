@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { DialogoModal } from "./DialogoModal";
 import {
   useConfiguracoesAcessibilidade,
   type TamanhoFonte,
@@ -34,26 +34,10 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
     vozesDisponiveis,
   } = useConfiguracoesAcessibilidade();
 
-  useEffect(() => {
-    if (!aberto) return;
-    const aoPressionar = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onFechar();
-    };
-    window.addEventListener("keydown", aoPressionar);
-    return () => window.removeEventListener("keydown", aoPressionar);
-  }, [aberto, onFechar]);
-
   if (!aberto) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex justify-end bg-black/40" role="presentation" onMouseDown={onFechar}>
-      <aside
-        className="h-full w-full max-w-md overflow-y-auto border-l border-gray-200 bg-white p-6 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="titulo-configuracoes"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <DialogoModal titulo="titulo-configuracoes" fechar={onFechar} classe="ml-auto mr-0 my-0 h-dvh max-h-dvh w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Acessibilidade</p>
@@ -145,7 +129,6 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
             Restaurar configurações padrão
           </button>
         </div>
-      </aside>
-    </div>
+    </DialogoModal>
   );
 }

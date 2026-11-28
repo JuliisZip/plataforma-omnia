@@ -1,3 +1,4 @@
+import { DialogoModal } from "../../components/shared/DialogoModal";
 /*
  * Página de detalhes de uma turma.
  *
@@ -581,26 +582,7 @@ export function DetalhesTurmaPage() {
       </section>
 
       {modalAberto && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="presentation"
-          onMouseDown={(
-            event,
-          ) => {
-            if (
-              event.target ===
-              event.currentTarget
-            ) {
-              fecharAdicionarAluno();
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="titulo-adicionar-aluno"
-            className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-xl"
-          >
+        <DialogoModal titulo="titulo-adicionar-aluno" fechar={fecharAdicionarAluno} classe="m-auto max-h-[90dvh] w-[95%] max-w-3xl overflow-y-auto rounded-2xl bg-white">
             <header className="flex items-start justify-between gap-5 border-b border-gray-200 p-6">
               <div>
                 <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
@@ -748,8 +730,7 @@ export function DetalhesTurmaPage() {
                 Fechar
               </button>
             </footer>
-          </section>
-        </div>
+          </DialogoModal>
       )}
     </main>
   );

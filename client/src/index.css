@@ -204,3 +204,6 @@ html[data-omnia-theme="daltonico"] select:focus-visible {
   outline-offset: 3px !important;
 }
 html[data-omnia-theme="daltonico"] a { text-decoration-thickness: 2px; }
+
+dialog::backdrop { background: rgb(0 0 0 / 40%); }
+main { min-width: 0; overflow-wrap: anywhere; }

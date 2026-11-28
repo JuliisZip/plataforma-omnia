@@ -273,7 +273,7 @@ export function HeaderSistema() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
-      <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-1 px-2 sm:gap-6 sm:px-4 sm:px-6 lg:px-8">
         {/* Logo volta para o painel correspondente ao perfil atual. */}
         <NavLink
           to={
@@ -331,7 +331,7 @@ export function HeaderSistema() {
           )}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2">
           {/* Configurações globais de visualização e leitura do site. */}
           <button
             type="button"
@@ -399,7 +399,7 @@ export function HeaderSistema() {
         className="overflow-x-auto border-t border-gray-100 px-4 md:hidden"
         aria-label="Navegação principal móvel"
       >
-        <div className="flex min-w-max gap-3">
+        <div className="flex flex-wrap gap-3">
           {itensNavegacao.map(
             (
               item,
