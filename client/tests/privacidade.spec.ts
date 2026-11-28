@@ -46,7 +46,12 @@ test('descarta rascunho e resposta tardia ao mudar de escola', async ({ page }) 
     const enviado = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/aplicacoes'));
     await botao.click();
     await enviado;
+    const abrir = page.getByRole('button',{name:'Abrir configurações de acessibilidade'});
+    await abrir.click();
+    await page.getByRole('button',{name:'Grande',exact:true}).click();
+    await page.keyboard.press('Escape');
     await seletor.selectOption(fixture.escolas[1]);
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size','grande');
     const retorno = page.waitForResponse(
       (r) => r.request().method() === 'POST' && r.url().endsWith('/api/aplicacoes'),
     );
@@ -78,10 +83,15 @@ test('logout em outra aba limpa identidade, legado e histórico operacional', as
   ).toEqual([null, null]);
   await page.goto('/perfil');
   await expect(page.getByText('professor@omnia.example', { exact: true })).toBeVisible();
+  await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
+  await page.getByRole('button',{name:'Muito grande',exact:true}).click();
+  await page.keyboard.press('Escape');
   const segunda = await context.newPage();
   await segunda.goto('/professor/painel');
+  await expect(segunda.locator('html')).toHaveAttribute('data-omnia-font-size','muito_grande');
   await segunda.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/login');
+  await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size','padrao');
   await entrar(segunda, 'admin@omnia.example', senha);
   await expect(segunda).toHaveURL('/administracao');
   await segunda.getByRole('link', { name: /notifica/i }).click();

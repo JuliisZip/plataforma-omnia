@@ -147,7 +147,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       .filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
     await cartao.getByRole('button', { name: 'Começar Atividade' }).click();
     await expect(page.getByText('Compare as duas imagens', { exact: true }).first()).toBeVisible();
-    const campo = page.getByPlaceholder('Escreva sua resposta aqui...');
+    const campo = page.getByRole('textbox', {name:'Sua resposta'});
     const salvou = page.waitForResponse(
       (r) =>
         r.url().endsWith('/resposta') &&
@@ -160,11 +160,30 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await expect(page.getByRole('button', { name: /Finalizar Atividade/ })).toBeVisible();
     await page.reload();
     await expect(campo).toHaveValue(resposta);
-    await page.getByRole('button', { name: /Finalizar Atividade/ }).click();
-    await page.getByRole('button', { name: /Muito bem/i }).click();
-    await page.getByRole('button', { name: 'Um pouco', exact: true }).click();
+    const finalizar = page.getByRole('button', { name: /Finalizar Atividade/ });
+    for (const nome of [/^Escuro/, /^Alto contraste/, /^Claro/]) {
+      await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
+      await page.getByRole('dialog').getByRole('button',{name:nome}).click();
+      await page.keyboard.press('Escape');
+      await expect(finalizar).toHaveCSS('color','rgb(255, 255, 255)');
+      await finalizar.focus();
+      await expect(finalizar).toHaveCSS('background-color','rgb(6, 95, 70)');
+      await finalizar.hover();
+      await expect(finalizar).toHaveCSS('background-color','rgb(6, 78, 59)');
+      await page.mouse.move(0,0);
+    }
+    await finalizar.click();
+    const sentimento = page.getByRole('button', { name: /Muito bem/i });
+    await sentimento.focus(); await page.keyboard.press('Space');
+    await expect(sentimento).toHaveAttribute('aria-pressed','true');
+    const ajuda = page.getByRole('button', { name: 'Um pouco', exact: true });
+    await ajuda.focus(); await page.keyboard.press('Enter');
+    await expect(ajuda).toHaveAttribute('aria-pressed','true');
     await page.getByRole('button', { name: 'Etapas separadas' }).click();
-    await page.getByPlaceholder('Comentário opcional...').fill(comentario);
+    await page.getByRole('textbox', {name:/Quer contar/}).fill(comentario);
+    await page.route('**/feedback', r=>r.fulfill({status:503,json:{message:'Falha de ensaio'}}),{times:1});
+    await page.getByRole('button',{name:'Enviar Feedback'}).click();
+    await expect(page.getByRole('alert')).toBeVisible();
     const enviou = page.waitForResponse(
       (r) => r.url().endsWith('/feedback') && r.request().method() === 'POST',
     );
