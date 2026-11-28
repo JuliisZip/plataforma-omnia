@@ -1549,11 +1549,11 @@ export function ExecutarAtividadePage() {
               <section className="rounded-xl border border-gray-200 bg-white p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-xl font-bold text-gray-900">
+                    <h2 className="text-xl font-bold text-gray-900" id="pergunta-resposta">
                       Sua resposta
                     </h2>
 
-                    <p className="mt-1 text-sm text-gray-600">
+                    <p className="mt-1 text-sm text-gray-600" id="instrucao-resposta">
                       Registre aqui sua resposta para a atividade.
                     </p>
                   </div>
@@ -1566,7 +1566,7 @@ export function ExecutarAtividadePage() {
                 </div>
 
                 {/* Campo de resposta textual do aluno. */}
-                <textarea
+                <textarea aria-labelledby="pergunta-resposta" aria-describedby={["instrucao-resposta", mensagemResposta && "retorno-resposta", mensagemErro && "erro-execucao"].filter(Boolean).join(" ")}
                   value={
                     respostaTexto
                   }
@@ -1687,10 +1687,11 @@ export function ExecutarAtividadePage() {
                     </p>
                   )}
 
+                  {mensagemErro && <p id="erro-execucao" role="alert">{mensagemErro}</p>}
                   {mensagemResposta && (
                     <p
                       className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-                      role="alert"
+                      id="retorno-resposta" role="alert"
                     >
                       {
                         mensagemResposta
@@ -1784,7 +1785,7 @@ export function ExecutarAtividadePage() {
                   disabled={
                     isSaving
                   }
-                  className="min-h-11 rounded-lg bg-emerald-600 px-6 py-2.5 font-semibold text-white disabled:opacity-50"
+                  className="min-h-11 rounded-lg bg-emerald-800 hover:bg-emerald-900 px-6 py-2.5 font-semibold text-white disabled:opacity-50"
                 >
                   {isSaving
                     ? "Finalizando..."

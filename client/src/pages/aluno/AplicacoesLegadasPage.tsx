@@ -1,3 +1,4 @@
+import { useTituloPagina } from "../../hooks/useTituloPagina";
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
@@ -9,6 +10,7 @@ type Opcao = {
   aplicadaEm: string;
 };
 export function AplicacoesLegadasPage({ destino }: { destino: 'executar' | 'feedback' }) {
+  useTituloPagina("Escolher distribuição");
   const { id } = useParams();
   const navigate = useNavigate();
   const [opcoes, setOpcoes] = useState<Opcao[] | null>(null);
