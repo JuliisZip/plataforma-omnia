@@ -61,8 +61,17 @@ export async function matricular(professorId: string, turmaId: string, alunoId: 
 }
 export async function remover(professorId: string, turmaId: string, alunoId: string) {
   await propria(professorId, turmaId);
-  const result = await db.matricula.updateMany({ where: { turmaId, alunoId, ativa: true }, data: { ativa: false, emAcompanhamento: false } });
-  if (!result.count) throw notFound();
+  await db.$transaction(async tx => {
+    const result = await tx.matricula.updateMany({
+      where: { turmaId, alunoId, ativa: true },
+      data: { ativa: false, emAcompanhamento: false },
+    });
+    if (!result.count) throw notFound();
+    await tx.aplicacaoAluno.updateMany({
+      where: { alunoId, revogadoEm: null, aplicacao: { turmaId } },
+      data: { revogadoEm: new Date() },
+    });
+  }, { isolationLevel: 'ReadCommitted' });
 }
 export async function acompanhar(professorId: string, turmaId: string, alunoId: string, emAcompanhamento: boolean) {
   await propria(professorId, turmaId);

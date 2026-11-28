@@ -178,6 +178,7 @@ model Aplicacao {
 }
 
 model AplicacaoAluno {
+  revogadoEm DateTime? @map("revogado_em") @db.Timestamptz(3)
   aplicacaoId String @map("aplicacao_id") @db.Uuid
   alunoId String @map("aluno_id") @db.Uuid
   aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
