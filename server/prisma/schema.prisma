@@ -1,9 +1,474 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model Usuario {
+  id                                                                         String                       @id @default(uuid()) @db.Uuid
+  nome                                                                       String                       @db.VarChar(160)
+  email                                                                      String                       @unique @db.VarChar(320)
+  senhaHash                                                                  String                       @map("senha_hash")
+  perfil                                                                     Perfil                       @default(aluno)
+  ativo                                                                      Boolean                      @default(true)
+  criadoEm                                                                   DateTime                     @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm                                                               DateTime                     @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  aplicacoesDestinadas                                                       AplicacaoAluno[]
+  aplicacoesCriadas                                                          Aplicacao[]
+  atividades                                                                 Atividade[]
+  conciliacao_legado                                                         conciliacao_legado[]
+  pareceres                                                                  Curadoria[]
+  designacoes_curadoria                                                      designacoes_curadoria[]
+  eventos_gestao                                                             eventos_gestao[]
+  favoritos                                                                  Favorito[]
+  feedbacks                                                                  FeedbackAtividade[]
+  notificacoes                                                               Notificacao[]
+  periodos_matricula                                                         periodos_matricula[]
+  progressos                                                                 ProgressoAtividade[]
+  responsabilidades_docentes                                                 responsabilidades_docentes[]
+  respostasAluno                                                             RespostaAtividade[]
+  sessoes                                                                    Sessao[]
+  matriculas                                                                 Matricula[]
+  turmas                                                                     Turma[]
+  vinculos_institucionais_vinculos_institucionais_confirmado_porTousuarios   vinculos_institucionais[]    @relation("vinculos_institucionais_confirmado_porTousuarios")
+  vinculos_institucionais_vinculos_institucionais_encerrado_porTousuarios    vinculos_institucionais[]    @relation("vinculos_institucionais_encerrado_porTousuarios")
+  vinculos_institucionais_vinculos_institucionais_usuario_id_papelTousuarios vinculos_institucionais[]    @relation("vinculos_institucionais_usuario_id_papelTousuarios")
+
+  @@unique([id, perfil])
+  @@map("usuarios")
+}
+
+model Turma {
+  id                         String                       @id @default(uuid()) @db.Uuid
+  professorId                String                       @map("professor_id") @db.Uuid
+  nome                       String                       @db.VarChar(120)
+  serie                      String                       @db.VarChar(80)
+  anoLetivo                  Int                          @map("ano_letivo")
+  criadoEm                   DateTime                     @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm               DateTime                     @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  instituicao_id             String?                      @db.Uuid
+  aplicacoes                 Aplicacao[]
+  periodos_matricula         periodos_matricula[]
+  responsabilidades_docentes responsabilidades_docentes[]
+  matriculas                 Matricula[]
+  instituicoes               instituicoes?                @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  professor                  Usuario                      @relation(fields: [professorId], references: [id])
+
+  @@unique([professorId, nome, anoLetivo], map:"turmas_nome_legado", where: raw("(instituicao_id IS NULL)"))
+  @@unique([instituicao_id, professorId, nome, anoLetivo], map:"turmas_nome_classificado", where: raw("(instituicao_id IS NOT NULL)"))
+  @@unique([instituicao_id, id])
+  @@index([professorId, anoLetivo])
+  @@map("turmas")
+}
+
+model Matricula {
+  turmaId          String   @map("turma_id") @db.Uuid
+  alunoId          String   @map("aluno_id") @db.Uuid
+  ativa            Boolean  @default(true)
+  emAcompanhamento Boolean  @default(false) @map("em_acompanhamento")
+  criadoEm         DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm     DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  aluno            Usuario  @relation(fields: [alunoId], references: [id])
+  turma            Turma    @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+
+  @@id([turmaId, alunoId])
+  @@index([alunoId, ativa])
+  @@map("turma_alunos")
+}
+
+model Sessao {
+  id         String    @id @default(uuid()) @db.Uuid
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiraEm   DateTime  @map("expira_em") @db.Timestamptz(3)
+  revogadaEm DateTime? @map("revogada_em") @db.Timestamptz(3)
+  criadoEm   DateTime  @default(now()) @map("criado_em") @db.Timestamptz(3)
+  usuario    Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@index([expiraEm])
+  @@map("sessoes")
+}
+
+model Atividade {
+  id                                                                          String                   @id @default(uuid()) @db.Uuid
+  autorId                                                                     String                   @map("autor_id") @db.Uuid
+  ultimaVersao                                                                Int                      @default(1) @map("ultima_versao")
+  criadoEm                                                                    DateTime                 @default(now()) @map("criado_em") @db.Timestamptz(3)
+  instituicao_id                                                              String?                  @db.Uuid
+  autor_vinculo_id                                                            String?                  @db.Uuid
+  papel_autor                                                                 Perfil?                  @default(dbgenerated())
+  versoes                                                                     AtividadeVersao[]
+  atividade_versoes_atividade_versoes_instituicao_id_atividade_idToatividades AtividadeVersao[]        @relation("atividade_versoes_instituicao_id_atividade_idToatividades")
+  autor                                                                       Usuario                  @relation(fields: [autorId], references: [id])
+  vinculos_institucionais                                                     vinculos_institucionais? @relation(fields: [instituicao_id, autor_vinculo_id, autorId, papel_autor], references: [instituicao_id, id, usuario_id, papel], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes                                                                instituicoes?            @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  favoritos                                                                   Favorito[]
+  favoritos_favoritos_instituicao_id_atividade_idToatividades                 Favorito[]               @relation("favoritos_instituicao_id_atividade_idToatividades")
+  notificacoes                                                                Notificacao[]
+
+  @@unique([instituicao_id, id])
+  @@index([autorId])
+  @@map("atividades")
+}
+
+model AtividadeVersao {
+  id                                                                   String                  @id @default(uuid()) @db.Uuid
+  atividadeId                                                          String                  @map("atividade_id") @db.Uuid
+  numero                                                               Int
+  titulo                                                               String                  @db.VarChar(200)
+  disciplina                                                           String                  @db.VarChar(100)
+  nivelEnsino                                                          String                  @map("nivel_ensino") @db.VarChar(80)
+  tempoEstimadoMinutos                                                 Int                     @map("tempo_estimado_minutos")
+  atipicidade                                                          String                  @db.VarChar(20)
+  descricao                                                            String
+  objetivosAprendizagem                                                String[]                @map("objetivos_aprendizagem")
+  instrucoesAplicacao                                                  String[]                @map("instrucoes_aplicacao")
+  adaptacoesPropostas                                                  String[]                @map("adaptacoes_propostas")
+  respostasAjustes                                                     Json                    @default("[]") @map("respostas_ajustes")
+  status                                                               StatusAtividade         @default(rascunho)
+  enviadaEm                                                            DateTime?               @map("enviada_em") @db.Timestamptz(3)
+  criadoEm                                                             DateTime                @default(now()) @map("criado_em") @db.Timestamptz(3)
+  instituicao_id                                                       String?                 @db.Uuid
+  aplicacoes_aplicacoes_instituicao_id_versao_idToatividade_versoes    Aplicacao[]             @relation("aplicacoes_instituicao_id_versao_idToatividade_versoes")
+  aplicacoes                                                           Aplicacao[]
+  atividade                                                            Atividade               @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  atividades_atividade_versoes_instituicao_id_atividade_idToatividades Atividade?              @relation("atividade_versoes_instituicao_id_atividade_idToatividades", fields: [instituicao_id, atividadeId], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes                                                         instituicoes?           @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  parecer                                                              Curadoria?
+  designacoes_curadoria                                                designacoes_curadoria[]
+
+  @@unique([atividadeId, numero])
+  @@unique([instituicao_id, id])
+  @@index([status, enviadaEm])
+  @@map("atividade_versoes")
+}
+
+model Curadoria {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  versaoId              String                 @unique @map("versao_id") @db.Uuid
+  psicologoId           String                 @map("psicologo_id") @db.Uuid
+  decisao               String                 @db.VarChar(30)
+  avaliacoesCriterios   Json                   @map("avaliacoes_criterios")
+  criadoEm              DateTime               @default(now()) @map("criado_em") @db.Timestamptz(3)
+  instituicao_id        String?                @db.Uuid
+  designacao_id         String?                @unique @db.Uuid
+  instituicoes          instituicoes?          @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  designacoes_curadoria designacoes_curadoria? @relation(fields: [instituicao_id, versaoId, psicologoId, designacao_id], references: [instituicao_id, versao_id, psicologo_id, id], onDelete: NoAction, onUpdate: NoAction)
+  psicologo             Usuario                @relation(fields: [psicologoId], references: [id])
+  versao                AtividadeVersao        @relation(fields: [versaoId], references: [id], onDelete: Cascade)
+
+  @@unique([instituicao_id, versaoId, psicologoId, designacao_id], map: "curadorias_institucional_1a1")
+  @@index([psicologoId, criadoEm])
+  @@map("curadorias")
+}
+
+model Aplicacao {
+  id                                                                                 String                      @id @default(uuid()) @db.Uuid
+  versaoId                                                                           String                      @map("versao_id") @db.Uuid
+  turmaId                                                                            String                      @map("turma_id") @db.Uuid
+  professorId                                                                        String                      @map("professor_id") @db.Uuid
+  tipoDestinatario                                                                   TipoDestinatario            @map("tipo_destinatario")
+  dataInicio                                                                         DateTime                    @map("data_inicio") @db.Timestamptz(3)
+  dataEncerramento                                                                   DateTime                    @map("data_encerramento") @db.Timestamptz(3)
+  observacoes                                                                        String?
+  aplicadaEm                                                                         DateTime                    @default(now()) @map("aplicada_em") @db.Timestamptz(3)
+  instituicao_id                                                                     String?                     @db.Uuid
+  responsabilidade_id                                                                String?                     @db.Uuid
+  alunos                                                                             AplicacaoAluno[]
+  aplicacao_alunos_aplicacao_alunos_instituicao_id_turma_id_aplicacao_idToaplicacoes AplicacaoAluno[]            @relation("aplicacao_alunos_instituicao_id_turma_id_aplicacao_idToaplicacoes")
+  instituicoes                                                                       instituicoes?               @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  responsabilidades_docentes                                                         responsabilidades_docentes? @relation(fields: [instituicao_id, turmaId, professorId, responsabilidade_id], references: [instituicao_id, turma_id, professor_id, id], onDelete: NoAction, onUpdate: NoAction)
+  atividade_versoes_aplicacoes_instituicao_id_versao_idToatividade_versoes           AtividadeVersao?            @relation("aplicacoes_instituicao_id_versao_idToatividade_versoes", fields: [instituicao_id, versaoId], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  professor                                                                          Usuario                     @relation(fields: [professorId], references: [id])
+  turma                                                                              Turma                       @relation(fields: [turmaId], references: [id])
+  versao                                                                             AtividadeVersao             @relation(fields: [versaoId], references: [id])
+  feedbacks                                                                          FeedbackAtividade[]
+  progressos                                                                         ProgressoAtividade[]
+  respostas                                                                          RespostaAtividade[]
+
+  @@unique([instituicao_id, id])
+  @@unique([instituicao_id, turmaId, id])
+  @@index([professorId, aplicadaEm])
+  @@index([turmaId, dataInicio, dataEncerramento])
+  @@map("aplicacoes")
+}
+
+model AplicacaoAluno {
+  aplicacaoId                                                                  String              @map("aplicacao_id") @db.Uuid
+  alunoId                                                                      String              @map("aluno_id") @db.Uuid
+  revogadoEm                                                                   DateTime?           @map("revogado_em") @db.Timestamptz(3)
+  instituicao_id                                                               String?             @db.Uuid
+  turma_id                                                                     String?             @db.Uuid
+  periodo_matricula_id                                                         String?             @db.Uuid
+  aluno                                                                        Usuario             @relation(fields: [alunoId], references: [id])
+  aplicacao                                                                    Aplicacao           @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  instituicoes                                                                 instituicoes?       @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  periodos_matricula                                                           periodos_matricula? @relation(fields: [instituicao_id, turma_id, alunoId, periodo_matricula_id], references: [instituicao_id, turma_id, aluno_id, id], onDelete: NoAction, onUpdate: NoAction)
+  aplicacoes_aplicacao_alunos_instituicao_id_turma_id_aplicacao_idToaplicacoes Aplicacao?          @relation("aplicacao_alunos_instituicao_id_turma_id_aplicacao_idToaplicacoes", fields: [instituicao_id, turma_id, aplicacaoId], references: [instituicao_id, turmaId, id], onDelete: NoAction, onUpdate: NoAction)
+  feedbacks                                                                    FeedbackAtividade?
+  notificacoes                                                                 Notificacao[]
+  progresso_atividades                                                         ProgressoAtividade?
+  respostas                                                                    RespostaAtividade?
+
+  @@id([aplicacaoId, alunoId])
+  @@unique([instituicao_id, aplicacaoId, alunoId])
+  @@index([alunoId])
+  @@index([instituicao_id, alunoId, revogadoEm], map: "destinatarios_escola")
+  @@index([periodo_matricula_id, revogadoEm], map: "destinatarios_periodo")
+  @@map("aplicacao_alunos")
+}
+
+model ProgressoAtividade {
+  aplicacaoId      String          @map("aplicacao_id") @db.Uuid
+  alunoId          String          @map("aluno_id") @db.Uuid
+  passoAtual       Int             @default(0) @map("passo_atual")
+  status           StatusProgresso @default(pendente)
+  concluidaEm      DateTime?       @map("concluida_em") @db.Timestamptz(3)
+  atualizadoEm     DateTime        @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  instituicao_id   String?         @db.Uuid
+  aluno            Usuario         @relation(fields: [alunoId], references: [id])
+  aplicacao        Aplicacao       @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aplicacao_alunos AplicacaoAluno? @relation(fields: [instituicao_id, aplicacaoId, alunoId], references: [instituicao_id, aplicacaoId, alunoId], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes     instituicoes?   @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([aplicacaoId, alunoId])
+  @@unique([instituicao_id, aplicacaoId, alunoId], map: "progresso_atividades_institucional_1a1")
+  @@map("progresso_atividades")
+}
+
+model RespostaAtividade {
+  aplicacaoId      String          @map("aplicacao_id") @db.Uuid
+  alunoId          String          @map("aluno_id") @db.Uuid
+  texto            String          @default("")
+  finalizada       Boolean         @default(false)
+  atualizadoEm     DateTime        @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+  instituicao_id   String?         @db.Uuid
+  aluno            Usuario         @relation(fields: [alunoId], references: [id])
+  aplicacao        Aplicacao       @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aplicacao_alunos AplicacaoAluno? @relation(fields: [instituicao_id, aplicacaoId, alunoId], references: [instituicao_id, aplicacaoId, alunoId], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes     instituicoes?   @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([aplicacaoId, alunoId])
+  @@unique([instituicao_id, aplicacaoId, alunoId], map: "respostas_institucional_1a1")
+  @@map("respostas")
+}
+
+model FeedbackAtividade {
+  aplicacaoId      String          @map("aplicacao_id") @db.Uuid
+  alunoId          String          @map("aluno_id") @db.Uuid
+  sentimento       String          @db.VarChar(30)
+  nivelAjuda       String          @map("nivel_ajuda") @db.VarChar(30)
+  recursosAjudaram String[]        @map("recursos_ajudaram")
+  comentario       String?
+  enviadoEm        DateTime        @default(now()) @map("enviado_em") @db.Timestamptz(3)
+  instituicao_id   String?         @db.Uuid
+  aluno            Usuario         @relation(fields: [alunoId], references: [id])
+  aplicacao        Aplicacao       @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
+  aplicacao_alunos AplicacaoAluno? @relation(fields: [instituicao_id, aplicacaoId, alunoId], references: [instituicao_id, aplicacaoId, alunoId], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes     instituicoes?   @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([aplicacaoId, alunoId])
+  @@unique([instituicao_id, aplicacaoId, alunoId], map: "feedbacks_institucional_1a1")
+  @@map("feedbacks")
+}
+
+model Notificacao {
+  id               String          @id @default(uuid()) @db.Uuid
+  usuarioId        String          @map("usuario_id") @db.Uuid
+  tipo             String          @db.VarChar(50)
+  titulo           String          @db.VarChar(200)
+  mensagem         String
+  atividadeId      String?         @map("atividade_id") @db.Uuid
+  lida             Boolean         @default(false)
+  criadaEm         DateTime        @default(now()) @map("criada_em") @db.Timestamptz(3)
+  instituicao_id   String?         @db.Uuid
+  aplicacao_id     String?         @db.Uuid
+  aplicacao_alunos AplicacaoAluno? @relation(fields: [instituicao_id, aplicacao_id, usuarioId], references: [instituicao_id, aplicacaoId, alunoId], onDelete: NoAction, onUpdate: NoAction)
+  atividades       Atividade?      @relation(fields: [instituicao_id, atividadeId], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes     instituicoes?   @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario          Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, lida, criadaEm])
+  @@map("notificacoes")
+}
+
+model Favorito {
+  usuarioId                                                    String        @map("usuario_id") @db.Uuid
+  atividadeId                                                  String        @map("atividade_id") @db.Uuid
+  criadoEm                                                     DateTime      @default(now()) @map("criado_em") @db.Timestamptz(3)
+  instituicao_id                                               String?       @db.Uuid
+  atividade                                                    Atividade     @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  atividades_favoritos_instituicao_id_atividade_idToatividades Atividade?    @relation("favoritos_instituicao_id_atividade_idToatividades", fields: [instituicao_id, atividadeId], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes                                                 instituicoes? @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario                                                      Usuario       @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, atividadeId])
+  @@map("favoritos")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model conciliacao_legado {
+  id                       String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lote_id                  String        @db.Uuid
+  tabela_origem            String
+  chave_origem             String
+  estado                   String
+  instituicao_candidata_id String?       @db.Uuid
+  referencia_fonte         String?
+  revisor_id               String?       @db.Uuid
+  registrado_em            DateTime      @default(now()) @db.Timestamptz(3)
+  instituicoes             instituicoes? @relation(fields: [instituicao_candidata_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuarios                 Usuario?      @relation(fields: [revisor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([lote_id, tabela_origem, chave_origem])
+  @@index([estado, lote_id], map: "conciliacao_estado")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model designacoes_curadoria {
+  id                                                                                                                            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id                                                                                                                String                   @db.Uuid
+  versao_id                                                                                                                     String                   @db.Uuid
+  vinculo_psicologo_id                                                                                                          String                   @db.Uuid
+  psicologo_id                                                                                                                  String                   @db.Uuid
+  papel                                                                                                                         Perfil?                  @default(dbgenerated())
+  inicio_em                                                                                                                     DateTime                 @default(now()) @db.Timestamptz(3)
+  fim_em                                                                                                                        DateTime?                @db.Timestamptz(3)
+  motivo_fim                                                                                                                    String?
+  designado_por_vinculo_id                                                                                                      String                   @db.Uuid
+  curadorias                                                                                                                    Curadoria?
+  vinculos_institucionais_designacoes_curadoria_instituicao_id_designado_por_vinculo_idTovinculos_institucionais                vinculos_institucionais  @relation("designacoes_curadoria_instituicao_id_designado_por_vinculo_idTovinculos_institucionais", fields: [instituicao_id, designado_por_vinculo_id], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes                                                                                                                  instituicoes             @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  atividade_versoes                                                                                                             AtividadeVersao          @relation(fields: [instituicao_id, versao_id], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  vinculos_institucionais_designacoes_curadoria_instituicao_id_vinculo_psicologo_id_psicologo_id_papelTovinculos_institucionais vinculos_institucionais? @relation("designacoes_curadoria_instituicao_id_vinculo_psicologo_id_psicologo_id_papelTovinculos_institucionais", fields: [instituicao_id, vinculo_psicologo_id, psicologo_id, papel], references: [instituicao_id, id, usuario_id, papel], onDelete: NoAction, onUpdate: NoAction)
+  usuarios                                                                                                                      Usuario                  @relation(fields: [psicologo_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([instituicao_id, versao_id, psicologo_id, id])
+  @@index([instituicao_id, vinculo_psicologo_id, fim_em], map: "designacoes_curadoria_por_vinculo")
+}
+
+model eventos_gestao {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id          String                   @db.Uuid
+  ator_usuario_id         String                   @db.Uuid
+  ator_vinculo_id         String?                  @db.Uuid
+  operacao                String
+  entidade                String
+  chave_recurso           String
+  motivo                  String
+  ocorrido_em             DateTime                 @default(now()) @db.Timestamptz(3)
+  referencia_lote         String?                  @db.Uuid
+  usuarios                Usuario                  @relation(fields: [ator_usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vinculos_institucionais vinculos_institucionais? @relation(fields: [instituicao_id, ator_vinculo_id], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes            instituicoes             @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([instituicao_id, ocorrido_em], map: "eventos_escola")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model instituicoes {
+  id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome                       String
+  codigo_origem              String?                      @unique
+  ativa                      Boolean                      @default(true)
+  criada_em                  DateTime                     @default(now()) @db.Timestamptz(3)
+  encerrada_em               DateTime?                    @db.Timestamptz(3)
+  aplicacao_alunos           AplicacaoAluno[]
+  aplicacoes                 Aplicacao[]
+  atividade_versoes          AtividadeVersao[]
+  atividades                 Atividade[]
+  conciliacao_legado         conciliacao_legado[]
+  curadorias                 Curadoria[]
+  designacoes_curadoria      designacoes_curadoria[]
+  eventos_gestao             eventos_gestao[]
+  favoritos                  Favorito[]
+  feedbacks                  FeedbackAtividade[]
+  notificacoes               Notificacao[]
+  periodos_matricula         periodos_matricula[]
+  progresso_atividades       ProgressoAtividade[]
+  responsabilidades_docentes responsabilidades_docentes[]
+  respostas                  RespostaAtividade[]
+  turmas                     Turma[]
+  vinculos_institucionais    vinculos_institucionais[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model periodos_matricula {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id          String                   @db.Uuid
+  turma_id                String                   @db.Uuid
+  vinculo_discente_id     String                   @db.Uuid
+  aluno_id                String                   @db.Uuid
+  papel                   Perfil?                  @default(dbgenerated())
+  inicio_em               DateTime                 @default(now()) @db.Timestamptz(3)
+  fim_em                  DateTime?                @db.Timestamptz(3)
+  motivo_fim              String?
+  em_acompanhamento       Boolean                  @default(false)
+  aplicacao_alunos        AplicacaoAluno[]
+  usuarios                Usuario                  @relation(fields: [aluno_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes            instituicoes             @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  turmas                  Turma                    @relation(fields: [instituicao_id, turma_id], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  vinculos_institucionais vinculos_institucionais? @relation(fields: [instituicao_id, vinculo_discente_id, aluno_id, papel], references: [instituicao_id, id, usuario_id, papel], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([instituicao_id, turma_id, aluno_id, id])
+  @@index([instituicao_id, vinculo_discente_id, fim_em], map: "periodos_matricula_por_vinculo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model responsabilidades_docentes {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id          String                   @db.Uuid
+  turma_id                String                   @db.Uuid
+  vinculo_docente_id      String                   @db.Uuid
+  professor_id            String                   @db.Uuid
+  papel                   Perfil?                  @default(dbgenerated())
+  inicio_em               DateTime                 @default(now()) @db.Timestamptz(3)
+  fim_em                  DateTime?                @db.Timestamptz(3)
+  motivo_fim              String?
+  aplicacoes              Aplicacao[]
+  instituicoes            instituicoes             @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  turmas                  Turma                    @relation(fields: [instituicao_id, turma_id], references: [instituicao_id, id], onDelete: NoAction, onUpdate: NoAction)
+  vinculos_institucionais vinculos_institucionais? @relation(fields: [instituicao_id, vinculo_docente_id, professor_id, papel], references: [instituicao_id, id, usuario_id, papel], onDelete: NoAction, onUpdate: NoAction)
+  usuarios                Usuario                  @relation(fields: [professor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([instituicao_id, turma_id, professor_id, id])
+  @@index([instituicao_id, vinculo_docente_id, fim_em], map: "responsabilidades_docentes_por_vinculo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model vinculos_institucionais {
+  id                                                                                                                          String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id                                                                                                              String                       @db.Uuid
+  usuario_id                                                                                                                  String                       @db.Uuid
+  papel                                                                                                                       Perfil
+  referencia_fonte                                                                                                            String
+  inicio_em                                                                                                                   DateTime                     @default(now()) @db.Timestamptz(3)
+  confirmado_em                                                                                                               DateTime?                    @db.Timestamptz(3)
+  fim_em                                                                                                                      DateTime?                    @db.Timestamptz(3)
+  confirmado_por                                                                                                              String?                      @db.Uuid
+  encerrado_por                                                                                                               String?                      @db.Uuid
+  atividades                                                                                                                  Atividade[]
+  designacoes_curadoria_designacoes_curadoria_instituicao_id_designado_por_vinculo_idTovinculos_institucionais                designacoes_curadoria[]      @relation("designacoes_curadoria_instituicao_id_designado_por_vinculo_idTovinculos_institucionais")
+  designacoes_curadoria_designacoes_curadoria_instituicao_id_vinculo_psicologo_id_psicologo_id_papelTovinculos_institucionais designacoes_curadoria[]      @relation("designacoes_curadoria_instituicao_id_vinculo_psicologo_id_psicologo_id_papelTovinculos_institucionais")
+  eventos_gestao                                                                                                              eventos_gestao[]
+  periodos_matricula                                                                                                          periodos_matricula[]
+  responsabilidades_docentes                                                                                                  responsabilidades_docentes[]
+  usuarios_vinculos_institucionais_confirmado_porTousuarios                                                                   Usuario?                     @relation("vinculos_institucionais_confirmado_porTousuarios", fields: [confirmado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuarios_vinculos_institucionais_encerrado_porTousuarios                                                                    Usuario?                     @relation("vinculos_institucionais_encerrado_porTousuarios", fields: [encerrado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  instituicoes                                                                                                                instituicoes                 @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuarios_vinculos_institucionais_usuario_id_papelTousuarios                                                                 Usuario                      @relation("vinculos_institucionais_usuario_id_papelTousuarios", fields: [usuario_id, papel], references: [id, perfil], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([instituicao_id, id])
+  @@unique([instituicao_id, id, usuario_id, papel])
+  @@index([usuario_id, instituicao_id, papel, fim_em], map: "vinculos_usuario_escola")
 }
 
 enum Perfil {
@@ -11,79 +476,8 @@ enum Perfil {
   psicologo
   aluno
   admin
+
   @@map("perfil")
-}
-
-// Identidade e credenciais. A API expõe apenas a projeção usuarioSeguro.
-model Usuario {
-  id        String   @id @default(uuid()) @db.Uuid
-  nome      String   @db.VarChar(160)
-  email     String   @unique @db.VarChar(320)
-  senhaHash String   @map("senha_hash")
-  perfil    Perfil   @default(aluno)
-  ativo     Boolean  @default(true)
-  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  sessoes   Sessao[]
-  turmas    Turma[]
-  matriculas Matricula[]
-  atividades Atividade[]
-  pareceres Curadoria[]
-  aplicacoesCriadas Aplicacao[]
-  aplicacoesDestinadas AplicacaoAluno[]
-  progressos ProgressoAtividade[]
-  respostasAluno RespostaAtividade[]
-  feedbacks FeedbackAtividade[]
-  notificacoes Notificacao[]
-  favoritos Favorito[]
-  @@map("usuarios")
-}
-
-// Responsável é definido pela sessão. Não pode ser transferido por PATCH.
-model Turma {
-  id           String @id @default(uuid()) @db.Uuid
-  professorId  String @map("professor_id") @db.Uuid
-  nome         String @db.VarChar(120)
-  serie        String @db.VarChar(80)
-  anoLetivo    Int @map("ano_letivo")
-  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  professor    Usuario @relation(fields: [professorId], references: [id], onDelete: Restrict)
-  matriculas   Matricula[]
-  aplicacoes Aplicacao[]
-  @@unique([professorId, nome, anoLetivo])
-  @@index([professorId, anoLetivo])
-  @@map("turmas")
-}
-
-// Remover aluno desativa o vínculo, preservando sua identidade para o histórico futuro.
-model Matricula {
-  turmaId       String @map("turma_id") @db.Uuid
-  alunoId       String @map("aluno_id") @db.Uuid
-  ativa         Boolean @default(true)
-  emAcompanhamento Boolean @default(false) @map("em_acompanhamento")
-  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atualizadoEm  DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  turma         Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
-  aluno         Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
-  @@id([turmaId, alunoId])
-  @@index([alunoId, ativa])
-  @@map("turma_alunos")
-}
-
-// Cada login gera uma sessão; renovar cria outra e revoga a anterior.
-// Guarda somente o hash do refresh, nunca o token original.
-model Sessao {
-  id          String   @id @default(uuid()) @db.Uuid
-  usuarioId   String   @map("usuario_id") @db.Uuid
-  tokenHash   String   @unique @map("token_hash")
-  expiraEm    DateTime @map("expira_em") @db.Timestamptz(3)
-  revogadaEm  DateTime? @map("revogada_em") @db.Timestamptz(3)
-  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  @@index([usuarioId])
-  @@index([expiraEm])
-  @@map("sessoes")
 }
 
 enum StatusAtividade {
@@ -94,159 +488,13 @@ enum StatusAtividade {
   recusada
 }
 
-model Atividade {
-  id String @id @default(uuid()) @db.Uuid
-  autorId String @map("autor_id") @db.Uuid
-  ultimaVersao Int @default(1) @map("ultima_versao")
-  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  autor Usuario @relation(fields: [autorId], references: [id], onDelete: Restrict)
-  versoes AtividadeVersao[]
-  favoritos Favorito[]
-  @@index([autorId])
-  @@map("atividades")
-}
-
-// Conteúdo é somente inserido. Transições alteram apenas status e enviadaEm.
-model AtividadeVersao {
-  id String @id @default(uuid()) @db.Uuid
-  atividadeId String @map("atividade_id") @db.Uuid
-  numero Int
-  titulo String @db.VarChar(200)
-  disciplina String @db.VarChar(100)
-  nivelEnsino String @map("nivel_ensino") @db.VarChar(80)
-  tempoEstimadoMinutos Int @map("tempo_estimado_minutos")
-  atipicidade String @db.VarChar(20)
-  descricao String
-  objetivosAprendizagem String[] @map("objetivos_aprendizagem")
-  instrucoesAplicacao String[] @map("instrucoes_aplicacao")
-  adaptacoesPropostas String[] @map("adaptacoes_propostas")
-  respostasAjustes Json @default("[]") @map("respostas_ajustes")
-  status StatusAtividade @default(rascunho)
-  enviadaEm DateTime? @map("enviada_em") @db.Timestamptz(3)
-  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  atividade Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
-  parecer Curadoria?
-  aplicacoes Aplicacao[]
-  @@unique([atividadeId, numero])
-  @@index([status, enviadaEm])
-  @@map("atividade_versoes")
-}
-
-model Curadoria {
-  id String @id @default(uuid()) @db.Uuid
-  versaoId String @unique @map("versao_id") @db.Uuid
-  psicologoId String @map("psicologo_id") @db.Uuid
-  decisao String @db.VarChar(30)
-  avaliacoesCriterios Json @map("avaliacoes_criterios")
-  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  versao AtividadeVersao @relation(fields: [versaoId], references: [id], onDelete: Cascade)
-  psicologo Usuario @relation(fields: [psicologoId], references: [id], onDelete: Restrict)
-  @@index([psicologoId, criadoEm])
-  @@map("curadorias")
-}
-
 enum TipoDestinatario {
   turma_completa
   alunos_especificos
 }
+
 enum StatusProgresso {
   pendente
   em_andamento
   concluida
-}
-
-model Aplicacao {
-  id String @id @default(uuid()) @db.Uuid
-  versaoId String @map("versao_id") @db.Uuid
-  turmaId String @map("turma_id") @db.Uuid
-  professorId String @map("professor_id") @db.Uuid
-  tipoDestinatario TipoDestinatario @map("tipo_destinatario")
-  dataInicio DateTime @map("data_inicio") @db.Timestamptz(3)
-  dataEncerramento DateTime @map("data_encerramento") @db.Timestamptz(3)
-  observacoes String?
-  aplicadaEm DateTime @default(now()) @map("aplicada_em") @db.Timestamptz(3)
-  versao AtividadeVersao @relation(fields: [versaoId], references: [id], onDelete: Restrict)
-  turma Turma @relation(fields: [turmaId], references: [id], onDelete: Restrict)
-  professor Usuario @relation(fields: [professorId], references: [id], onDelete: Restrict)
-  alunos AplicacaoAluno[]
-  progressos ProgressoAtividade[]
-  respostas RespostaAtividade[]
-  feedbacks FeedbackAtividade[]
-  @@index([professorId, aplicadaEm])
-  @@index([turmaId, dataInicio, dataEncerramento])
-  @@map("aplicacoes")
-}
-
-model AplicacaoAluno {
-  revogadoEm DateTime? @map("revogado_em") @db.Timestamptz(3)
-  aplicacaoId String @map("aplicacao_id") @db.Uuid
-  alunoId String @map("aluno_id") @db.Uuid
-  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
-  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
-  @@id([aplicacaoId, alunoId])
-  @@index([alunoId])
-  @@map("aplicacao_alunos")
-}
-
-model ProgressoAtividade {
-  aplicacaoId String @map("aplicacao_id") @db.Uuid
-  alunoId String @map("aluno_id") @db.Uuid
-  passoAtual Int @default(0) @map("passo_atual")
-  status StatusProgresso @default(pendente)
-  concluidaEm DateTime? @map("concluida_em") @db.Timestamptz(3)
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
-  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
-  @@id([aplicacaoId, alunoId])
-  @@map("progresso_atividades")
-}
-
-model RespostaAtividade {
-  aplicacaoId String @map("aplicacao_id") @db.Uuid
-  alunoId String @map("aluno_id") @db.Uuid
-  texto String @default("")
-  finalizada Boolean @default(false)
-  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
-  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
-  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
-  @@id([aplicacaoId, alunoId])
-  @@map("respostas")
-}
-
-model FeedbackAtividade {
-  aplicacaoId String @map("aplicacao_id") @db.Uuid
-  alunoId String @map("aluno_id") @db.Uuid
-  sentimento String @db.VarChar(30)
-  nivelAjuda String @map("nivel_ajuda") @db.VarChar(30)
-  recursosAjudaram String[] @map("recursos_ajudaram")
-  comentario String?
-  enviadoEm DateTime @default(now()) @map("enviado_em") @db.Timestamptz(3)
-  aplicacao Aplicacao @relation(fields: [aplicacaoId], references: [id], onDelete: Cascade)
-  aluno Usuario @relation(fields: [alunoId], references: [id], onDelete: Restrict)
-  @@id([aplicacaoId, alunoId])
-  @@map("feedbacks")
-}
-
-model Notificacao {
-  id String @id @default(uuid()) @db.Uuid
-  usuarioId String @map("usuario_id") @db.Uuid
-  tipo String @db.VarChar(50)
-  titulo String @db.VarChar(200)
-  mensagem String
-  atividadeId String? @map("atividade_id") @db.Uuid
-  lida Boolean @default(false)
-  criadaEm DateTime @default(now()) @map("criada_em") @db.Timestamptz(3)
-  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  @@index([usuarioId, lida, criadaEm])
-  @@map("notificacoes")
-}
-
-model Favorito {
-  usuarioId String @map("usuario_id") @db.Uuid
-  atividadeId String @map("atividade_id") @db.Uuid
-  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
-  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  atividade Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
-  @@id([usuarioId, atividadeId])
-  @@map("favoritos")
 }
