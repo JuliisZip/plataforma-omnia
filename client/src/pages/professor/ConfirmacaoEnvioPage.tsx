@@ -3,20 +3,13 @@
  */
 
 import {
-  useLocation,
+  useParams,
   useNavigate,
 } from "react-router-dom";
 
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
-import type {
-  AplicarAtividadePayload,
-} from "../../types/atividade.types";
-
-interface ConfirmacaoEnvioState {
-  payload?: AplicarAtividadePayload;
-  turmaNome?: string;
-}
+import {getResumoEnvio} from '../../utils/rascunhoAplicacaoAtividade';
 
 /* Formata data e hora */
 function formatarDataHora(
@@ -45,12 +38,8 @@ export function ConfirmacaoEnvioPage() {
   );
 
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const state =
-    location.state as
-      | ConfirmacaoEnvioState
-      | null;
+  const {id}=useParams();
+  const state=id?getResumoEnvio(id):null;
 
   return (
     <main className="px-4 py-8 sm:px-8">
@@ -84,7 +73,7 @@ export function ConfirmacaoEnvioPage() {
             A atividade foi configurada e disponibilizada conforme as informações selecionadas.
           </p>
 
-          {state?.payload && (
+          {state && (
             <div className="mx-auto mt-8 max-w-xl rounded-xl bg-gray-50 p-6 text-left">
               <dl className="space-y-4">
                 <div>
@@ -104,11 +93,11 @@ export function ConfirmacaoEnvioPage() {
                   </dt>
 
                   <dd className="mt-1 text-gray-900">
-                    {state.payload
+                    {state
                       .tipoDestinatario ===
                     "turma_completa"
                       ? "Turma Completa"
-                      : `${state.payload.alunosIds.length} aluno(s) selecionado(s)`}
+                      : `${state.quantidade} aluno(s) selecionado(s)`}
                   </dd>
                 </div>
 
@@ -119,7 +108,7 @@ export function ConfirmacaoEnvioPage() {
                     </dt>
 
                     <dd className="mt-1 text-gray-900">
-                      {formatarDataHora(state.payload.dataInicio,)}
+                      {formatarDataHora(state.dataInicio,)}
                     </dd>
                   </div>
 
@@ -130,7 +119,7 @@ export function ConfirmacaoEnvioPage() {
 
                     <dd className="mt-1 text-gray-900">
                       {formatarDataHora(
-                        state.payload
+                        state
                           .dataEncerramento,
                       )}
                     </dd>

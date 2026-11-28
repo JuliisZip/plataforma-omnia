@@ -23,10 +23,7 @@ export function ProtectedRoute() {
   const area = pathname.split('/')[1];
   const required =
     area === 'administracao' ? 'admin' : ['professor', 'psicologo', 'aluno'].includes(area) ? area : null;
-  if (
-    (required && required !== usuario.perfil) ||
-    (pathname === '/notificacoes' && usuario.perfil === 'admin')
-  ) {
+  if (required && required !== usuario.perfil) {
     return (
       <main className="p-8">
         <h1 className="text-2xl font-bold">Acesso não permitido</h1>
@@ -64,7 +61,7 @@ export function ProtectedRoute() {
   return (
     <>
       {seletor}
-      {escola && <Outlet key={escola} />}
+      {escola && <Outlet key={[usuario.id, escola, pathname].join('/')} />}
     </>
   );
 }

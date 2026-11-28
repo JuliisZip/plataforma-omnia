@@ -1,3 +1,4 @@
+import axios from 'axios';
 /*
  * Página utilizada pelo professor para aplicar uma atividade validada.
  *
@@ -15,14 +16,14 @@ import {
 } from "react";
 
 import {
-  useLocation,
+
   useNavigate,
   useParams,
 } from "react-router-dom";
 
 import {
   deleteRascunhoAplicacao,
-  getRascunhoAplicacao,
+  getRascunhoAplicacao,saveRascunhoAplicacao,registrarEnvio,
 } from "../../utils/rascunhoAplicacaoAtividade";
 
 import {
@@ -36,7 +37,7 @@ import {
 } from "../../services/atividadeService";
 
 import {
-  getTurmas,
+  getTurmas,getDestinatarios,
 } from "../../services/turmaService";
 
 import type {
@@ -46,7 +47,7 @@ import type {
 } from "../../types/atividade.types";
 
 import type {
-  Turma,
+  TurmaResumo,
 } from "../../types/turma.types";
 
 interface ErrosFormulario {
@@ -70,20 +71,7 @@ export function AplicarAtividadePage() {
   const navigate =
     useNavigate();
 
-  const location =
-    useLocation();
-
-  const state =
-    location.state as
-      | {
-          rascunho?:
-            AplicarAtividadePayload;
-        }
-      | null;
-
-  const rascunhoInicial =
-    state?.rascunho ??
-    (id
+  const rascunhoInicial = (id
       ? getRascunhoAplicacao(
           id,
         )
@@ -101,7 +89,7 @@ export function AplicarAtividadePage() {
     turmas,
     setTurmas,
   ] =
-    useState<Turma[]>([]);
+    useState<TurmaResumo[]>([]);
 
   const [
     jaPublicada,
@@ -284,6 +272,8 @@ export function AplicarAtividadePage() {
     ],
   );
 
+  const [lista,setLista]=useState<{turma:string,alunos:{id:string,nome:string}[]}|null>(null);
+  useEffect(()=>{let atual=true;setLista(null);if(turmaId && tipoDestinatario==='alunos_especificos')getDestinatarios(turmaId).then(alunos=>{if(atual)setLista({turma:turmaId,alunos});}).catch(()=>{if(atual)setLista(null);});return ()=>{atual=false;};},[turmaId,tipoDestinatario]);
   const turmaSelecionada =
     turmas.find(
       (turma) =>
@@ -414,18 +404,8 @@ export function AplicarAtividadePage() {
         atividade.id,
       );
 
-      navigate(
-        `/professor/atividades/${atividade.id}/aplicar/sucesso`,
-        {
-          state: {
-            payload,
-
-            turmaNome:
-              turmaSelecionada
-                ?.nome,
-          },
-        },
-      );
+      registrarEnvio(payload,turmaSelecionada?.nome??'Turma selecionada');
+      navigate(`/professor/atividades/${atividade.id}/aplicar/sucesso`);
     } catch (
       error
     ) {
@@ -434,6 +414,7 @@ export function AplicarAtividadePage() {
        * retornamos aos detalhes em vez de abrir o fluxo
        * de erro genérico.
        */
+      if(axios.isCancel(error))return;
       if (
         error instanceof
           Error &&
@@ -451,14 +432,8 @@ export function AplicarAtividadePage() {
         return;
       }
 
-      navigate(
-        `/professor/atividades/${atividade.id}/aplicar/erro`,
-        {
-          state: {
-            payload,
-          },
-        },
-      );
+      saveRascunhoAplicacao(payload);
+      navigate(`/professor/atividades/${atividade.id}/aplicar/erro`);
     } finally {
       setIsSubmitting(
         false,
@@ -751,7 +726,7 @@ export function AplicarAtividadePage() {
                     </p>
 
                     <div className="space-y-2">
-                      {turmaSelecionada.alunos.map(
+                      {(lista?.turma===turmaId?lista.alunos:[]).map(
                         (aluno) => (
                           <label
                             key={

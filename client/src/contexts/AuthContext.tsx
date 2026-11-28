@@ -1,8 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { removerLegado } from '../utils/rascunhoAplicacaoAtividade';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
 import api, {
   definirInstituicao,
+  identificarUsuario,
+  eventoSessao,
+  publicarMudancaSessao,
+  reconhecerSessao,
   authHttp,
   refreshAccessToken,
   setAccessToken,
@@ -48,6 +53,7 @@ function restoreSession() {
   return bootstrap;
 }
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const operacao = useRef(0);
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -58,8 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setEscola(null);
     setEscolas([]);
   }, []);
-  const carregarEscolas = useCallback(async () => {
+  const carregarEscolas = useCallback(async (inicio: number) => {
     const { data } = await api.get<{ data: Escola[] }>('/auth/instituicoes');
+    if (inicio !== operacao.current) throw new axios.CanceledError();
     const id = data.data.length === 1 ? data.data[0].id : null;
     definirInstituicao(id);
     setEscola(id);
@@ -72,39 +79,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
   const restaurar = useCallback(async () => {
+    const inicio = ++operacao.current;
     setCarregando(true);
     setErro('');
     try {
       const u = await restoreSession();
-      await carregarEscolas();
+      await carregarEscolas(inicio);
+      identificarUsuario(u.id);
       setUsuario(u);
     } catch (error) {
+      if (inicio !== operacao.current) return;
       limparEscola();
       setUsuario(null);
       setAccessToken(null);
       if (!axios.isAxiosError(error) || error.response?.status !== 401)
         setErro('Não foi possível conectar à API. Verifique a conexão e tente novamente.');
     } finally {
-      setCarregando(false);
+      if (inicio === operacao.current) setCarregando(false);
     }
   }, [carregarEscolas, limparEscola]);
   useEffect(() => {
-    localStorage.removeItem('token');
+    removerLegado();
+    const limparHistorico = () => {
+      const entrada = history.state;
+      if (entrada?.usr?.payload || entrada?.usr?.rascunho)
+        history.replaceState({ ...entrada, usr: null }, '');
+    };
+    limparHistorico();
+    window.addEventListener('popstate', limparHistorico);
+    const ocultar = (e: PageTransitionEvent) => {
+      if (e.persisted) document.documentElement.style.visibility = 'hidden';
+    };
+    window.addEventListener('pagehide', ocultar);
     void restaurar();
     const expire = () => {
+      operacao.current++;
+      setCarregando(false);
+      setErro('');
       limparEscola();
       setUsuario(null);
       setAccessToken(null);
     };
     window.addEventListener('omnia:session-expired', expire);
-    return () => window.removeEventListener('omnia:session-expired', expire);
+    const outraAba = (e: StorageEvent) => {
+      if (e.key === eventoSessao) {
+        reconhecerSessao();
+        expire();
+      }
+    };
+    const voltar = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        expire();
+        window.location.reload();
+      }
+    };
+    window.addEventListener('storage', outraAba);
+    window.addEventListener('pageshow', voltar);
+    return () => {
+      window.removeEventListener('pagehide', ocultar);
+      window.removeEventListener('popstate', limparHistorico);
+      window.removeEventListener('omnia:session-expired', expire);
+      window.removeEventListener('storage', outraAba);
+      window.removeEventListener('pageshow', voltar);
+    };
   }, [restaurar, limparEscola]);
   async function entrar(email: string, senha: string) {
     await waitForRefresh();
+    const inicio = ++operacao.current;
     const response = await authHttp.post('/auth/browser/login', { email, senha });
     limparEscola();
-    setAccessToken(response.data.data.token);
-    await carregarEscolas();
+    if (inicio !== operacao.current) throw new axios.CanceledError();
+    publicarMudancaSessao();
+    setAccessToken(response.data.data.token, response.data.data.usuario.id);
+    await carregarEscolas(inicio);
     setUsuario(response.data.data.usuario);
     setErro('');
   }
@@ -112,6 +159,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await waitForRefresh();
     // Em falha de rede, mantém a sessão visível para permitir nova tentativa.
     await authHttp.post('/auth/browser/logout');
+    operacao.current++;
+    publicarMudancaSessao();
     limparEscola();
     setAccessToken(null);
     setUsuario(null);

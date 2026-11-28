@@ -3,24 +3,14 @@
  */
 
 import {
-  useLocation,
+
   useNavigate,
   useParams,
 } from "react-router-dom";
 
 import { useTituloPagina } from "../../hooks/useTituloPagina";
 
-import type {
-  AplicarAtividadePayload,
-} from "../../types/atividade.types";
-
-import {
-  saveRascunhoAplicacao,
-} from "../../utils/rascunhoAplicacaoAtividade";
-
-interface ErroAplicacaoState {
-  payload?: AplicarAtividadePayload;
-}
+import {getRascunhoAplicacao} from '../../utils/rascunhoAplicacaoAtividade';
 
 /* Página de erro da aplicação */
 export function ErroSalvarAtividadePage() {
@@ -33,12 +23,7 @@ export function ErroSalvarAtividadePage() {
   }>();
 
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const state =
-    location.state as
-      | ErroAplicacaoState
-      | null;
+  const rascunho=id&&getRascunhoAplicacao(id);
 
   /* Tenta aplicar novamente */
   function handleTentarNovamente() {
@@ -48,24 +33,16 @@ export function ErroSalvarAtividadePage() {
 
     navigate(
       `/professor/atividades/${id}/aplicar`,
-      {
-        state: {
-          rascunho:
-            state?.payload,
-        },
-      },
+
     );
   }
 
   /* Salva aplicação como rascunho */
   function handleSalvarRascunho() {
-    if (!state?.payload) {
+    if (!rascunho) {
       return;
     }
 
-    saveRascunhoAplicacao(
-      state.payload,
-    );
 
     navigate(
       "/professor/atividades",
@@ -123,7 +100,7 @@ export function ErroSalvarAtividadePage() {
                 handleSalvarRascunho
               }
               disabled={
-                !state?.payload
+                !rascunho
               }
               className="min-h-11 rounded-lg border border-gray-300 bg-white px-6 py-3 font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
             >

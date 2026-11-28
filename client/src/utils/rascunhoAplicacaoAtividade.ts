@@ -1,46 +1,54 @@
-import type {
-  AplicarAtividadePayload,
-} from "../types/atividade.types";
+import type { AplicarAtividadePayload } from '../types/atividade.types';
 
-function getChaveRascunho(
-  atividadeId: string,
-): string {
-  return `omnia:rascunho-aplicacao:${atividadeId}`;
-}
-
-export function saveRascunhoAplicacao(
-  payload: AplicarAtividadePayload,
-): void {
-  localStorage.setItem(
-    getChaveRascunho(payload.atividadeId),
-    JSON.stringify(payload),
-  );
-}
-
-export function getRascunhoAplicacao(
-  atividadeId: string,
-): AplicarAtividadePayload | null {
-  try {
-    const rascunho = localStorage.getItem(
-      getChaveRascunho(atividadeId),
-    );
-
-    if (!rascunho) {
-      return null;
-    }
-
-    return JSON.parse(
-      rascunho,
-    ) as AplicarAtividadePayload;
-  } catch {
-    return null;
+type ResumoEnvio = Pick<AplicarAtividadePayload, 'dataInicio' | 'dataEncerramento' | 'tipoDestinatario'> & {
+  turmaNome: string;
+  quantidade: number;
+};
+let usuario: string | null = null;
+let escola: string | null = null;
+const rascunhos = new Map<string, AplicarAtividadePayload>();
+const envios = new Map<string, ResumoEnvio>();
+export function definirEscopoRascunhos(ator: string | null, instituicao: string | null) {
+  if (ator !== usuario || instituicao !== escola) {
+    rascunhos.clear();
+    envios.clear();
   }
+  usuario = ator;
+  escola = instituicao;
 }
-
-export function deleteRascunhoAplicacao(
-  atividadeId: string,
-): void {
-  localStorage.removeItem(
-    getChaveRascunho(atividadeId),
-  );
+export function saveRascunhoAplicacao(payload: AplicarAtividadePayload) {
+  if (usuario && escola) rascunhos.set(payload.atividadeId, structuredClone(payload));
+}
+export function getRascunhoAplicacao(id: string) {
+  return rascunhos.get(id) ?? null;
+}
+export function deleteRascunhoAplicacao(id: string) {
+  rascunhos.delete(id);
+}
+export function registrarEnvio(p: AplicarAtividadePayload, turmaNome: string) {
+  if (usuario && escola)
+    envios.set(p.atividadeId, {
+      dataInicio: p.dataInicio,
+      dataEncerramento: p.dataEncerramento,
+      tipoDestinatario: p.tipoDestinatario,
+      quantidade: p.alunosIds.length,
+      turmaNome,
+    });
+}
+export function getResumoEnvio(id: string) {
+  return envios.get(id);
+}
+export function removerLegado() {
+  const chaves = [
+    'token',
+    'omnia:respostas-aluno',
+    'omnia:progresso-aluno',
+    'omnia:feedbacks-aluno',
+    'omnia:notificacoes',
+    'omnia:validacoes-curadoria',
+    'omnia:aplicacoes-atividades',
+  ];
+  for (const armazenamento of [localStorage, sessionStorage])
+    for (const k of Object.keys(armazenamento))
+      if (chaves.includes(k) || k.startsWith('omnia:rascunho-aplicacao:')) armazenamento.removeItem(k);
 }
