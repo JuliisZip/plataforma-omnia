@@ -31,7 +31,7 @@ export async function getVersoesAtividade(id: string): Promise<AtividadeDetalhad
   return (await api.get(`/atividades/${id}/versoes`)).data.data;
 }
 export async function getAplicacaoAtividade(_id: string): Promise<AplicacaoAtividadeSalvaMock | null> {
-  const rows = (await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes')).data.data;
+  const rows = (await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes',{params:{atividadeId:_id}})).data.data;
   return rows.find(row => row.atividadeId === _id) ?? null;
 }
 export async function getIdsAtividadesPublicadas(): Promise<string[]> { return [...new Set((await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes')).data.data.map(row => row.atividadeId))]; }

@@ -46,6 +46,25 @@ turmasRouter.post(
   ),
 );
 turmasRouter.get(
+  '/acompanhamento',
+  escolar(async (req, res) => {
+    const q = paginacao.extend({ contar: z.literal('true').optional() }).parse(req.query);
+    res.json({
+      success: true,
+      ...(await service.acompanhamento(res.locals.auth.usuario.id, q.page, q.pageSize, !!q.contar)),
+    });
+  }),
+);
+turmasRouter.get(
+  '/:id/destinatarios',
+  escolar(async (req, res) => {
+    res.json({
+      success: true,
+      data: await service.destinatarios(res.locals.auth.usuario.id, id.parse(req.params.id)),
+    });
+  }),
+);
+turmasRouter.get(
   '/:id',
   escolar(async (req, res) =>
     res.json({

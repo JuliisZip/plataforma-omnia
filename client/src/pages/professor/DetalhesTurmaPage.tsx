@@ -200,8 +200,7 @@ export function DetalhesTurmaPage() {
   ]);
 
   /*
-   * Filtra os alunos disponíveis pelo nome
-   * ou número de matrícula.
+   * Filtra os alunos disponíveis pelo nome.
    */
   const alunosFiltrados =
     useMemo(
@@ -220,13 +219,6 @@ export function DetalhesTurmaPage() {
         return alunosDisponiveis.filter(
           (aluno) =>
             aluno.nome
-              .toLocaleLowerCase(
-                "pt-BR",
-              )
-              .includes(
-                busca,
-              ) ||
-            aluno.matricula
               .toLocaleLowerCase(
                 "pt-BR",
               )
@@ -663,7 +655,7 @@ export function DetalhesTurmaPage() {
                     event.target.value,
                   );
                 }}
-                placeholder="Nome ou matrícula..."
+                placeholder="Nome do aluno..."
                 className="mt-2 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
               />
 
@@ -714,18 +706,7 @@ export function DetalhesTurmaPage() {
                                 {aluno.nome}
                               </h3>
 
-                              <p className="mt-1 text-sm text-gray-500">
-                                Matrícula{" "}
-                                {aluno.matricula}
-                              </p>
 
-                              <div className="mt-2">
-                                <AtipicidadeBadge
-                                  atipicidade={
-                                    aluno.atipicidade
-                                  }
-                                />
-                              </div>
                             </div>
                           </div>
 

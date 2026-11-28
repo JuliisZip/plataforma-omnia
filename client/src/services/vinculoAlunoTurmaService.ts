@@ -1,8 +1,8 @@
-import api from "./api";
-import { listarTodasPaginas } from "./turmaService";
-import type { AlunoResumo } from "../types/turma.types";
+import api from './api';
+import { listarTodasPaginas } from './turmaService';
+import type { AlunoResumo } from '../types/turma.types';
 
-export interface AlunoDisponivel extends AlunoResumo { matricula: string }
+export type AlunoDisponivel = Pick<AlunoResumo, 'id' | 'nome'>;
 // Apenas alunos ativos que ainda não estão matriculados na turma autorizada.
 export function getAlunosDisponiveisParaTurma(turmaId: string) {
   return listarTodasPaginas<AlunoDisponivel>(`/turmas/${turmaId}/alunos/disponiveis`);

@@ -197,12 +197,9 @@ export function HeaderSistema() {
   const carregarQuantidadeNaoLidas =
     useCallback(
       async () => {
-        if (perfilAtual === 'admin') { setQuantidadeNaoLidas(0); return; }
         try {
           const quantidade =
-            await getQuantidadeNotificacoesNaoLidas(
-              perfilAtual,
-            );
+            await getQuantidadeNotificacoesNaoLidas();
 
           setQuantidadeNaoLidas(
             quantidade,
@@ -213,9 +210,7 @@ export function HeaderSistema() {
           );
         }
       },
-      [
-        perfilAtual,
-      ],
+      [],
     );
 
   useEffect(() => {
@@ -349,7 +344,7 @@ export function HeaderSistema() {
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
-          {perfilAtual !== "admin" && <NavLink
+          {<NavLink
             to="/notificacoes"
             className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label={

@@ -135,14 +135,36 @@ export async function obter(actor: Actor, id: string) {
 export async function listar(actor: Actor, status?: string, busca?: string) {
   const atividades = await contexto().tx.atividade.findMany({
     where: { instituicao_id: contexto().escola, autor_vinculo_id: contexto().vinculo, autorId: actor.id },
-    include,
+    select: {
+      ultimaVersao: true,
+      versoes: {
+        orderBy: { numero: 'desc' },
+        take: 1,
+        select: {
+          atividadeId: true, id: true, numero: true, instituicao_id: true,
+          titulo: true, disciplina: true, nivelEnsino: true, tempoEstimadoMinutos: true,
+          atipicidade: true, status: true, enviadaEm: true, criadoEm: true,
+        },
+      },
+    },
     orderBy: [{ criadoEm: 'desc' }, { id: 'asc' }],
   });
   return atividades
-    .filter(
-      (a) => a.versoes[0]?.instituicao_id === contexto().escola && a.versoes[0].numero === a.ultimaVersao,
+    .flatMap(({ ultimaVersao, versoes }) =>
+      versoes.filter((v) => v.numero === ultimaVersao && v.instituicao_id === contexto().escola),
     )
-    .map(detail)
+    .map((v) => ({
+      id: v.atividadeId,
+      versaoId: v.id,
+      numeroVersao: v.numero,
+      titulo: v.titulo,
+      disciplina: v.disciplina,
+      nivelEnsino: v.nivelEnsino,
+      tempoEstimadoMinutos: v.tempoEstimadoMinutos,
+      atipicidade: v.atipicidade,
+      status: v.status,
+      enviadaEm: (v.enviadaEm ?? v.criadoEm).toISOString(),
+    }))
     .filter(
       (a) =>
         (!status || status === 'todas' || a.status === status) &&
@@ -225,33 +247,37 @@ export async function reenviar(actor: Actor, id: string, input: Reenvio) {
   return obter(actor, id);
 }
 export async function fila(atipicidade?: string) {
-  const rows = await contexto().tx.atividade.findMany({
+  const rows = await contexto().tx.atividadeVersao.findMany({
     where: {
       instituicao_id: contexto().escola,
-      versoes: { some: { status: 'em_analise', designacoes_curadoria: { some: designada() } } },
+      status: 'em_analise',
+      designacoes_curadoria: { some: designada() },
+      ...(atipicidade && atipicidade !== 'todas' ? { atipicidade } : {}),
     },
-    include,
-    orderBy: { criadoEm: 'asc' },
+    select: {
+      id: true,
+      atividadeId: true,
+      numero: true,
+      titulo: true,
+      disciplina: true,
+      atipicidade: true,
+      enviadaEm: true,
+      atividade: { select: { ultimaVersao: true, autor: { select: { nome: true } } } },
+    },
+    orderBy: { atividade: { criadoEm: 'asc' } },
   });
-  const atribuidas = await contexto().tx.designacoes_curadoria.findMany({
-    where: designada(),
-    select: { versao_id: true },
-  });
-  const permitidas = new Set(atribuidas.map((d) => d.versao_id));
   return rows
-    .filter(
-      (a) =>
-        a.versoes[0]?.instituicao_id === contexto().escola &&
-        permitidas.has(a.versoes[0].id) &&
-        atual(a).status === 'em_analise' &&
-        (!atipicidade || atipicidade === 'todas' || atual(a).atipicidade === atipicidade),
-    )
-    .map((a) => ({
-      ...dto(atual(a)),
-      atividadeId: a.id,
-      professorNome: a.autor.nome,
-      enviadoEm: atual(a).enviadaEm!.toISOString(),
-      quantidadeReenvios: a.ultimaVersao - 1,
+    .filter((v) => v.numero === v.atividade.ultimaVersao)
+    .map((v) => ({
+      id: v.atividadeId,
+      atividadeId: v.atividadeId,
+      versaoId: v.id,
+      titulo: v.titulo,
+      disciplina: v.disciplina,
+      atipicidade: v.atipicidade,
+      professorNome: v.atividade.autor.nome,
+      enviadoEm: v.enviadaEm!.toISOString(),
+      quantidadeReenvios: v.numero - 1,
     }));
 }
 export async function historico(actor: Actor, atividadeId?: string) {

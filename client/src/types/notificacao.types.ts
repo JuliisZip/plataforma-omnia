@@ -10,7 +10,7 @@
 export type PerfilDestinoNotificacao =
   | "professor"
   | "psicologo"
-  | "aluno";
+  | "aluno" | "admin";
 
 export type TipoNotificacao =
   | "atividade_reenviada"
@@ -32,6 +32,7 @@ export interface Notificacao {
   mensagem: string;
 
   atividadeId?: string;
+  aplicacaoId?: string;
 
   lida: boolean;
 

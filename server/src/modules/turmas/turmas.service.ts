@@ -7,7 +7,7 @@ function incluir() {
   return {
     periodos_matricula: {
       where: { instituicao_id: contexto().escola, ...vigente() },
-      include: { usuarios: { select: alunoSelect } },
+      select: { em_acompanhamento: true, usuarios: { select: alunoSelect } },
       orderBy: { aluno_id: 'asc' as const },
     },
   };
@@ -61,14 +61,25 @@ export async function listar(professorId: string, page: number, pageSize: number
   const [turmas, total] = await Promise.all([
     contexto().tx.turma.findMany({
       where,
-      include: incluir(),
+      select: {
+        id: true,
+        nome: true,
+        serie: true,
+        anoLetivo: true,
+        _count: {
+          select: { periodos_matricula: { where: { instituicao_id: contexto().escola, ...vigente() } } },
+        },
+      },
       orderBy: [{ anoLetivo: 'desc' }, { nome: 'asc' }, { id: 'asc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
     contexto().tx.turma.count({ where }),
   ]);
-  return { data: turmas.map(dto), meta: { page, pageSize, total } };
+  return {
+    data: turmas.map(({ _count, ...turma }) => ({ ...turma, quantidadeAlunos: _count.periodos_matricula })),
+    meta: { page, pageSize, total },
+  };
 }
 export async function obter(professorId: string, id: string) {
   return dto(await propria(professorId, id));
@@ -112,7 +123,7 @@ export async function disponiveis(professorId: string, turmaId: string, page: nu
     }),
     contexto().tx.usuario.count({ where }),
   ]);
-  return { data: alunos.map((a) => alunoResumo(a)), meta: { page, pageSize, total } };
+  return { data: alunos, meta: { page, pageSize, total } };
 }
 export async function matricular(professorId: string, turmaId: string, alunoId: string) {
   await propria(professorId, turmaId);
@@ -184,4 +195,33 @@ export async function acompanhar(
   if (!mudou.count) throw notFound();
   const turma = await obter(professorId, turmaId);
   return { turma, aluno: turma.alunos.find((a) => a.id === alunoId)! };
+}
+
+export async function acompanhamento(professor: string, page: number, pageSize: number, contar: boolean) {
+  const { tx, escola } = contexto();
+  const where = { instituicao_id: escola, ...vigente(), em_acompanhamento: true, turmas: escopo(professor) };
+  const total = await tx.periodos_matricula.count({ where });
+  if (contar) return { data: { quantidade: total } };
+  const rows = await tx.periodos_matricula.findMany({
+    where,
+    select: { usuarios: { select: alunoSelect }, turmas: { select: { id: true, nome: true } } },
+    orderBy: [{ turma_id: 'asc' }, { aluno_id: 'asc' }],
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+  });
+  return { data: rows.map((p) => ({ aluno: p.usuarios, turma: p.turmas })), meta: { total, page, pageSize } };
+}
+export async function destinatarios(professor: string, id: string) {
+  const t = await contexto().tx.turma.findFirst({
+    where: { id, ...escopo(professor) },
+    select: {
+      periodos_matricula: {
+        where: { instituicao_id: contexto().escola, ...vigente() },
+        select: { usuarios: { select: alunoSelect } },
+        orderBy: { aluno_id: 'asc' },
+      },
+    },
+  });
+  if (!t) throw notFound();
+  return t.periodos_matricula.map((p) => p.usuarios);
 }

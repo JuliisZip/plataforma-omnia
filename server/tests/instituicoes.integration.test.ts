@@ -170,7 +170,7 @@ it('limita elegibilidade, funções administrativas e acesso a dados pedagógico
   await como(DB, request(app).put('/api/gestao/turmas/' + tA + '/matriculas/' + aluno), B)
     .send({ motivo: 'Teste' })
     .expect(404);
-  await como(DA, request(app).get('/api/aluno/atividades/' + atividade + '/resposta')).expect(403);
+  await como(DA, request(app).get('/api/aluno/aplicacoes/' + atividade + '/resposta')).expect(403);
   const proprio = await titular(A, DA);
   await como(DA, request(app).patch('/api/gestao/vinculos/' + proprio.id + '/confirmar'))
     .send({ motivo: 'Teste' })
@@ -206,7 +206,7 @@ it('preserva 409 de estado para decisão repetida pelo revisor autorizado', asyn
 it('mantém a execução do aluno e os avisos dentro da escola do destinatário', async () => {
   const gestao = '/api/gestao/turmas/' + tA + '/matriculas/' + aluno;
   await como(DA, request(app).put(gestao)).send({ motivo: 'Matrícula fictícia' }).expect(204);
-  await como(P, request(app).post('/api/aplicacoes'))
+  const distribuida = await como(P, request(app).post('/api/aplicacoes'))
     .send({
       atividadeId: atividade,
       versaoId: versao,
@@ -217,7 +217,7 @@ it('mantém a execução do aluno e os avisos dentro da escola do destinatário'
       dataEncerramento: new Date(Date.now() + 60000),
     })
     .expect(201);
-  const resposta = '/api/aluno/atividades/' + atividade + '/resposta';
+  const resposta = '/api/aluno/aplicacoes/' + distribuida.body.data.id + '/resposta';
   await como(aluno, request(app).put(resposta)).send({ texto: 'Resposta da escola A' }).expect(200);
   await como(alunoB, request(app).get(resposta), B).expect(404);
   await como(alunoB, request(app).put(resposta), B).send({ texto: 'Outro' }).expect(404);
@@ -263,6 +263,37 @@ it('serializa decisão e substituição concorrentes sem perder autoria', async 
   const historico = await db.curadoria.findUniqueOrThrow({ where: { versaoId: at.versaoId } });
   expect(historico.psicologoId).toBe(substituido ? Q2 : Q);
   expect(await db.designacoes_curadoria.count({ where: { versao_id: at.versaoId, fim_em: null } })).toBe(1);
+});
+it('minimiza coleções e isola a caixa administrativa', async () => {
+  const ts = (await como(P, request(app).get('/api/turmas')).expect(200)).body.data;
+  expect(Object.keys(ts[0]).sort()).toEqual(['id', 'nome', 'anoLetivo', 'serie', 'quantidadeAlunos'].sort());
+  const apps = (await como(P, request(app).get('/api/aplicacoes')).expect(200)).body.data;
+  expect(Object.keys(apps[0])).toEqual(['atividadeId']);
+  const atividades = (await como(P, request(app).get('/api/atividades')).expect(200)).body.data;
+  expect(Object.keys(atividades[0]).sort()).toEqual([
+    'id', 'versaoId', 'numeroVersao', 'titulo', 'disciplina', 'nivelEnsino',
+    'tempoEstimadoMinutos', 'atipicidade', 'status', 'enviadaEm',
+  ].sort());
+  const vistoria = await db.notificacao.create({
+    data: {
+      instituicao_id: A,
+      usuarioId: DA,
+      tipo: 'atividade_disponibilizada',
+      titulo: 'Aviso',
+      mensagem: 'Conteúdo legado restrito',
+    },
+  });
+  const avisos = (await como(DA, request(app).get('/api/notificacoes')).expect(200)).body.data;
+  expect(avisos.map((n: { id: string }) => n.id)).toContain(vistoria.id);
+  expect(JSON.stringify(avisos)).not.toContain('Conteúdo legado restrito');
+  await como(P, request(app).patch('/api/notificacoes/' + vistoria.id + '/lida')).expect(404);
+  await como(DB, request(app).patch('/api/notificacoes/' + vistoria.id + '/lida'), B).expect(404);
+  expect(
+    (await como(DB, request(app).get('/api/notificacoes/nao-lidas/quantidade'), B)).body.data.quantidade,
+  ).toBe(0);
+  expect(
+    (await como(DA, request(app).get('/api/notificacoes/nao-lidas/quantidade'))).body.data.quantidade,
+  ).toBe(1);
 });
 it('transfere responsabilidade sem alterar a origem e encerra só o vínculo selecionado', async () => {
   const outro = await titular(A, P2);

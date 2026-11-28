@@ -6,6 +6,25 @@ import { contexto } from '../instituicoes/contexto.js';
 import { AppError } from '../../shared/errors.js';
 export const notificacoesRouter = Router();
 notificacoesRouter.use(requireAuth);
+const campos = {
+  id: true,
+  tipo: true,
+  titulo: true,
+  mensagem: true,
+  atividadeId: true,
+  aplicacao_id: true,
+  lida: true,
+  criadaEm: true,
+} as const;
+notificacoesRouter.get(
+  '/nao-lidas/quantidade',
+  escolar(async (_req, res) => {
+    const quantidade = await contexto().tx.notificacao.count({
+      where: { instituicao_id: contexto().escola, usuarioId: res.locals.auth.usuario.id, lida: false },
+    });
+    res.json({ success: true, data: { quantidade } });
+  }),
+);
 notificacoesRouter.get(
   '/',
   escolar(async (req, res) => {
@@ -19,6 +38,7 @@ notificacoesRouter.get(
         usuarioId: res.locals.auth.usuario.id,
         ...(q.lida ? { lida: q.lida === 'true' } : {}),
       },
+      select: campos,
       orderBy: [{ criadaEm: 'desc' }, { id: 'desc' }],
     });
     res.json({
@@ -28,7 +48,11 @@ notificacoesRouter.get(
         perfilDestino: res.locals.auth.usuario.perfil,
         tipo: n.tipo,
         titulo: n.titulo,
-        mensagem: n.mensagem,
+        mensagem:
+          n.tipo === 'atividade_disponibilizada'
+            ? 'Consulte as atividades disponíveis no seu painel.'
+            : n.mensagem,
+        aplicacaoId: n.aplicacao_id ?? undefined,
         atividadeId: n.atividadeId ?? undefined,
         lida: n.lida,
         criadaEm: n.criadaEm.toISOString(),
@@ -47,6 +71,7 @@ notificacoesRouter.patch(
     });
     if (!r.count) throw new AppError(404, 'NOT_FOUND', 'Notificação não encontrada.');
     const n = await contexto().tx.notificacao.findFirstOrThrow({
+      select: campos,
       where: { instituicao_id: contexto().escola, id, usuarioId },
     });
     res.json({
@@ -56,7 +81,11 @@ notificacoesRouter.patch(
         perfilDestino: res.locals.auth.usuario.perfil,
         tipo: n.tipo,
         titulo: n.titulo,
-        mensagem: n.mensagem,
+        mensagem:
+          n.tipo === 'atividade_disponibilizada'
+            ? 'Consulte as atividades disponíveis no seu painel.'
+            : n.mensagem,
+        aplicacaoId: n.aplicacao_id ?? undefined,
         atividadeId: n.atividadeId ?? undefined,
         lida: n.lida,
         criadaEm: n.criadaEm.toISOString(),

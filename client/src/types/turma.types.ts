@@ -84,6 +84,7 @@ export interface Turma {
  * ├── 5º Ano A
  * └── 5º Ano B
  */
+export type TurmaResumo=Omit<Turma,'alunos'>;
 export interface SerieComTurmas {
   serie: string;
 
@@ -94,5 +95,5 @@ export interface SerieComTurmas {
     number;
 
   turmas:
-    Turma[];
+    TurmaResumo[];
 }
