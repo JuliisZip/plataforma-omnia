@@ -1,0 +1,204 @@
+import { Router } from 'express';
+import { requireAuth, requireRole } from '../auth/auth.middleware.js';
+import { z, uuidSchema as uuid } from '../../shared/validation.js';
+import { AppError } from '../../shared/errors.js';
+import { contexto, escolar, confirmado, vigente } from './contexto.js';
+import { matricular, remover } from '../turmas/turmas.service.js';
+import { aprovarLote } from './legado.js';
+
+export const gestaoRouter = Router();
+gestaoRouter.use(requireAuth, requireRole('admin'));
+const motivo = z.string().trim().min(3).max(500);
+const ausente = () => new AppError(404, 'NOT_FOUND', 'Registro institucional não encontrado.');
+async function evento(operacao: string, entidade: string, chave: string, razao: string) {
+  const { tx, escola, ator, vinculo } = contexto();
+  await tx.eventos_gestao.create({
+    data: {
+      instituicao_id: escola,
+      ator_usuario_id: ator,
+      ator_vinculo_id: vinculo,
+      operacao,
+      entidade,
+      chave_recurso: chave,
+      motivo: razao,
+    },
+  });
+}
+async function alvo(id: string, papel: 'professor' | 'psicologo') {
+  const { tx, escola } = contexto();
+  const v = await tx.vinculos_institucionais.findFirst({
+    where: { id, instituicao_id: escola, papel, ...confirmado() },
+  });
+  if (!v) throw ausente();
+  return v;
+}
+gestaoRouter.get(
+  '/vinculos',
+  escolar(async (_req, res) => {
+    const { tx, escola } = contexto();
+    const rows = await tx.vinculos_institucionais.findMany({
+      where: { instituicao_id: escola },
+      select: { id: true, usuario_id: true, papel: true, confirmado_em: true, inicio_em: true, fim_em: true },
+    });
+    res.json({ success: true, data: rows });
+  }),
+);
+gestaoRouter.patch(
+  '/vinculos/:id/confirmar',
+  escolar(async (req, res) => {
+    const { tx, escola, ator } = contexto(),
+      { motivo: razao } = z.object({ motivo }).strict().parse(req.body);
+    const id = uuid.parse(req.params.id);
+    // Somente registros previamente importados por procedimento controlado.
+    const r = await tx.vinculos_institucionais.updateMany({
+      where: {
+        id,
+        instituicao_id: escola,
+        usuario_id: { not: ator },
+        papel: { not: 'admin' },
+        confirmado_em: null,
+        fim_em: null,
+      },
+      data: { confirmado_em: new Date(), confirmado_por: ator },
+    });
+    if (!r.count) throw ausente();
+    await evento('confirmar', 'vinculo', id, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.patch(
+  '/vinculos/:id/encerrar',
+  escolar(async (req, res) => {
+    const { tx, escola, ator } = contexto(),
+      id = uuid.parse(req.params.id),
+      { motivo: razao } = z.object({ motivo }).strict().parse(req.body);
+    const v = await tx.vinculos_institucionais.findFirst({
+      where: { id, instituicao_id: escola, usuario_id: { not: ator }, papel: { not: 'admin' }, ...vigente() },
+    });
+    if (!v) throw ausente();
+    const fim = new Date();
+    const periodos = await tx.periodos_matricula.findMany({
+      where: { instituicao_id: escola, vinculo_discente_id: id, ...vigente() },
+    });
+    for (const periodo of periodos) await remover(ator, periodo.turma_id, periodo.aluno_id);
+    await tx.designacoes_curadoria.updateMany({
+      where: { instituicao_id: escola, vinculo_psicologo_id: id, fim_em: null },
+      data: { fim_em: fim, motivo_fim: razao },
+    });
+    await tx.responsabilidades_docentes.updateMany({
+      where: { instituicao_id: escola, vinculo_docente_id: id, fim_em: null },
+      data: { fim_em: fim, motivo_fim: razao },
+    });
+    await tx.vinculos_institucionais.update({
+      where: { id },
+      data: { fim_em: new Date(), encerrado_por: ator },
+    });
+    await evento('encerrar', 'vinculo', id, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.put(
+  '/turmas/:id/responsabilidade',
+  escolar(async (req, res) => {
+    const { tx, escola } = contexto(),
+      turma_id = uuid.parse(req.params.id),
+      { vinculoId, motivo: razao } = z.object({ vinculoId: uuid, motivo }).strict().parse(req.body);
+    const novo = await alvo(vinculoId, 'professor');
+    if (!(await tx.turma.count({ where: { id: turma_id, instituicao_id: escola } }))) throw ausente();
+    const fim = new Date();
+    await tx.responsabilidades_docentes.updateMany({
+      where: { instituicao_id: escola, turma_id, fim_em: null },
+      data: { fim_em: fim, motivo_fim: razao },
+    });
+    await tx.responsabilidades_docentes.create({
+      data: {
+        instituicao_id: escola,
+        turma_id,
+        inicio_em: fim,
+        professor_id: novo.usuario_id,
+        vinculo_docente_id: novo.id,
+      },
+    });
+    await evento('transferir', 'turma', turma_id, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.get(
+  '/versoes-pendentes',
+  escolar(async (_req, res) => {
+    const { tx, escola } = contexto();
+    const rows = await tx.atividadeVersao.findMany({
+      where: { instituicao_id: escola, status: 'em_analise' },
+      select: {
+        id: true,
+        atividadeId: true,
+        numero: true,
+        enviadaEm: true,
+        designacoes_curadoria: { where: vigente(), select: { vinculo_psicologo_id: true } },
+      },
+    });
+    res.json({ success: true, data: rows });
+  }),
+);
+gestaoRouter.put(
+  '/versoes/:id/designacao',
+  escolar(async (req, res) => {
+    const { tx, escola, vinculo } = contexto(),
+      versao_id = uuid.parse(req.params.id),
+      { vinculoId, motivo: razao } = z.object({ vinculoId: uuid, motivo }).strict().parse(req.body);
+    const novo = await alvo(vinculoId, 'psicologo');
+    if (
+      !(await tx.atividadeVersao.count({
+        where: { id: versao_id, instituicao_id: escola, status: 'em_analise' },
+      }))
+    )
+      throw ausente();
+    const fim = new Date();
+    await tx.designacoes_curadoria.updateMany({
+      where: { instituicao_id: escola, versao_id, fim_em: null },
+      data: { fim_em: fim, motivo_fim: razao },
+    });
+    await tx.designacoes_curadoria.create({
+      data: {
+        instituicao_id: escola,
+        versao_id,
+        inicio_em: fim,
+        vinculo_psicologo_id: novo.id,
+        psicologo_id: novo.usuario_id,
+        designado_por_vinculo_id: vinculo,
+      },
+    });
+    await evento('designar', 'versao', versao_id, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.put(
+  '/turmas/:id/matriculas/:aluno',
+  escolar(async (req, res) => {
+    const turma = uuid.parse(req.params.id),
+      aluno = uuid.parse(req.params.aluno),
+      { motivo: razao } = z.object({ motivo }).strict().parse(req.body);
+    await matricular(contexto().ator, turma, aluno);
+    await evento('matricular', 'turma/aluno', turma + '/' + aluno, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.delete(
+  '/turmas/:id/matriculas/:aluno',
+  escolar(async (req, res) => {
+    const turma = uuid.parse(req.params.id),
+      aluno = uuid.parse(req.params.aluno),
+      { motivo: razao } = z.object({ motivo }).strict().parse(req.body);
+    await remover(contexto().ator, turma, aluno);
+    await evento('desvincular', 'turma/aluno', turma + '/' + aluno, razao);
+    res.status(204).end();
+  }),
+);
+gestaoRouter.post(
+  '/lotes/:id/aprovar',
+  escolar(async (req, res) => {
+    const lote = uuid.parse(req.params.id);
+    const quantidade = await aprovarLote(lote);
+    res.json({ success: true, data: { quantidade } });
+  }),
+);

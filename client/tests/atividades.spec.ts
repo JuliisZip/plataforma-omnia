@@ -1,8 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { createHash, randomUUID } from 'node:crypto';
-import { limparAtividadeTeste, conferirPersistencia, limparSessoesTeste } from '../../server/scripts/atividades-e2e.mjs';
+import {
+  limparAtividadeTeste,
+  conferirPersistencia,
+  limparSessoesTeste,
+} from '../../server/scripts/atividades-e2e.mjs';
 
-test('atividade: aprovar, distribuir, responder, enviar feedback e conferir persistência', async ({ page }) => {
+test('atividade: aprovar, distribuir, responder, enviar feedback e conferir persistência', async ({
+  page,
+}) => {
   test.setTimeout(120000);
   page.setDefaultTimeout(10000);
   const senha = process.env.SEED_PASSWORD;
@@ -11,12 +17,14 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
   let id: string | undefined;
   const hashes = new Set<string>();
   const capturas: Promise<void>[] = [];
-  page.on('response', response => {
+  page.on('response', (response) => {
     if (response.ok() && /\/api\/auth\/browser\/(login|refresh)$/.test(response.url())) {
-      capturas.push(response.headerValue('set-cookie').then(header => {
-        const cookie = header?.match(/omnia_refresh=([a-f0-9]{96})/);
-        if (cookie) hashes.add(createHash('sha256').update(cookie[1]).digest('hex'));
-      }));
+      capturas.push(
+        response.headerValue('set-cookie').then((header) => {
+          const cookie = header?.match(/omnia_refresh=([a-f0-9]{96})/);
+          if (cookie) hashes.add(createHash('sha256').update(cookie[1]).digest('hex'));
+        }),
+      );
     }
   });
   const resposta = 'As duas imagens têm formas semelhantes.';
@@ -29,7 +37,9 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await expect(page).toHaveURL(new RegExp(`/${perfil}/`));
   }
   async function sair() {
-    await page.request.post('http://localhost:3000/api/auth/browser/logout', { headers: { Origin: 'http://localhost:5173' } });
+    await page.request.post('http://localhost:3000/api/auth/browser/logout', {
+      headers: { Origin: 'http://localhost:5173' },
+    });
   }
   try {
     await entrar('professor');
@@ -47,25 +57,51 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByPlaceholder('Digite uma instrução').press('Enter');
     await page.getByPlaceholder('Digite uma instrução').fill('Descreva uma semelhança');
     await page.getByPlaceholder('Digite uma instrução').press('Enter');
-    const created = page.waitForResponse(r => r.url().endsWith('/api/atividades') && r.request().method() === 'POST');
+    const created = page.waitForResponse(
+      (r) => r.url().endsWith('/api/atividades') && r.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Salvar Rascunho', exact: true }).click();
     const response = await created;
     expect(response.status()).toBe(201);
     id = (await response.json()).data.id;
     await page.goto(`/professor/atividades/${id}`);
     await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
-    page.once('dialog', dialog => dialog.accept());
+    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: /Enviar para.*Curadoria/i }).click();
-    await expect(page.locator('[role="status"]').filter({ hasText: 'enviada para a Curadoria' })).toBeVisible();
+    await expect(
+      page.locator('[role="status"]').filter({ hasText: 'enviada para a Curadoria' }),
+    ).toBeVisible();
     await sair();
+    const apiBase = 'http://localhost:3000/api';
+    const sessao = await page.request.post(apiBase + '/auth/login', {
+      data: { email: 'admin@omnia.example', senha },
+    });
+    expect(sessao.status()).toBe(200);
+    const { token } = (await sessao.json()).data;
+    const headers: Record<string, string> = { Authorization: 'Bearer ' + token };
+    try {
+      const escolas = await page.request.get(apiBase + '/auth/instituicoes', { headers });
+      headers['X-Instituicao-Id'] = (await escolas.json()).data[0].id;
+      const fila = await page.request.get(apiBase + '/gestao/versoes-pendentes', { headers });
+      const versao = (await fila.json()).data.find((v: { atividadeId: string }) => v.atividadeId === id);
+      const equipe = await page.request.get(apiBase + '/gestao/vinculos', { headers });
+      const revisor = (await equipe.json()).data.find((v: { papel: string }) => v.papel === 'psicologo');
+      const designacao = await page.request.put(apiBase + '/gestao/versoes/' + versao.id + '/designacao', {
+        headers,
+        data: { vinculoId: revisor.id, motivo: 'Designação de teste' },
+      });
+      expect(designacao.status()).toBe(204);
+    } finally {
+      await page.request.post(apiBase + '/auth/logout', { headers });
+    }
     await entrar('psicologo');
     await page.goto(`/psicologo/curadoria/${id}`);
     await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
     for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
-    for (const criterio of ['perfil','instrucoes','carga_cognitiva','objetivos','adaptacoes']) {
+    for (const criterio of ['perfil', 'instrucoes', 'carga_cognitiva', 'objetivos', 'adaptacoes']) {
       await page.locator(`#parecer-${criterio}`).fill('Proposta atende ao critério.');
     }
-    const approved = page.waitForResponse(r => r.url().endsWith(`/curadoria/${id}/aprovar`));
+    const approved = page.waitForResponse((r) => r.url().endsWith(`/curadoria/${id}/aprovar`));
     await page.getByRole('button', { name: 'Aprovar Atividade', exact: true }).click();
     expect((await approved).status()).toBe(200);
     await sair();
@@ -75,14 +111,16 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByRole('button', { name: 'Aplicar Atividade', exact: true }).click();
     const turma = page.getByRole('option', { name: /^Turma demonstração — 1 alunos$/ });
     await expect(turma).toHaveCount(1);
-    await page.getByRole('combobox').selectOption(await turma.getAttribute('value') as string);
+    await page.getByRole('combobox').selectOption((await turma.getAttribute('value')) as string);
     await page.getByRole('radio', { name: /Alunos Específicos/ }).check();
     await expect(page.getByRole('checkbox', { name: 'Demo aluno', exact: true })).toBeVisible();
     await page.getByRole('radio', { name: /Turma Completa/ }).check();
     const dia = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
     await page.locator('#data-inicio').fill(dia(-1) + 'T08:00');
     await page.locator('#data-encerramento').fill(dia(1) + 'T18:00');
-    const publicacao = page.waitForResponse(r => r.url().endsWith('/api/aplicacoes') && r.request().method() === 'POST');
+    const publicacao = page.waitForResponse(
+      (r) => r.url().endsWith('/api/aplicacoes') && r.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Aplicar Atividade', exact: true }).click();
     const publicada = await publicacao;
     expect(publicada.status()).toBe(201);
@@ -97,16 +135,25 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await expect(page.getByText('Rascunho', { exact: true })).toBeVisible();
     await page.reload();
     await page.getByRole('button', { name: 'Consultar versões' }).click();
-    await expect(page.locator('summary').filter({ hasText: `Versão 1 — validada — ${titulo}` })).toBeVisible();
+    await expect(
+      page.locator('summary').filter({ hasText: `Versão 1 — validada — ${titulo}` }),
+    ).toBeVisible();
     await expect(page.locator('summary').filter({ hasText: 'Versão 2 — rascunho' })).toBeVisible();
     await sair();
     await entrar('aluno');
     const painel = page.url();
-    const cartao = page.getByRole('article').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
+    const cartao = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
     await cartao.getByRole('button', { name: 'Começar Atividade' }).click();
     await expect(page.getByText('Compare as duas imagens', { exact: true }).first()).toBeVisible();
     const campo = page.getByPlaceholder('Escreva sua resposta aqui...');
-    const salvou = page.waitForResponse(r => r.url().endsWith('/resposta') && r.request().method() === 'PUT' && r.request().postDataJSON().texto === resposta);
+    const salvou = page.waitForResponse(
+      (r) =>
+        r.url().endsWith('/resposta') &&
+        r.request().method() === 'PUT' &&
+        r.request().postDataJSON().texto === resposta,
+    );
     await campo.fill(resposta);
     expect((await salvou).status()).toBe(200);
     await page.getByRole('button', { name: /Próxima Etapa/ }).click();
@@ -118,7 +165,9 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByRole('button', { name: 'Um pouco', exact: true }).click();
     await page.getByRole('button', { name: 'Etapas separadas' }).click();
     await page.getByPlaceholder('Comentário opcional...').fill(comentario);
-    const enviou = page.waitForResponse(r => r.url().endsWith('/feedback') && r.request().method() === 'POST');
+    const enviou = page.waitForResponse(
+      (r) => r.url().endsWith('/feedback') && r.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Enviar Feedback' }).click();
     expect((await enviou).status()).toBe(201);
     await page.reload();
@@ -141,7 +190,10 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
   } finally {
     await sair();
     await Promise.all(capturas);
-    try { if (id) await limparAtividadeTeste(id, titulo); }
-    finally { await limparSessoesTeste([...hashes]); }
+    try {
+      if (id) await limparAtividadeTeste(id, titulo);
+    } finally {
+      await limparSessoesTeste([...hashes]);
+    }
   }
 });

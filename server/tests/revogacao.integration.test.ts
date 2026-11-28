@@ -1,3 +1,4 @@
+import { escolaFixture, limparEscola, titular, designar, prepararTurma } from './escola.fixture.js';
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,13 +13,15 @@ const banco = new URL(process.env.DATABASE_URL!);
 if (!['localhost', '127.0.0.1'].includes(banco.hostname) || !banco.pathname.endsWith('_test')) {
   throw new Error('Use PostgreSQL local exclusivo de testes.');
 }
+const escola = randomUUID();
 const app = createApp();
 const professor = randomUUID(),
   aluno = randomUUID(),
   colega = randomUUID();
 const ids = [professor, aluno, colega];
 const tokens = new Map<string, string>();
-const como = (id: string, req: request.Test) => req.auth(tokens.get(id)!, { type: 'bearer' });
+const como = (id: string, req: request.Test) =>
+  req.set('X-Instituicao-Id', escola).auth(tokens.get(id)!, { type: 'bearer' });
 let turmaId: string, atividadeId: string, versaoId: string;
 
 beforeAll(async () => {
@@ -37,6 +40,7 @@ beforeAll(async () => {
     });
     tokens.set(id, (await login(email, senha)).token);
   }
+  await escolaFixture(escola, ids);
 });
 beforeEach(async () => {
   const turma = await db.turma.create({
@@ -49,11 +53,15 @@ beforeEach(async () => {
     },
   });
   turmaId = turma.id;
+  await prepararTurma(escola, turmaId, professor, [aluno, colega]);
   const atividade = await db.atividade.create({
     data: {
       autorId: professor,
+      instituicao_id: escola,
+      autor_vinculo_id: (await titular(escola, professor)).id,
       versoes: {
         create: {
+          instituicao_id: escola,
           numero: 1,
           titulo: 'Comparação',
           disciplina: 'Ciências',
@@ -74,6 +82,7 @@ beforeEach(async () => {
   versaoId = atividade.versoes[0]!.id;
 });
 afterAll(async () => {
+  await limparEscola(escola);
   await db.aplicacao.deleteMany({ where: { professorId: professor } });
   await db.atividade.deleteMany({ where: { autorId: professor } });
   await db.turma.deleteMany({ where: { professorId: professor } });
@@ -177,6 +186,7 @@ describe('Revogação da distribuição individual', () => {
       },
     });
     turmaId = outra.id;
+    await prepararTurma(escola, turmaId, professor, [aluno]);
     const nova = (await distribuir([aluno]).expect(201)).body.data.id;
     turmaId = primeiraTurma;
     await remover().expect(204);
@@ -206,10 +216,11 @@ describe('Revogação da distribuição individual', () => {
         WHERE turma_id = ${turmaId}::uuid AND aluno_id = ${aluno}::uuid FOR UPDATE`;
         remocao = remover().then((r) => r);
         async function bloqueados() {
-          const [r] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity
-          WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
-          AND (pg_blocking_pids(pid) @> ARRAY[${holder!.pid}::int] OR
-            EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(pid)) p WHERE pg_blocking_pids(p) @> ARRAY[${holder!.pid}::int]))`;
+          const [r] = await tx.$queryRaw<{ n: number }[]>`WITH RECURSIVE espera(pid) AS (
+ SELECT ${holder!.pid}::int
+ UNION
+ SELECT l.pid FROM espera e JOIN (SELECT DISTINCT pid FROM pg_locks WHERE NOT granted) l ON e.pid=ANY(pg_blocking_pids(l.pid))
+ ) SELECT (count(*)-1)::int AS n FROM espera`;
           return r!.n;
         }
         async function aguardar(n: number) {

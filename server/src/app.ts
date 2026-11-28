@@ -1,3 +1,4 @@
+import { gestaoRouter } from './modules/instituicoes/gestao.routes.js';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
@@ -32,6 +33,7 @@ export function createApp() {
   // Indica que o processo responde; não faz uma consulta ao banco a cada chamada.
   app.get('/api/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
   app.use('/api/auth', authRouter);
+  app.use('/api/gestao', gestaoRouter);
   app.use('/api/turmas', turmasRouter);
   app.use('/api/atividades', atividadesRouter);
   app.use('/api/curadoria', curadoriaRouter);
@@ -39,7 +41,9 @@ export function createApp() {
   app.use('/api/aluno', alunoRouter);
   app.use('/api/notificacoes', notificacoesRouter);
   app.use('/api/favoritos', favoritosRouter);
-  app.use((_req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Rota não encontrada.' }));
+  app.use((_req, res) =>
+    res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Rota não encontrada.' }),
+  );
   // Deve ficar depois das rotas para padronizar as falhas encaminhadas por elas.
   app.use(errorHandler);
   return app;
