@@ -175,8 +175,13 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByRole('button', { name: 'Ver Atividade' }).click();
     await expect(campo).toHaveValue(resposta);
     await expect(campo).toHaveAttribute('readonly', '');
+    await page.goto('/aluno/atividades/' + id + '/executar');
+    await expect(page).toHaveURL('/aluno/aplicacoes/' + aplicacao.id + '/executar');
+    await expect(campo).toHaveValue(resposta);
     await page.goto('/notificacoes');
-    const aviso = page.getByRole('article').filter({ hasText: titulo });
+    const aviso = page
+      .getByRole('article')
+      .filter({ hasText: 'Consulte as atividades disponíveis no seu painel.' });
     await expect(aviso.getByRole('heading', { name: 'Nova atividade disponível' })).toBeVisible();
     await aviso.getByRole('button', { name: 'Marcar como lida' }).click();
     await expect(aviso.getByText('Nova', { exact: true })).toHaveCount(0);
@@ -186,6 +191,35 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.goto(painel);
     await expect(cartao.getByRole('button', { name: 'Ver Feedback' })).toBeVisible();
     await conferirPersistencia(id, aplicacao.id, titulo, resposta, comentario);
+    const professor = await page.request.post(apiBase + '/auth/login', {
+      data: { email: 'professor@omnia.example', senha },
+    });
+    const credenciais = { ...headers, Authorization: 'Bearer ' + (await professor.json()).data.token };
+    try {
+      const segunda = await page.request.post(apiBase + '/aplicacoes', {
+        headers: credenciais,
+        data: {
+          atividadeId: id,
+          versaoId: aplicacao.versaoId,
+          turmaId: aplicacao.turmaId,
+          tipoDestinatario: 'turma_completa',
+          alunosIds: [],
+          dataInicio: aplicacao.dataInicio,
+          dataEncerramento: aplicacao.dataEncerramento,
+          enviarNotificacao: false,
+        },
+      });
+      expect(segunda.status()).toBe(201);
+      const destino = (await segunda.json()).data.id;
+      await page.goto('/aluno/atividades/' + id + '/executar');
+      await expect(page.getByRole('heading', { name: 'Escolha a distribuição' })).toBeVisible();
+      await page.locator('a[href="/aluno/aplicacoes/' + destino + '/executar"]').click();
+      await expect(campo).toHaveValue('');
+      await page.goto('/aluno/atividades/' + randomUUID() + '/executar');
+      await expect(page.getByText('Atividade indisponível.', { exact: true })).toBeVisible();
+    } finally {
+      await page.request.post(apiBase + '/auth/logout', { headers: credenciais });
+    }
     console.log('Fluxo persistido no PostgreSQL. Atividade %s, aplicação %s', id, aplicacao.id);
   } finally {
     await sair();

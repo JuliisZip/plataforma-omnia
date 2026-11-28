@@ -61,6 +61,7 @@ export async function escolasNavegacao() {
     id = randomUUID(),
     senha = randomUUID(),
     escolas = [randomUUID(), randomUUID()];
+  const atividadeId = randomUUID();
   const email = id + '@example.test';
   try {
     const senhaHash = await bcrypt.hash(senha, 4);
@@ -79,6 +80,31 @@ export async function escolasNavegacao() {
             referencia_fonte: 'E2E',
           },
         });
+        if (indice === 0)
+          await tx.atividade.create({
+            data: {
+              id: atividadeId,
+              autorId: id,
+              instituicao_id: escola,
+              autor_vinculo_id: vinculo.id,
+              versoes: {
+                create: {
+                  instituicao_id: escola,
+                  numero: 1,
+                  status: 'validada',
+                  titulo: 'Material de ensaio',
+                  disciplina: 'Arte',
+                  nivelEnsino: '5',
+                  tempoEstimadoMinutos: 5,
+                  atipicidade: 'geral',
+                  descricao: 'Exercício',
+                  instrucoesAplicacao: ['Escrever'],
+                  objetivosAprendizagem: ['Observar'],
+                  adaptacoesPropostas: [],
+                },
+              },
+            },
+          });
         const turma = await tx.turma.create({
           data: {
             instituicao_id: escola,
@@ -100,6 +126,7 @@ export async function escolasNavegacao() {
     });
     return {
       email,
+      atividadeId,
       senha,
       escolas,
       limpar: async () => {
@@ -107,6 +134,7 @@ export async function escolasNavegacao() {
         try {
           await banco.$transaction(async (tx) => {
             const where = { instituicao_id: { in: escolas } };
+            await tx.atividade.deleteMany({ where: { id: atividadeId, autorId: id } });
             await tx.responsabilidades_docentes.deleteMany({ where });
             await tx.turma.deleteMany({ where });
             await tx.vinculos_institucionais.deleteMany({ where });
