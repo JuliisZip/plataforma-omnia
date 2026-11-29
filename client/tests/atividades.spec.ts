@@ -1,3 +1,4 @@
+import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -45,6 +46,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await entrar('professor');
     await page.goto('/professor/atividades');
     await page.getByRole('button', { name: /Nova atividade/i }).click();
+    await auditarAxe(page, 'criar atividade');
     await page.locator('#nova-atividade-titulo').fill(titulo);
     await page.locator('#nova-atividade-disciplina').fill('Ciências');
     await page.locator('#nova-atividade-nivel').fill('5º Ano');
@@ -97,6 +99,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await entrar('psicologo');
     await page.goto(`/psicologo/curadoria/${id}`);
     await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
+    await auditarAxe(page, 'revisão');
     for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
     for (const criterio of ['perfil', 'instrucoes', 'carga_cognitiva', 'objetivos', 'adaptacoes']) {
       await page.locator(`#parecer-${criterio}`).fill('Proposta atende ao critério.');
@@ -114,6 +117,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByRole('combobox').selectOption((await turma.getAttribute('value')) as string);
     await page.getByRole('radio', { name: /Alunos Específicos/ }).check();
     await expect(page.getByRole('checkbox', { name: 'Demo aluno', exact: true })).toBeVisible();
+    await auditarAxe(page, 'distribuição');
     await page.getByRole('radio', { name: /Turma Completa/ }).check();
     const dia = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
     await page.locator('#data-inicio').fill(dia(-1) + 'T08:00');
@@ -158,6 +162,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     expect((await salvou).status()).toBe(200);
     await page.getByRole('button', { name: /Próxima Etapa/ }).click();
     await expect(page.getByRole('button', { name: /Finalizar Atividade/ })).toBeVisible();
+    await auditarAxe(page, 'execução');
     await page.reload();
     await expect(campo).toHaveValue(resposta);
     const finalizar = page.getByRole('button', { name: /Finalizar Atividade/ });
@@ -167,6 +172,23 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       await page.keyboard.press('Escape');
       await expect(finalizar).toHaveCSS('color','rgb(255, 255, 255)');
       await finalizar.focus();
+      await auditarAxe(page,'finalização por tema');
+      if (await page.locator('html').getAttribute('data-omnia-theme') === 'escuro') {
+        const lenta = page.getByRole('button',{name:'Lenta', exact:true});
+        await lenta.focus();
+        await expect(lenta).toHaveCSS('color','rgb(221, 214, 254)');
+        await expect(lenta).toHaveCSS('outline-color','rgb(221, 214, 254)');
+        await lenta.hover();
+        await auditarAxe(page,'extra: velocidade em foco e hover');
+        await lenta.click();
+        await expect(lenta).toHaveAttribute('aria-pressed','true');
+        await auditarAxe(page,'extra: velocidade selecionada');
+        console.log('Cores escuras', await page.locator('.exec-controle,.exec-etapa > .uppercase').evaluateAll(nodes=>nodes.map(n=>{
+          const css=getComputedStyle(n); return [n.textContent?.trim(),css.color,css.backgroundColor,css.borderColor];
+        })));
+        await page.getByRole('button',{name:'Normal',exact:true}).click();
+        await finalizar.focus();
+      }
       await expect(finalizar).toHaveCSS('background-color','rgb(6, 95, 70)');
       await finalizar.hover();
       await expect(finalizar).toHaveCSS('background-color','rgb(6, 78, 59)');
@@ -184,6 +206,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.route('**/feedback', r=>r.fulfill({status:503,json:{message:'Falha de ensaio'}}),{times:1});
     await page.getByRole('button',{name:'Enviar Feedback'}).click();
     await expect(page.getByRole('alert')).toBeVisible();
+    await auditarAxe(page,'erro feedback');
     const enviou = page.waitForResponse(
       (r) => r.url().endsWith('/feedback') && r.request().method() === 'POST',
     );
@@ -202,6 +225,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       .getByRole('article')
       .filter({ hasText: 'Consulte as atividades disponíveis no seu painel.' });
     await expect(aviso.getByRole('heading', { name: 'Nova atividade disponível' })).toBeVisible();
+    await auditarAxe(page, 'notificação');
     await aviso.getByRole('button', { name: 'Marcar como lida' }).click();
     await expect(aviso.getByText('Nova', { exact: true })).toHaveCount(0);
     await page.reload();
@@ -232,6 +256,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       const destino = (await segunda.json()).data.id;
       await page.goto('/aluno/atividades/' + id + '/executar');
       await expect(page.getByRole('heading', { name: 'Escolha a distribuição' })).toBeVisible();
+      await auditarAxe(page, 'escolher distribuição');
       await page.locator('a[href="/aluno/aplicacoes/' + destino + '/executar"]').click();
       await expect(campo).toHaveValue('');
       await page.goto('/aluno/atividades/' + randomUUID() + '/executar');

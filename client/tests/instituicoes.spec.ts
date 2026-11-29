@@ -1,3 +1,4 @@
+import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { escolasNavegacao } from '../../server/scripts/turmas-e2e.mjs';
 
@@ -13,7 +14,9 @@ test('professor multiescola seleciona o contexto e troca de turma visível', asy
     const seletor = page.getByRole('combobox', { name: 'Instituição' });
     await expect(seletor).toHaveValue('');
     await expect(page.getByText('Turma da escola 0', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('heading',{level:1})).toHaveText('Escolha uma instituição');
     for (const indice of [0, 1]) {
+    await auditarAxe(page, 'seletor institucional');
       await seletor.selectOption(fixture.escolas[indice]);
       await expect(
         page.getByRole('heading', { name: 'Turma da escola ' + indice, exact: true }),

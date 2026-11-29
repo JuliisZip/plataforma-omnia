@@ -1,3 +1,4 @@
+import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 
 test('diálogo, reflow e preferências nas quatro contas do dispositivo', async ({ page }) => {
@@ -8,17 +9,24 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
     ['aluno','/aluno/painel'], ['admin','/administracao'], ['professor','/professor/painel'],
   ]) {
     await page.goto('/login');
+    await auditarAxe(page, 'login');
     await page.getByLabel('E-mail',{exact:true}).fill(perfil+'@omnia.example');
     await page.getByLabel('Senha',{exact:true}).fill(process.env.SEED_PASSWORD!);
     await page.getByRole('button',{name:'Entrar',exact:true}).click();
     await expect(page).toHaveURL(destino);
     const abrir = page.getByRole('button',{name:'Abrir configurações de acessibilidade'});
+    const conta = page.locator('header a[href="/perfil"]');
+    const iniciais = (await conta.locator('[data-iniciais]').innerText()).trim();
+    const nome = (await conta.locator('span').first().textContent())!.trim();
+    await expect(conta).toHaveAccessibleName(iniciais+' '+nome+' — abrir perfil e conta');
+    await expect(page.locator('header a').first()).toHaveAccessibleName(/^Omnia Educação inclusiva/);
     await abrir.focus();
     await page.keyboard.press('Enter');
     const modal = page.getByRole('dialog');
     const primeiro = modal.getByRole('button',{name:'Fechar configurações'});
     const ultimo = modal.getByRole('button',{name:'Restaurar configurações padrão'});
     await expect(primeiro).toBeFocused();
+    await auditarAxe(page, 'preferências');
     await page.keyboard.press('Shift+Tab');
     await expect(ultimo).toBeFocused();
     await page.keyboard.press('Tab');
@@ -35,8 +43,10 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
     }
     await expect(grande).toBeFocused();
     await page.keyboard.press('Escape');
+    await auditarAxe(page, 'painel ampliado');
     await expect(abrir).toBeFocused();
     await page.addStyleTag({content:'*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'});
+    await auditarAxe(page,'extra: espaçamento ampliado');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     if(perfil==='professor') await page.evaluate(()=>sessionStorage.setItem('prof-visitado','1'));
     await page.getByRole('button',{name:'Sair',exact:true}).click();

@@ -1,3 +1,4 @@
+import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { limparTurmaTeste, verificarRemocao } from '../../server/scripts/turmas-e2e.mjs';
@@ -17,6 +18,7 @@ test('turmas: criar, editar, matricular, acompanhar, recarregar e remover', asyn
   try {
     await page.goto('/professor/turmas');
     await page.getByRole('button', { name: 'Nova turma', exact: true }).click();
+    await auditarAxe(page, 'turmas');
     await page.getByLabel('Nome da turma', { exact: true }).fill(nome);
     await page.getByLabel('Série', { exact: true }).fill('5º Ano');
     await page.getByLabel('Ano letivo', { exact: true }).fill('2026');
@@ -37,6 +39,7 @@ test('turmas: criar, editar, matricular, acompanhar, recarregar e remover', asyn
     await page.getByRole('button', { name: '+ Adicionar aluno', exact: true }).click();
     const modal = page.getByRole('dialog');
     await modal.getByLabel('Buscar aluno').fill('Demo aluno');
+    await auditarAxe(page, 'matrícula');
     const enrolled = page.waitForResponse(r => r.url().endsWith(`/api/turmas/${turmaId}/alunos`) && r.request().method() === 'POST');
     await modal.getByRole('button', { name: '+ Adicionar', exact: true }).click();
     const enrollmentResponse = await enrolled;
