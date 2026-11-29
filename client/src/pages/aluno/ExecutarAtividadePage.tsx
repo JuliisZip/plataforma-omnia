@@ -1,3 +1,4 @@
+import axios from "axios";
 /*
  * Página responsável pela execução e consulta de uma atividade pelo aluno.
  *
@@ -304,6 +305,32 @@ export function ExecutarAtividadePage() {
       SpeechSynthesisVoice | null
     >(null);
 
+  const [estado, setEstado] = useState<'inicial'|'pendente'|'gravando'|'salva'|'falha'>('inicial');
+  const confirmado = useRef<string | null>(null);
+  const temRespostaPersistida = useRef(false);
+  const fila = useRef(Promise.resolve());
+  const ativa = useRef(true);
+  const finalizando = useRef(false);
+  const tituloEtapa = useRef<HTMLHeadingElement>(null);
+  const focarEtapa = useRef(false);
+  useEffect(() => {
+    ativa.current = true;
+    return () => { ativa.current = false; };
+  }, []);
+  const verificarAcesso = useCallback((erro: unknown) => {
+    if (axios.isAxiosError(erro) && [401,403,404].includes(erro.response?.status ?? 0)) {
+      ativa.current = false;
+      confirmado.current = null;
+      setRespostaTexto('');
+      setAnexosResposta([]);
+      setRespostaCarregada(false);
+      setAplicacao(null);
+      setMensagemErro('Esta atividade não está disponível para você.');
+      return false;
+    }
+    return ativa.current;
+  }, []);
+
   /* Verifica suporte à leitura em voz alta e seleciona voz em português. */
   useEffect(() => {
     const possuiSuporte =
@@ -471,6 +498,9 @@ export function ExecutarAtividadePage() {
             progressoResultado,
           );
 
+          confirmado.current = JSON.stringify([respostaResultado?.texto ?? '', respostaResultado?.anexos ?? []]);
+          temRespostaPersistida.current = Boolean(respostaResultado);
+          setEstado(respostaResultado ? 'salva' : 'inicial');
           setRespostaTexto(
             respostaResultado
               ?.texto ??
@@ -489,8 +519,7 @@ export function ExecutarAtividadePage() {
 
           setAtividadeRetomada(
             !progressoResultado.concluida &&
-              progressoResultado.passoAtual >
-                1,
+              (progressoResultado.passoAtual > 1 || Boolean(respostaResultado)),
           );
 
           if (
@@ -568,7 +597,7 @@ export function ExecutarAtividadePage() {
         return Math.min(
           Math.round(
             (
-              progresso.passoAtual /
+              (progresso.passoAtual - 1) /
               totalPassos
             ) *
               100,
@@ -598,85 +627,54 @@ export function ExecutarAtividadePage() {
       ] ??
     "Leia as orientações da atividade com atenção.";
 
-  /* Salva a resposta atual do aluno. */
-  const salvarRespostaAtual =
-    useCallback(
-      async () => {
-        if (
-          !id ||
-          !respostaCarregada ||
-          progresso?.concluida
-        ) {
-          return;
+  const assinatura = useMemo(() => JSON.stringify([respostaTexto, anexosResposta]), [respostaTexto, anexosResposta]);
+  const ultimaEdicao = useRef(assinatura);
+  useEffect(() => { ultimaEdicao.current = assinatura; }, [assinatura]);
+
+  // Serializa os PUTs existentes para que uma confirmação anterior não substitua uma edição mais recente.
+  const salvarRespostaAtual = useCallback(() => {
+    const gravar = async () => {
+      if (!ativa.current) throw new Error('Contexto encerrado');
+      if (!id || !respostaCarregada || progresso?.concluida || finalizando.current || confirmado.current === assinatura) return;
+      confirmado.current = null;
+      setEstado('gravando');
+      try {
+        await salvarRespostaAtividadeAluno({ aplicacaoId: id, texto: respostaTexto, anexos: anexosResposta });
+        if (!ativa.current) throw new Error('Contexto encerrado');
+        confirmado.current = assinatura;
+        temRespostaPersistida.current = true;
+        setEstado(ultimaEdicao.current === assinatura ? 'salva' : 'pendente');
+        setMensagemResposta(null);
+      } catch (erro) {
+        if (verificarAcesso(erro)) {
+          confirmado.current = null;
+          setEstado(ultimaEdicao.current === assinatura ? 'falha' : 'pendente');
         }
+        throw erro;
+      }
+    };
+    const pedido = fila.current.then(gravar);
+    fila.current = pedido.catch(() => undefined);
+    return pedido;
+  }, [id, respostaCarregada, progresso?.concluida, assinatura, respostaTexto, anexosResposta, verificarAcesso]);
 
-        try {
-          await salvarRespostaAtividadeAluno(
-            {
-              aplicacaoId: id,
-
-              texto:
-                respostaTexto,
-
-              anexos:
-                anexosResposta,
-            },
-          );
-
-          setMensagemResposta(
-            null,
-          );
-        } catch {
-          setMensagemResposta(
-            "Não foi possível salvar sua resposta.",
-          );
-
-          throw new Error(
-            "Falha ao salvar resposta.",
-          );
-        }
-      },
-      [
-        id,
-        respostaCarregada,
-        progresso?.concluida,
-        respostaTexto,
-        anexosResposta,
-      ],
-    );
-
-  /* Salva automaticamente após pequenas alterações na resposta. */
   useEffect(() => {
-    if (
-      !respostaCarregada ||
-      progresso?.concluida
-    ) {
+    if (!respostaCarregada || progresso?.concluida) return;
+    if (confirmado.current === assinatura) {
+      setEstado(temRespostaPersistida.current ? 'salva' : 'inicial');
       return;
     }
+    setEstado('pendente');
+    const timer = window.setTimeout(() => { void salvarRespostaAtual().catch(() => undefined); }, 600);
+    return () => window.clearTimeout(timer);
+  }, [respostaCarregada, progresso?.concluida, assinatura, salvarRespostaAtual]);
 
-    const temporizador =
-      window.setTimeout(
-        () => {
-          void salvarRespostaAtual()
-            .catch(
-              () => undefined,
-            );
-        },
-        600,
-      );
-
-    return () => {
-      window.clearTimeout(
-        temporizador,
-      );
-    };
-  }, [
-    respostaCarregada,
-    progresso?.concluida,
-    respostaTexto,
-    anexosResposta,
-    salvarRespostaAtual,
-  ]);
+  useEffect(() => {
+    if (focarEtapa.current) {
+      focarEtapa.current = false;
+      tituloEtapa.current?.focus();
+    }
+  }, [indicePassoVisual]);
 
   /* Interrompe completamente qualquer leitura. */
   const pararLeitura =
@@ -996,6 +994,7 @@ export function ExecutarAtividadePage() {
       return;
     }
 
+    focarEtapa.current = true;
     setIndicePassoVisual(
       (
         atual,
@@ -1011,7 +1010,7 @@ export function ExecutarAtividadePage() {
         0,
 
       behavior:
-        "smooth",
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   }
 
@@ -1036,9 +1035,7 @@ export function ExecutarAtividadePage() {
         indicePassoVisual +
         1;
 
-      if (
-        !progresso.concluida
-      ) {
+      if (!progresso.concluida && proximoIndice + 1 > progresso.passoAtual) {
         const atualizado =
           await salvarPassoAtualAtividadeAluno(
             id,
@@ -1052,6 +1049,7 @@ export function ExecutarAtividadePage() {
         );
       }
 
+      focarEtapa.current = true;
       setIndicePassoVisual(
         proximoIndice,
       );
@@ -1059,7 +1057,8 @@ export function ExecutarAtividadePage() {
       setAtividadeRetomada(
         false,
       );
-    } catch {
+    } catch (erro) {
+      if (!verificarAcesso(erro)) return;
       setMensagemErro(
         "Não foi possível salvar seu progresso. Tente novamente.",
       );
@@ -1079,13 +1078,18 @@ export function ExecutarAtividadePage() {
       return;
     }
 
+    if (finalizando.current) return;
     if(!respostaTexto.trim()){setMensagemErro('Escreva a resposta antes de concluir.');return;}
     try {
       setIsSaving(
         true,
       );
 
+      finalizando.current = true;
+      await fila.current;
+      if (!ativa.current) return;
       const progressoAtualizado = await concluirAtividadeAluno(id,respostaTexto);
+      if (!ativa.current) return;
 
       setProgresso(
         progressoAtualizado,
@@ -1096,7 +1100,9 @@ export function ExecutarAtividadePage() {
       navigate(
         `/aluno/aplicacoes/${id}/feedback`,
       );
-    } catch {
+    } catch (erro) {
+      if (!verificarAcesso(erro)) return;
+      finalizando.current = false;
       setMensagemErro(
         "Não foi possível concluir a atividade. Tente novamente.",
       );
@@ -1121,6 +1127,7 @@ export function ExecutarAtividadePage() {
       );
 
       await salvarRespostaAtual();
+      if (!ativa.current) return;
 
       pararLeitura();
 
@@ -1185,7 +1192,7 @@ export function ExecutarAtividadePage() {
             Não foi possível abrir a atividade
           </h1>
 
-          <p className="mt-2 text-red-700">
+          <p role="alert" className="mt-2 text-red-700">
             {
               mensagemErro
             }
@@ -1236,7 +1243,7 @@ export function ExecutarAtividadePage() {
             </h2>
 
             <p className="mt-1 text-sm text-blue-800">
-              Seu progresso e suas respostas foram salvos.
+              Etapa registrada: {progresso.passoAtual} de {totalPassos}.
             </p>
           </section>
         )}
@@ -1271,7 +1278,8 @@ export function ExecutarAtividadePage() {
                   </span>
                 </div>
 
-                <h1 className="mt-4 text-3xl font-bold text-gray-900">
+                <p className="text-sm">Distribuição de {new Date(aplicacao.dataInicio).toLocaleDateString("pt-BR")} a {new Date(aplicacao.dataEncerramento).toLocaleDateString("pt-BR")}</p>
+              <h1 className="mt-4 text-3xl font-bold text-gray-900">
                   {
                     atividade.titulo
                   }
@@ -1286,7 +1294,7 @@ export function ExecutarAtividadePage() {
 
               <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-5 py-4 lg:min-w-60">
                 <p className="text-sm font-semibold text-indigo-900">
-                  Seu progresso
+                  Progresso registrado
                 </p>
 
                 <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-indigo-100">
@@ -1455,8 +1463,8 @@ export function ExecutarAtividadePage() {
                   }
                 </p>
 
-                <h2 className="mt-4 text-2xl font-bold text-gray-900">
-                  Vamos fazer esta parte
+                <h2 ref={tituloEtapa} tabIndex={-1} className="mt-4 text-2xl font-bold text-gray-900">
+                  Instrução da atividade
                 </h2>
 
                 <div className="mt-5 rounded-xl bg-white p-6">
@@ -1567,7 +1575,7 @@ export function ExecutarAtividadePage() {
                 </div>
 
                 {/* Campo de resposta textual do aluno. */}
-                <textarea aria-labelledby="pergunta-resposta" aria-describedby={["instrucao-resposta", mensagemResposta && "retorno-resposta", mensagemErro && "erro-execucao"].filter(Boolean).join(" ")}
+                <textarea disabled={isSaving} aria-labelledby="pergunta-resposta" aria-describedby={["instrucao-resposta", mensagemResposta && "retorno-resposta", mensagemErro && "erro-execucao"].filter(Boolean).join(" ")}
                   value={
                     respostaTexto
                   }
@@ -1684,10 +1692,21 @@ export function ExecutarAtividadePage() {
 
                   {!progresso.concluida && (
                     <p className="mt-4 text-xs text-gray-500">
-                      Sua resposta é salva automaticamente enquanto você realiza a atividade.
+                      Alterações são enviadas enquanto você escreve.
                     </p>
                   )}
 
+                  <p role="status" aria-live="polite" className="mt-2 text-sm font-semibold">
+                    {progresso.concluida ? 'Atividade concluída.' : ({
+                      inicial: 'Você pode começar sua resposta.',
+                      pendente: 'Alterações ainda não salvas.',
+                      gravando: 'Salvando resposta…',
+                      salva: 'Resposta salva.',
+                      falha: 'Não foi possível confirmar o salvamento. Seu texto está nesta tela.',
+                    })[estado]}
+                  </p>
+                  {estado === 'falha' && !progresso.concluida && <button type="button" className="min-h-11 underline"
+                    onClick={() => void salvarRespostaAtual().catch(() => undefined)}>Tentar salvar novamente</button>}
                   {mensagemErro && <p id="erro-execucao" role="alert">{mensagemErro}</p>}
                   {mensagemResposta && (
                     <p

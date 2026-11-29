@@ -508,8 +508,7 @@ export function FeedbackAtividadePage() {
         top:
           0,
 
-        behavior:
-          "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     } catch {
       setMensagemErro(
@@ -743,6 +742,8 @@ export function FeedbackAtividadePage() {
             }
           />
 
+          <p role="status">Atividade concluída. O feedback é opcional.</p>
+          <button type="button" className="min-h-11 underline" onClick={() => navigate("/aluno/painel")}>Ir para minhas atividades</button>
           <h1 className="mt-4 text-3xl font-bold text-gray-900">
             Como foi a atividade?
           </h1>
