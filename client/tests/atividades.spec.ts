@@ -152,19 +152,59 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await cartao.getByRole('button', { name: 'Começar Atividade' }).click();
     await expect(page.getByText('Compare as duas imagens', { exact: true }).first()).toBeVisible();
     const campo = page.getByRole('textbox', {name:'Sua resposta'});
+    await page.route('**/resposta', route => route.fulfill({status:503,json:{}}), {times:1});
+    await campo.fill(resposta);
+    await expect(page.getByText('Alterações ainda não salvas.')).toBeVisible();
+    const repetir = page.getByRole('button',{name:'Tentar salvar novamente'});
+    await expect(repetir).toBeVisible();
+    await expect(campo).toHaveValue(resposta);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({width:320,height:800});
+    await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
+    const dialogo = page.getByRole('dialog');
+    await dialogo.getByRole('button',{name:'Muito grande',exact:true}).click();
+    await page.keyboard.press('Escape');
+    const estilo = await page.addStyleTag({content:'*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'});
+    await expect(repetir).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await auditarAxe(page,'núcleo: falha de salvamento');
+    await estilo.evaluate(node=>node.remove());
+    await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
+    await dialogo.getByRole('button',{name:'Padrão',exact:true}).first().click();
+    await page.keyboard.press('Escape');
+    if(viewport) await page.setViewportSize(viewport);
     const salvou = page.waitForResponse(
       (r) =>
         r.url().endsWith('/resposta') &&
         r.request().method() === 'PUT' &&
         r.request().postDataJSON().texto === resposta,
     );
-    await campo.fill(resposta);
+    let continuar!: () => void;
+    const espera = new Promise<void>(resolve => { continuar = resolve; });
+    await page.route('**/resposta', async route => {
+      await espera;
+      await route.continue();
+    }, {times:1});
+    await repetir.focus();
+    await page.keyboard.press('Enter');
+    try {
+      await expect(page.getByText('Salvando resposta…')).toBeVisible();
+      await expect(page.getByText('Resposta salva.', {exact:true})).toHaveCount(0);
+      await auditarAxe(page, 'núcleo: salvamento em andamento');
+    } finally {
+      continuar();
+    }
     expect((await salvou).status()).toBe(200);
+    await expect(page.getByText('Resposta salva.',{exact:true})).toBeVisible();
+    await auditarAxe(page,'núcleo: resposta confirmada');
     await page.getByRole('button', { name: /Próxima Etapa/ }).click();
+    await expect(page.getByRole('heading',{name:'Instrução da atividade',exact:true})).toBeFocused();
     await expect(page.getByRole('button', { name: /Finalizar Atividade/ })).toBeVisible();
     await auditarAxe(page, 'execução');
     await page.reload();
     await expect(campo).toHaveValue(resposta);
+    await expect(page.getByText(/Etapa registrada: 2 de 2/)).toBeVisible();
+    await expect(page.getByText('50%',{exact:true})).toBeVisible();
     const finalizar = page.getByRole('button', { name: /Finalizar Atividade/ });
     for (const nome of [/^Escuro/, /^Alto contraste/, /^Claro/]) {
       await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
@@ -195,6 +235,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       await page.mouse.move(0,0);
     }
     await finalizar.click();
+    await expect(page.getByText('Atividade concluída. O feedback é opcional.')).toBeVisible();
     const sentimento = page.getByRole('button', { name: /Muito bem/i });
     await sentimento.focus(); await page.keyboard.press('Space');
     await expect(sentimento).toHaveAttribute('aria-pressed','true');
@@ -259,6 +300,12 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       await auditarAxe(page, 'escolher distribuição');
       await page.locator('a[href="/aluno/aplicacoes/' + destino + '/executar"]').click();
       await expect(campo).toHaveValue('');
+      // O banco isolado cobre a revogação real. Aqui exercitamos sua comunicação durante a edição.
+      await page.route('**/resposta', route => route.fulfill({status:404,json:{}}), {times:1});
+      await campo.fill('Texto fictício desta distribuição');
+      await expect(page.getByRole('alert')).toHaveText('Esta atividade não está disponível para você.');
+      await expect(campo).toHaveCount(0);
+      await auditarAxe(page, 'núcleo: autorização encerrada');
       await page.goto('/aluno/atividades/' + randomUUID() + '/executar');
       await expect(page.getByText('Atividade indisponível.', { exact: true })).toBeVisible();
     } finally {
