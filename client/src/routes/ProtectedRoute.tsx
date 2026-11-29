@@ -60,7 +60,10 @@ export function ProtectedRoute() {
   );
   return (
     <>
-      {seletor}
+      {seletor && <div role={escola ? 'region' : 'main'} aria-label="Seleção institucional">
+        {!escola && <h1 className="px-3 pt-3 text-2xl font-bold">Escolha uma instituição</h1>}
+        {seletor}
+      </div>}
       {escola && <Outlet key={[usuario.id, escola, pathname].join('/')} />}
     </>
   );

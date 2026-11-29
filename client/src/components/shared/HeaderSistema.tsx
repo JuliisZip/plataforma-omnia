@@ -271,6 +271,7 @@ export function HeaderSistema() {
     carregarQuantidadeNaoLidas,
   ]);
 
+  const iniciais = usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase();
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
       <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-1 px-2 sm:gap-6 sm:px-4 sm:px-6 lg:px-8">
@@ -280,7 +281,6 @@ export function HeaderSistema() {
             rotaPainel
           }
           className="flex shrink-0 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-          aria-label="Ir para o painel do Omnia"
         >
           <img
             src="/branding/monograma-omnia.png"
@@ -288,14 +288,15 @@ export function HeaderSistema() {
             className="h-10 w-10 object-contain"
           />
 
-          <div className="hidden sm:block">
+          <div className="sr-only sm:not-sr-only">
             <span className="block text-lg font-bold leading-tight text-gray-900">
               Omnia
-            </span>
+            </span>{" "}
 
             <span className="block text-xs text-gray-500">
               Educação inclusiva
-            </span>
+            </span>{" "}
+            <span className="sr-only">— ir para o painel</span>
           </div>
         </NavLink>
 
@@ -376,18 +377,18 @@ export function HeaderSistema() {
           <NavLink
             to="/perfil"
             className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-            aria-label="Abrir perfil e conta"
           >
             <div
               className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
-              aria-hidden="true"
+              data-iniciais
             >
-              {usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase()}
-            </div>
+              {iniciais}
+            </div>{" "}
 
-            <span className="hidden text-sm font-semibold lg:block">
+            <span className="sr-only text-sm font-semibold lg:not-sr-only">
               {usuario!.nome}
-            </span>
+            </span>{" "}
+            <span className="sr-only">— abrir perfil e conta</span>
           </NavLink>
           <button type="button" onClick={() => void encerrarSessao()} disabled={saindo} className="min-h-11 rounded-lg px-3 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60">{saindo ? 'Saindo…' : 'Sair'}</button>
           {erroSaida && <p role="alert" className="text-sm text-red-700">{erroSaida}</p>}

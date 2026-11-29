@@ -12,7 +12,7 @@ test('login, recarga, identidade, perfil e logout', async ({ page, context }) =>
   await page.getByLabel('Senha', { exact: true }).fill(senha!);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/professor\/painel$/);
-  await expect(page.getByRole('link', { name: 'Abrir perfil e conta' })).toContainText('Demo professor');
+  await expect(page.getByRole('link', { name: /Demo professor — abrir perfil e conta/i })).toContainText('Demo professor');
   const cookie = (await context.cookies()).find(c => c.name === 'omnia_refresh');
   expect(cookie?.httpOnly).toBe(true);
   expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
