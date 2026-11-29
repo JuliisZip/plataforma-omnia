@@ -207,3 +207,19 @@ html[data-omnia-theme="daltonico"] a { text-decoration-thickness: 2px; }
 
 dialog::backdrop { background: rgb(0 0 0 / 40%); }
 main { min-width: 0; overflow-wrap: anywhere; }
+
+html[data-omnia-theme="escuro"] {
+  --exec-superficie: #111827;
+  --exec-destaque: #ddd6fe;
+  --exec-borda: #a78bfa;
+}
+html[data-omnia-theme="escuro"] .exec-etapa { background: var(--exec-superficie); }
+html[data-omnia-theme="escuro"] .exec-etapa > .uppercase,
+html[data-omnia-theme="escuro"] .exec-controle:not(:disabled):not([aria-pressed="true"]) {
+  color: var(--exec-destaque);
+}
+html[data-omnia-theme="escuro"] .exec-controle:not(:disabled) { border-color: var(--exec-borda); }
+html[data-omnia-theme="escuro"] .exec-controle:focus-visible {
+  outline: 2px solid var(--exec-destaque);
+  outline-offset: 2px;
+}

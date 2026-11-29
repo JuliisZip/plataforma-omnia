@@ -1409,6 +1409,7 @@ export function ExecutarAtividadePage() {
                         rotulo,
                       ]) => (
                         <button
+                          aria-pressed={velocidadeLeitura === velocidade}
                           key={
                             velocidade
                           }
@@ -1419,7 +1420,7 @@ export function ExecutarAtividadePage() {
                             );
                           }}
                           className={[
-                            "min-h-11 rounded-lg border text-sm font-semibold",
+                            "exec-controle min-h-11 rounded-lg border text-sm font-semibold",
 
                             velocidadeLeitura ===
                             velocidade
@@ -1441,7 +1442,7 @@ export function ExecutarAtividadePage() {
             </section>
 
             <section className="space-y-6">
-              <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-6 sm:p-8">
+              <div className="exec-etapa rounded-2xl border border-indigo-100 bg-indigo-50/40 p-6 sm:p-8">
                 <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
                   Etapa{" "}
                   {
@@ -1734,7 +1735,7 @@ export function ExecutarAtividadePage() {
                     ? "Atividades finalizadas não precisam ser pausadas."
                     : undefined
                 }
-                className="min-h-11 rounded-lg border border-indigo-200 bg-white px-5 py-2.5 font-semibold text-indigo-700 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-gray-400"
+                className="exec-controle min-h-11 rounded-lg border border-indigo-200 bg-white px-5 py-2.5 font-semibold text-indigo-700 disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-gray-400"
               >
                 Pausar
               </button>
