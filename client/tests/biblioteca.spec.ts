@@ -63,5 +63,15 @@ test('biblioteca global: autorização, estudo e cópia entre escolas pelo naveg
   await expect(fav).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /Criar rascunho em/ }).click();
   await expect(page.getByText(/Material original: Autoria profissional de ensaio/)).toBeVisible();
+  await page.goto('/biblioteca');
+  await page.getByLabel('Pesquisar material').fill('porcentagem');
+  const fonte = page.getByRole('link', {name:/Consultar na fonte/}).first();
+  await expect(fonte).toBeVisible();
+  await expect(fonte).toHaveAttribute('referrerpolicy','no-referrer');
+  await fonte.focus();
+  await expect(fonte).toBeFocused();
+  await auditarAxe(page,'biblioteca: catálogo externo');
+  await page.getByLabel('Pesquisar material').fill('de e para');
+  await expect(page.getByRole('status')).toContainText('mais específico');
   await sair();
 });

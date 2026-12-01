@@ -191,6 +191,19 @@ it('serializa repetições, preserva crédito e exige um novo parecer na escola 
     }),
   ).toBe(1);
 });
+it('recupera publicações vigentes, separa catálogo e respeita filtros e paginação', async () => {
+  const buscar = (busca:string, filtros:object={}) => como(aluno, post('biblioteca/pesquisa')).send({busca,...filtros});
+  const internos = (await buscar(nome).expect(200)).body;
+  expect(internos.estado).toBe('interno');
+  expect(internos.internos.some((p:{id:string})=>p.id===pub)).toBe(true);
+  expect(internos.externos).toEqual([]);
+  expect((await buscar(nome,{pagina:2})).body.externos).toEqual([]);
+  expect((await buscar('porcentagem')).body.externos[0].fonte).toContain('OBMEP');
+  expect((await buscar('porcentagem',{favoritos:true})).body.externos).toEqual([]);
+  expect((await buscar('porcentagem',{disciplina:'História'})).body.estado).toBe('vazio');
+  expect((await buscar('de e para')).body.estado).toBe('reformular');
+  expect((await buscar('x'.repeat(201))).status).toBeGreaterThanOrEqual(400);
+});
 it('retira sob concorrência sem alterar as cópias autorizadas', async () => {
   const chave = randomUUID();
   const anterior = await copiar(pub, chave).expect(201);
@@ -326,4 +339,21 @@ it('encerrar vínculo retira o episódio na transação e conserva a origem do d
   await copiar(pub).expect(404);
   expect(await db.eventos_gestao.count({ where: { chave_recurso: pub, operacao: 'retirar' } })).toBe(1);
   expect(await db.biblioteca_origens.count({ where: { atividade_derivada: copia } })).toBe(1);
+});
+
+it('mantém a vigência na pesquisa e preserva a ordem pedagógica do índice', async () => {
+  const pesquisar = async (busca:string) => (await como(aluno,post('biblioteca/pesquisa')).send({busca}).expect(200)).body;
+  // Ao final do cenário, os episódios da primeira escola foram retirados ou suspensos.
+  const historico = await db.biblioteca_publicacoes.findMany({where:{escola_origem:A,retirada_em:{not:null}},select:{id:true}});
+  expect(historico.length).toBeGreaterThan(1);
+  const encontrados = (await pesquisar(nome)).internos.map((f:{id:string})=>f.id);
+  for(const antigo of historico) expect(encontrados).not.toContain(antigo.id);
+  const outra = (await pesquisar('Outra versão fictícia')).internos;
+  expect(outra.length).toBeGreaterThan(0);
+  expect((await pesquisar('zxqv inexistente')).estado).toBe('vazio');
+  const [r] = await db.$queryRaw<{ponderado:boolean; flexao:boolean}[]>`
+    SELECT ts_rank_cd(biblioteca_vetor_pt('frações','{}','','','','{}'),plainto_tsquery('portuguese','frações'))
+         > ts_rank_cd(biblioteca_vetor_pt('','{}','','','','{frações}'),plainto_tsquery('portuguese','frações')) AS ponderado,
+         biblioteca_vetor_pt('desenhos','{}','','','','{}') @@ plainto_tsquery('portuguese','desenho') AS flexao`;
+  expect(r).toEqual({ponderado:true,flexao:true});
 });
