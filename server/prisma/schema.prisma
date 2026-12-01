@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Usuario {
+  biblioteca_favoritos biblioteca_favoritos[]
   id                                                                         String                       @id @default(uuid()) @db.Uuid
   nome                                                                       String                       @db.VarChar(160)
   email                                                                      String                       @unique @db.VarChar(320)
@@ -94,6 +95,7 @@ model Sessao {
 }
 
 model Atividade {
+  biblioteca_origens biblioteca_origens[]
   id                                                                          String                   @id @default(uuid()) @db.Uuid
   autorId                                                                     String                   @map("autor_id") @db.Uuid
   ultimaVersao                                                                Int                      @default(1) @map("ultima_versao")
@@ -116,6 +118,7 @@ model Atividade {
 }
 
 model AtividadeVersao {
+  biblioteca_publicacoes biblioteca_publicacoes[]
   id                                                                   String                  @id @default(uuid()) @db.Uuid
   atividadeId                                                          String                  @map("atividade_id") @db.Uuid
   numero                                                               Int
@@ -445,6 +448,8 @@ model responsabilidades_docentes {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
 model vinculos_institucionais {
+  biblioteca_origens biblioteca_origens[]
+  biblioteca_publicacoes biblioteca_publicacoes[]
   id                                                                                                                          String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   instituicao_id                                                                                                              String                       @db.Uuid
   usuario_id                                                                                                                  String                       @db.Uuid
@@ -497,4 +502,60 @@ enum StatusProgresso {
   pendente
   em_andamento
   concluida
+}
+
+model biblioteca_favoritos {
+  usuario_id             String                 @db.Uuid
+  publicacao_id          String                 @db.Uuid
+  biblioteca_publicacoes biblioteca_publicacoes @relation(fields: [publicacao_id], references: [id], onUpdate: NoAction)
+  usuarios               Usuario                @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([usuario_id, publicacao_id])
+}
+
+model biblioteca_origens {
+  atividade_derivada      String                  @id @db.Uuid
+  escola_destino          String                  @db.Uuid
+  vinculo_destino         String                  @db.Uuid
+  publicacao_id           String                  @db.Uuid
+  chave_operacao          String                  @db.Uuid
+  direito_copia           Boolean                 @default(true)
+  criada_em               DateTime                @default(now()) @db.Timestamptz(3)
+  atividades              Atividade               @relation(fields: [escola_destino, atividade_derivada], references: [instituicao_id, id], onUpdate: NoAction)
+  vinculos_institucionais vinculos_institucionais @relation(fields: [escola_destino, vinculo_destino], references: [instituicao_id, id], onUpdate: NoAction)
+  biblioteca_publicacoes  biblioteca_publicacoes  @relation(fields: [publicacao_id, direito_copia], references: [id, permite_copia_adaptacao], onUpdate: NoAction)
+
+  @@unique([escola_destino, vinculo_destino, chave_operacao])
+  @@index([publicacao_id], map: "biblioteca_derivacoes")
+}
+
+model biblioteca_publicacoes {
+  id                      String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  escola_origem           String                  @db.Uuid
+  versao_origem           String                  @db.Uuid
+  vinculo_publicador      String                  @db.Uuid
+  chave_operacao          String                  @db.Uuid
+  versao_numero           Int
+  credito                 String
+  origem_publica          String
+  termos_versao           String
+  termos_aceitos          String
+  permite_copia_adaptacao Boolean
+  titulo                  String
+  descricao               String
+  disciplina              String
+  nivel                   String
+  objetivos               String[]
+  instrucoes              String[]
+  publicada_em            DateTime                @default(now()) @db.Timestamptz(3)
+  retirada_em             DateTime?               @db.Timestamptz(3)
+  biblioteca_favoritos    biblioteca_favoritos[]
+  biblioteca_origens      biblioteca_origens[]
+  atividade_versoes       AtividadeVersao         @relation(fields: [escola_origem, versao_origem], references: [instituicao_id, id], onUpdate: NoAction)
+  vinculos_institucionais vinculos_institucionais @relation(fields: [escola_origem, vinculo_publicador], references: [instituicao_id, id], onUpdate: NoAction)
+
+  @@unique([escola_origem, versao_origem], map: "biblioteca_episodio_aberto", where: raw("(retirada_em IS NULL)"))
+  @@unique([escola_origem, vinculo_publicador, chave_operacao])
+  @@unique([id, permite_copia_adaptacao])
+  @@index([publicada_em(sort: Desc), id], map: "biblioteca_catalogo_global", where: raw("(retirada_em IS NULL)"))
 }
