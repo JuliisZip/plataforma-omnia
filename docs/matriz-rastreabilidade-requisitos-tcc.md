@@ -24,3 +24,7 @@ A atualização exige acesso gratuito a materiais publicados independentemente d
 ## Como fechar a rastreabilidade
 
 Vincular cada trecho aprovado a uma linha acima e a um caso de aceite no [plano](plano-mvp-academico-final.md). Registrar fonte, página, responsável, versão e demonstração esperada. Vincular a entrega implementada a teste e hash. Google OAuth, e-mail, chat, armazenamento externo, recomendação por modelo generativo e pré-ajustes não têm obrigatoriedade acadêmica demonstrada. Qualquer promoção desses itens exige decisão explícita. O [inventário](auditoria-funcional-mvp.md) contém caminhos concretos de implementação e cobertura.
+
+### Fase 2 — recuperação em português
+
+Decisão de produto autorizada e ainda sujeita ao confronto com o memorial. O diagnóstico, o DER físico proposto e o protocolo técnico preliminar estão em [recuperação inteligente](recuperacao-inteligente-nlp-fase2.md). A implementação e os resultados do ensaio técnico estão no relatório. A validação por avaliadores humanos e a certificação independente permanecem pendentes.
