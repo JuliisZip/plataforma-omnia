@@ -1,3 +1,4 @@
+import { creditoDaCopia } from '../biblioteca/origem.js';
 import type { Prisma, Perfil, AtividadeVersao, Curadoria } from '@prisma/client';
 import { contexto, vigente } from '../instituicoes/contexto.js';
 import { AppError } from '../../shared/errors.js';
@@ -130,7 +131,9 @@ export async function criar(actor: Actor, data: Conteudo) {
   );
 }
 export async function obter(actor: Actor, id: string) {
-  return detail(await buscar(actor, id));
+  const a=await buscar(actor,id);
+  const {tx,escola}=contexto();
+  return {...detail(a),origem:await creditoDaCopia(tx,escola,a.id)};
 }
 export async function listar(actor: Actor, status?: string, busca?: string) {
   const atividades = await contexto().tx.atividade.findMany({

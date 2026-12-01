@@ -1,3 +1,4 @@
+import { bibliotecaRouter } from './modules/biblioteca/biblioteca.routes.js';
 import { gestaoRouter } from './modules/instituicoes/gestao.routes.js';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
@@ -32,6 +33,7 @@ export function createApp() {
   app.use(express.json({ limit: '32kb' }));
   // Indica que o processo responde; não faz uma consulta ao banco a cada chamada.
   app.get('/api/health', (_req, res) => res.json({ success: true, data: { status: 'ok' } }));
+  app.use('/api/biblioteca', bibliotecaRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/gestao', gestaoRouter);
   app.use('/api/turmas', turmasRouter);

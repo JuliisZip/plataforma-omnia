@@ -93,6 +93,9 @@ gestaoRouter.patch(
       where: { id },
       data: { fim_em: new Date(), encerrado_por: ator },
     });
+    const retiradas = await tx.$queryRaw<{id:string}[]>`UPDATE biblioteca_publicacoes SET retirada_em=clock_timestamp()
+      WHERE escola_origem=${escola}::uuid AND vinculo_publicador=${id}::uuid AND retirada_em IS NULL RETURNING id`;
+    for(const p of retiradas) await evento('retirar','biblioteca_publicacao',p.id,'Encerramento do vínculo: '+razao);
     await evento('encerrar', 'vinculo', id, razao);
     res.status(204).end();
   }),

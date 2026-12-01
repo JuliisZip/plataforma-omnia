@@ -1,3 +1,4 @@
+import { creditoDaCopia } from '../biblioteca/origem.js';
 import { escolar } from '../instituicoes/contexto.js';
 import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
@@ -382,6 +383,7 @@ alunoRouter.get(
         aplicacaoId: app.id,
         versaoId: v.id,
         numeroVersao: v.numero,
+        origem: await creditoDaCopia(tx,contexto().escola,v.atividadeId),
         titulo: v.titulo,
         disciplina: v.disciplina,
         nivelEnsino: v.nivelEnsino,
