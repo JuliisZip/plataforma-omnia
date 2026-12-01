@@ -34,11 +34,13 @@ export function ProtectedRoute() {
       </main>
     );
   }
+  if(area==='biblioteca' && ['professor','aluno'].includes(usuario.perfil)) return <Outlet key={[usuario.id,escola,pathname].join('/')} />;
+  if(area==='biblioteca') return <Navigate to={painelPorPerfil[usuario.perfil]} replace />;
   if (area === 'perfil') return <Outlet />;
   if (!escola && !escolas.length)
     return (
       <main className="p-8">
-        <h1>Sem vínculo institucional ativo</h1>
+        <h1>Sem vínculo institucional ativo</h1>{['professor','aluno'].includes(usuario.perfil)&&<a href="/biblioteca">Biblioteca global</a>}
         <a href="/perfil">Minha conta</a>
         <button onClick={() => void sair()}>Sair</button>
       </main>

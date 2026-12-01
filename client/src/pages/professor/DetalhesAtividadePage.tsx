@@ -17,6 +17,7 @@
  * - resumo da publicação quando a atividade já foi aplicada.
  */
 
+import { PublicarMaterial } from '../comum/BibliotecaPage';
 import { VersoesAtividade } from '../../components/professor/VersoesAtividade';
 import {
   useCallback,
@@ -589,6 +590,8 @@ export function DetalhesAtividadePage() {
             <span>Versão {atividade.numeroVersao}</span>
             {['rascunho', 'validada', 'recusada'].includes(atividade.status) && <button className="min-h-11 rounded border px-4 text-indigo-700" onClick={() => navigate(`/professor/atividades/${atividade.id}/editar`)}>Editar atividade</button>}
           </div>
+          {atividade.origem&&<p className="p-4">Material original: {atividade.origem.credito} · {atividade.origem.origem_publica} · versão {atividade.origem.versao_numero}. Adaptação: {atividade.origem.adaptador}.</p>}
+          {atividade.status==='validada'&&!atividade.origem&&<PublicarMaterial key={atividade.versaoId} atividade={atividade}/>}
           <VersoesAtividade key={atividade.versaoId} id={atividade.id} />
           <header className="border-b border-gray-200 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
@@ -666,7 +669,7 @@ export function DetalhesAtividadePage() {
                   )}
 
                   {dataAprovacao && (
-                    <p className="mt-1 text-xs text-emerald-600">
+                    <p className="mt-1 text-xs text-emerald-800">
                       Validado em{" "}
                       {formatarData(
                         dataAprovacao,

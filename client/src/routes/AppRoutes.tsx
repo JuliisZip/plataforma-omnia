@@ -118,6 +118,7 @@ import {
 /*
  * Define todas as rotas disponíveis no front-end.
  */
+import { BibliotecaPage } from '../pages/comum/BibliotecaPage';
 export function AppRoutes() {
   return (
     <Routes>
@@ -128,6 +129,7 @@ export function AppRoutes() {
           <SistemaLayout />
         }
       >
+        <Route path="/biblioteca" element={<BibliotecaPage />} />
         {/* Rota inicial direciona para o Painel Inteligente. */}
         <Route
           path="/"

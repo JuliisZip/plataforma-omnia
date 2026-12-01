@@ -178,9 +178,7 @@ export function HeaderSistema() {
   const itensNavegacao =
     useMemo(
       () =>
-        getItensNavegacao(
-          perfilAtual,
-        ),
+        getItensNavegacao(perfilAtual).concat(['professor','aluno'].includes(perfilAtual)?[{rotulo:'Biblioteca',rota:'/biblioteca'}]:[]),
       [
         perfilAtual,
       ],

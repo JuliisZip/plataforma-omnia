@@ -1278,6 +1278,7 @@ export function ExecutarAtividadePage() {
                   </span>
                 </div>
 
+                {atividade.origem&&<p>Material original: {atividade.origem.credito} · {atividade.origem.origem_publica} · versão {atividade.origem.versao_numero}. Adaptação: {atividade.origem.adaptador}.</p>}
                 <p className="text-sm">Distribuição de {new Date(aplicacao.dataInicio).toLocaleDateString("pt-BR")} a {new Date(aplicacao.dataEncerramento).toLocaleDateString("pt-BR")}</p>
               <h1 className="mt-4 text-3xl font-bold text-gray-900">
                   {

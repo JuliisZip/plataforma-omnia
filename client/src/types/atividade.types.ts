@@ -61,6 +61,7 @@ export interface AtividadeDetalhada
 
   anexos: AnexoAtividade[];
 
+  origem?: {credito:string;origem_publica:string;versao_numero:number;adaptador:string};
   validadaPor?: string;
   validadaEm?: string;
 

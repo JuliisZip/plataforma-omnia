@@ -223,3 +223,7 @@ html[data-omnia-theme="escuro"] .exec-controle:focus-visible {
   outline: 2px solid var(--exec-destaque);
   outline-offset: 2px;
 }
+html[data-omnia-theme="escuro"] nav a[aria-current="page"].border-indigo-600 {
+  color: #ddd6fe;
+  border-color: #a5b4fc;
+}
