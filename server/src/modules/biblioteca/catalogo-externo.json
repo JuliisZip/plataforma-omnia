@@ -1,0 +1,53 @@
+[
+  {
+    "titulo": "Operações com Frações - Frações como Razões",
+    "descricao": "Uso de razões para comparar quantidades e resolver exercícios de proporção.",
+    "autor": "Francisco Bruno Holanda",
+    "fonte": "Portal da Matemática OBMEP",
+    "url": "https://portaldaobmep.impa.br/uploads/material_teorico/5fq08opbilc08.pdf",
+    "disciplina": "Matemática",
+    "nivel": "6º ano do ensino fundamental",
+    "palavrasChave": [
+      "razões",
+      "proporção",
+      "frações"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-11-30",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Fração como porcentagem",
+    "descricao": "Representação decimal de frações e cálculo de porcentagens.",
+    "autor": "Francisco Bruno Holanda",
+    "fonte": "Portal da Matemática OBMEP",
+    "url": "https://portaldaobmep.impa.br/uploads/material_teorico/8b4nyjr2xow84.pdf",
+    "disciplina": "Matemática",
+    "nivel": "6º ano do ensino fundamental",
+    "palavrasChave": [
+      "porcentagem",
+      "decimal",
+      "frações"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-11-30",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "O ensino da leitura: um guia didático para a formação de leitores nos anos iniciais",
+    "descricao": "Guia docente para trabalhar a leitura de contos populares nos anos iniciais.",
+    "autor": "Adriana Cristina dos Reis Silva e Marilúcia dos Santos Domingos",
+    "fonte": "UENP · eduCAPES",
+    "url": "https://educapes.capes.gov.br/bitstream/capes/1179618/2/Adriana%20Cristina%20dos%20Reis%20Silva.pdf",
+    "disciplina": "Língua Portuguesa",
+    "nivel": "Anos iniciais do ensino fundamental",
+    "palavrasChave": [
+      "leitura",
+      "conto popular",
+      "formação de leitores"
+    ],
+    "condicoes": "Consulta gratuita no repositório. A ficha menciona Creative Commons; a modalidade específica precisa de confirmação antes de qualquer reúso.",
+    "verificadoEm": "2026-12-01",
+    "estado": "disponivel"
+  }
+]

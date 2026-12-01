@@ -157,6 +157,8 @@ export function BibliotecaPage() {
     [erro, setErro] = useState(''),
     [carregando, setCarregando] = useState(false),
     [ocupado, setOcupado] = useState(false);
+  const [externos,setExternos] = useState<{titulo:string;autor:string;fonte:string;url:string;descricao:string;condicoes:string}[]>([]);
+  const [reformular,setReformular] = useState(false);
   const [minutos, setMinutos] = useState('30');
   const tentativa = useRef<{ id: string; minutos: string; chave: string } | null>(null);
   useEffect(() => {
@@ -164,19 +166,21 @@ export function BibliotecaPage() {
     setCarregando(true);
     setErro('');
     setLista([]);
-    api
-      .get(base + '/publicacoes', {
-        signal: control.signal,
-        params: {
-          busca,
-          disciplina: disciplina || undefined,
-          nivel: nivel || undefined,
-          favoritos: favoritos ? 'sim' : undefined,
-          pagina,
-        },
-      })
-      .then((r) => {
-        if (!control.signal.aborted) setLista(r.data);
+    setExternos([]);
+    setReformular(false);
+    const filtros = {disciplina: disciplina || undefined, nivel: nivel || undefined, pagina};
+    const timer = window.setTimeout(() => {
+      const pedido = busca.trim()
+        ? api.post(base + '/pesquisa', {...filtros, busca: busca.trim(), favoritos}, {signal:control.signal})
+        : api.get(base + '/publicacoes', {signal:control.signal, params:{...filtros, favoritos:favoritos?'sim':undefined}});
+      pedido.then(({data}) => {
+        if (control.signal.aborted) return;
+        if (Array.isArray(data)) setLista(data);
+        else {
+          setLista(data.internos);
+          setExternos(data.externos);
+          setReformular(data.estado === 'reformular');
+        }
       })
       .catch(() => {
         if (!control.signal.aborted) setErro('Não foi possível consultar os materiais.');
@@ -184,7 +188,8 @@ export function BibliotecaPage() {
       .finally(() => {
         if (!control.signal.aborted) setCarregando(false);
       });
-    return () => control.abort();
+    }, busca.trim() ? 250 : 0);
+    return () => { window.clearTimeout(timer); control.abort(); };
   }, [busca, nivel, disciplina, favoritos, pagina, revisao]);
   async function marcar(f: Ficha) {
     setOcupado(true);
@@ -241,6 +246,7 @@ export function BibliotecaPage() {
         Pesquisar material{' '}
         <input
           className="max-w-full border"
+          maxLength={200}
           value={busca}
           onChange={(e) => {
             setBusca(e.target.value);
@@ -297,13 +303,19 @@ export function BibliotecaPage() {
       <p role="status">
         {carregando
           ? 'Buscando materiais…'
-          : erro || (!lista.length ? 'Nenhum material encontrado.' : 'Página ' + pagina)}
+          : erro || (reformular ? 'Informe um tema educacional mais específico.' : externos.length ? 'Referências externas encontradas no catálogo local.' : !lista.length ? 'Nenhum material encontrado.' : 'Página ' + pagina)}
       </p>
       {erro && (
         <button className={botao} onClick={() => setRevisao((v) => v + 1)}>
           Atualizar biblioteca
         </button>
       )}
+      {externos.map(f => <article key={f.url} className="grid gap-2 rounded border p-4">
+        <h2 className="text-xl font-semibold">{f.titulo}</h2>
+        <p>Referência externa · {f.fonte} · {f.autor}</p><p>{f.descricao}</p>
+        <p>Sem aprovação pela curadoria do Omnia. {f.condicoes}</p>
+        <a href={f.url} referrerPolicy="no-referrer" rel="noreferrer" className="underline">Consultar na fonte: {f.url}</a>
+      </article>)}
       {lista.map((f) => (
         <article key={f.id} className="grid gap-2 rounded border p-4">
           <h2 className="text-xl font-semibold">{f.titulo}</h2>

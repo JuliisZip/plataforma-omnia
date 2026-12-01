@@ -1,3 +1,4 @@
+import { pesquisar } from './pesquisa.js';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
@@ -34,6 +35,13 @@ bibliotecaRouter.get(
     res.json({ id: item?.id ?? null });
   }),
 );
+bibliotecaRouter.post('/pesquisa', async (req,res) => {
+  const p = z.object({busca:z.string().trim().min(1).max(200), disciplina:z.string().max(100).optional(),
+    nivel:z.string().max(80).optional(), pagina:z.number().int().min(1).max(10000).default(1),
+    favoritos:z.boolean().default(false)}).strict().parse(req.body);
+  res.set('Cache-Control','no-store').json(await pesquisar(p.busca,p.disciplina,p.nivel,p.pagina,p.favoritos,
+    res.locals.auth.usuario.id,req.get('X-Instituicao-Id') ?? '',campos,ativo));
+});
 bibliotecaRouter.get('/publicacoes', async (req, res) => {
   const { busca, disciplina, nivel, pagina, favoritos } = z
     .object({
