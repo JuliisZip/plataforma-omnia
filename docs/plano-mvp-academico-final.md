@@ -4,7 +4,7 @@ Base local: 2d2a586439f14972c44cdeee76103334996c1ab2. As regras abaixo são prop
 
 ## Demonstração proposta
 
-Uma professora da escola A publica voluntariamente uma versão validada. Outro docente da mesma instituição encontra a versão, consulta o crédito e cria um rascunho próprio. O administrador designa o psicólogo para a nova revisão. Após o parecer favorável, o docente distribui a sua versão à própria turma pelo fluxo existente. Ao retirar a publicação original, novas cópias ficam bloqueadas e o histórico anterior é preservado. Um docente da escola B faz a mesma consulta sem receber o material, a contagem ou indícios da publicação de A.
+Uma professora da escola A autoriza a publicação global de sua versão validada. Docente e aluno da escola B encontram o material gratuitamente. O aluno estuda sem distribuição e sem registro acadêmico. O docente consulta crédito e termos, favorita e cria cópia atribuída em B quando permitido. O administrador de B designa revisor local. Somente a versão de B aprovada é distribuída à turma de B. A retirada impede novas cópias e preserva o histórico. O roteiro verifica que nenhum dos dois docentes recebe acesso aos dados escolares privados do outro.
 
 Uma segunda consulta, sem resultado interno adequado, apresenta uma referência externa previamente revisada. Uma terceira, sem referência adequada em nenhum acervo, oferece reformulação. O roteiro distingue a revisão editorial de um link do parecer pedagógico sobre uma versão distribuível.
 
@@ -28,16 +28,20 @@ Cadastro de instituições, primeiro administrador, gestão geral de contas, lot
 |---|---|---|
 | 1. Escopo e corpus | Confrontar os eixos com o memorial e a rubrica. Aprovar licença, crédito, alcance da retirada, fontes e procedimento de julgamento. | Grupo e orientação registram a interpretação de “reutilização” e “recuperação inteligente”, o responsável e o aceite de cada objetivo. |
 | 2. Biblioteca | Revisar DER de publicação/derivação e FKs institucionais. Entregar opt-in por versão, descoberta, cópia atribuída e retirada. | Testar duas escolas, habilitação e revogação, concorrência, idempotência e preservação de histórico em bancos descartáveis. [Detalhamento](proposta-crowdsourcing-institucional.md) |
-| 3. Designação | Painel mínimo sobre as três operações existentes, com sessão institucional e foco acessível. | A adaptação entra em revisão, o designado decide e o docente distribui sua própria versão validada. |
-| 4. Recuperação | Congelar corpus e consultas, comparar busca literal, FTS e TF-IDF/cosseno. Calibrar limiares em partição separada. | Registrar qualidade do ranking e erros de fallback no teste reservado. Nenhuma requisição a provedores durante a busca. [Detalhamento](proposta-recuperacao-inteligente-nlp.md) |
-| 5. Integração e certificação | Ligar biblioteca e catálogo editorial à experiência docente e reproduzir roteiro em checkout limpo. | Preservar 60 testes e 40 varreduras, acrescentar cenários novos, homologar foco, estados de falha e isolamento. Atualizar documentação acadêmica com resultados observados. |
+| 3. Recuperação | Congelar corpus e consultas, comparar busca literal, FTS e TF-IDF/cosseno. Calibrar limiares em partição separada. | Registrar qualidade do ranking e erros de fallback no teste reservado. Nenhuma requisição a provedores durante a busca. [Detalhamento](proposta-recuperacao-inteligente-nlp.md) |
+| 4. Designação | Painel mínimo sobre as três operações existentes, com sessão institucional e foco acessível. | A adaptação entra em revisão, o designado decide e o docente distribui sua própria versão validada. |
+| 5. Integração e certificação | Ligar biblioteca e catálogo editorial à experiência de professores e alunos e reproduzir roteiro em checkout limpo. | Preservar 60 testes e 40 varreduras, acrescentar cenários novos, homologar foco, estados de falha e isolamento. Atualizar documentação acadêmica com resultados observados. |
 
 A proposta reutiliza React, Express e PostgreSQL. Mudanças de DER são futuras, sujeitas a revisão de Prisma, SQL, índices parciais e integridade em bases vazia e legada. Custos principais: curadoria de materiais, avaliação por especialistas e homologação. Nenhuma integração paga é pressuposto.
 
 ## Decisões pendentes
 
-- **Reúso:** aprovar cópia com crédito e nova curadoria, inclusive para cópia literal, ou exigir distribuição direta da versão de outro autor. A segunda opção exige nova autorização no servidor e rastreio da adoção.
+- **Direitos:** a cópia atribuída entre instituições é decisão vigente. Aprovar o texto das modalidades de leitura e de cópia/adaptação, o crédito profissional visível e a política para derivados.
 - **Autoria e retirada:** aprovar termos de adaptação, continuidade de derivados já criados, suspensão por privacidade e procedimento para instituição tratar material indevido.
 - **Fontes e método:** confirmar se referências externas indexadas localmente atendem ao TCC; escolher disciplinas, fontes, avaliadores, tamanho do corpus e metas de ranking/fallback antes de medir.
-- **Administração:** aprovar os três controles e a projeção mínima de nomes/títulos; decidir se concorrência administrativa entra no aceite da banca.
+- **Administração:** aprovar os três controles e a projeção mínima de nomes/títulos; manter testes de concorrência entre administradores previstos na fase administrativa.
 - **Evidência acadêmica:** fornecer objetivos específicos, método, bibliografia e critérios da banca. Resultados de busca não estabelecem benefício clínico ou pedagógico. Homologação com Firefox, NVDA, voz e usuários permanece separada.
+
+## Ordem e portão de aprovação
+
+Esta revisão substitui o alcance institucional anterior. Entregar primeiro a Biblioteca Colaborativa Global, depois a recuperação em português e por fim a interface administrativa mínima. A designação durante os primeiros ensaios pode utilizar o backend institucional existente. O [DER e SQL revisados](crowdsourcing-institucional-fase1.md) aguardam autorização específica. Estudo autônomo começa por leitura; prática persistida exige desenho e autorização independentes.
