@@ -111,6 +111,11 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await entrar('professor');
     await page.goto(`/professor/atividades/${id}`);
     await expect(page.getByText('Validada', { exact: true })).toBeVisible();
+    const resumo = page.getByText('Compartilhamento na biblioteca global',{exact:true});
+    await resumo.focus(); await page.keyboard.press('Enter');
+    await expect(page.getByRole('button',{name:'Publicar versão'})).toBeDisabled();
+    await auditarAxe(page,'biblioteca: prévia de publicação');
+    await resumo.focus();await page.keyboard.press('Enter');
     await page.getByRole('button', { name: 'Aplicar Atividade', exact: true }).click();
     const turma = page.getByRole('option', { name: /^Turma demonstração — 1 alunos$/ });
     await expect(turma).toHaveCount(1);

@@ -48,6 +48,15 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
     await page.addStyleTag({content:'*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'});
     await auditarAxe(page,'extra: espaçamento ampliado');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    if(perfil==='aluno'){
+      await page.goto('/biblioteca');
+      await expect(page.getByRole('heading',{name:'Biblioteca global'})).toBeVisible();
+      const pesquisar=page.getByLabel('Pesquisar material');
+      await pesquisar.focus(); await page.keyboard.type('Consulta ficticia');
+      await expect(page.getByText('Nenhum material encontrado.')).toBeVisible();
+      await auditarAxe(page,'biblioteca: pesquisa a 320 px');
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    }
     if(perfil==='professor') await page.evaluate(()=>sessionStorage.setItem('prof-visitado','1'));
     await page.getByRole('button',{name:'Sair',exact:true}).click();
     await expect(page).toHaveURL('/login');
