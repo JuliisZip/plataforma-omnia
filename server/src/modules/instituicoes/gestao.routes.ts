@@ -126,6 +126,21 @@ gestaoRouter.put(
     res.status(204).end();
   }),
 );
+// O token inclui a última designação encerrada para distinguir dois períodos sem revisor.
+function tokenDesignacao(d?: { id: string; fim_em: Date | null }) {
+  return d ? d.id + (d.fim_em ? '/' + d.fim_em.toISOString() : '') : null;
+}
+const ordemDesignacao = [{ inicio_em: 'desc' }, { id: 'desc' }] as const;
+gestaoRouter.get('/psicologos-elegiveis', escolar(async (_req, res) => {
+  const { tx, escola } = contexto();
+  const candidatos = await tx.vinculos_institucionais.findMany({
+    where: { instituicao_id: escola, papel: 'psicologo', ...confirmado(),
+      usuarios_vinculos_institucionais_usuario_id_papelTousuarios: { ativo: true, perfil: 'psicologo' } },
+    select: { id: true, usuarios_vinculos_institucionais_usuario_id_papelTousuarios: { select: { nome: true } } },
+    orderBy: { id: 'asc' },
+  });
+  res.json({success:true,data:candidatos.map(v => ({id:v.id,nome:v.usuarios_vinculos_institucionais_usuario_id_papelTousuarios.nome}))});
+}));
 gestaoRouter.get(
   '/versoes-pendentes',
   escolar(async (_req, res) => {
@@ -137,10 +152,15 @@ gestaoRouter.get(
         atividadeId: true,
         numero: true,
         enviadaEm: true,
-        designacoes_curadoria: { where: vigente(), select: { vinculo_psicologo_id: true } },
+        titulo: true, status: true,
+        designacoes_curadoria: { take: 1, orderBy: [...ordemDesignacao],
+          select: { id:true, fim_em:true, vinculo_psicologo_id:true, usuarios:{select:{nome:true}} } },
       },
     });
-    res.json({ success: true, data: rows });
+    res.json({ success: true, data: rows.map(({ designacoes_curadoria, ...v }) => {
+      const d = designacoes_curadoria[0];
+      return { ...v, esperada: tokenDesignacao(d), revisor: d && !d.fim_em ? {id:d.vinculo_psicologo_id,nome:d.usuarios.nome} : null };
+    }) });
   }),
 );
 gestaoRouter.put(
@@ -148,15 +168,22 @@ gestaoRouter.put(
   escolar(async (req, res) => {
     const { tx, escola, vinculo } = contexto(),
       versao_id = uuid.parse(req.params.id),
-      { vinculoId, motivo: razao } = z.object({ vinculoId: uuid, motivo }).strict().parse(req.body);
+      { vinculoId, motivo: razao, esperada } = z.object({ vinculoId: uuid, motivo, esperada:z.string().max(80).nullable() }).strict().parse(req.body);
     const novo = await alvo(vinculoId, 'psicologo');
+    const elegivel = await tx.$queryRaw<{id:string}[]>`SELECT id FROM usuarios WHERE id=${novo.usuario_id}::uuid AND ativo AND perfil='psicologo' FOR SHARE`;
+    if (!elegivel.length) throw ausente();
     if (
       !(await tx.atividadeVersao.count({
         where: { id: versao_id, instituicao_id: escola, status: 'em_analise' },
       }))
     )
       throw ausente();
-    const fim = new Date();
+    const anterior = await tx.designacoes_curadoria.findFirst({
+      where:{instituicao_id:escola,versao_id}, orderBy:[...ordemDesignacao], select:{id:true,fim_em:true,inicio_em:true},
+    });
+    if (tokenDesignacao(anterior ?? undefined) !== esperada)
+      throw new AppError(409,'CONFLICT','A designação mudou. Confira a fila atualizada.');
+    const fim = new Date(Math.max(Date.now(), (anterior?.inicio_em.getTime() ?? 0) + 1));
     await tx.designacoes_curadoria.updateMany({
       where: { instituicao_id: escola, versao_id, fim_em: null },
       data: { fim_em: fim, motivo_fim: razao },

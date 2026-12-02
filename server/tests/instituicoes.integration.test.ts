@@ -27,7 +27,8 @@ const P = randomUUID(),
   DB = randomUUID(),
   aluno = randomUUID(),
   alunoB = randomUUID();
-const usuarios = [P, P2, Q, Q2, QB, DA, DB, aluno, alunoB];
+const outroAdmin = randomUUID();
+const usuarios = [outroAdmin, P, P2, Q, Q2, QB, DA, DB, aluno, alunoB];
 const senhaDeEnsaio = randomUUID();
 const tokens = new Map<string, string>();
 const como = (u: string, req: request.Test, escola: string = A) =>
@@ -52,10 +53,16 @@ const parecer = () => ({
 });
 const decidir = (u: string, e = A) =>
   como(u, request(app).post('/api/curadoria/' + atividade + '/aprovar'), e).send(parecer());
+async function observada(id: string) {
+  const fila = await como(DA, request(app).get('/api/gestao/versoes-pendentes')).expect(200);
+  const item = fila.body.data.find((v: {id:string}) => v.id === id);
+  if (!item) throw Error('Versão não observada na fila');
+  return item.esperada as string | null;
+}
 async function designar(u: string) {
   const v = await titular(A, u);
   return como(DA, request(app).put('/api/gestao/versoes/' + versao + '/designacao')).send({
-    vinculoId: v.id,
+    vinculoId: v.id, esperada: await observada(versao),
     motivo: 'Designação controlada',
   });
 }
@@ -68,7 +75,7 @@ beforeAll(async () => {
       ? 'professor'
       : [Q, Q2, QB].includes(u)
         ? 'psicologo'
-        : [DA, DB].includes(u)
+        : [DA, DB, outroAdmin].includes(u)
           ? 'admin'
           : 'aluno';
     await db.usuario.create({
@@ -241,12 +248,14 @@ it('serializa decisão e substituição concorrentes sem perder autoria', async 
   await como(P, request(app).patch('/api/atividades/' + at.id + '/enviar-curadoria'))
     .send({ versaoId: at.versaoId })
     .expect(200);
+  let esperada = await observada(at.versaoId);
   const designacao = (vinculoId: string) =>
     como(DA, request(app).put('/api/gestao/versoes/' + at.versaoId + '/designacao')).send({
       vinculoId,
-      motivo: 'Ensaio de concorrência',
+      esperada, motivo: 'Ensaio de concorrência',
     });
   await designacao((await titular(A, Q)).id).expect(204);
+  esperada = await observada(at.versaoId);
   const decidirAtual = (u: string) =>
     como(u, request(app).post('/api/curadoria/' + at.id + '/aprovar')).send({
       ...parecer(),
@@ -360,3 +369,57 @@ it('audita o provisionamento offline e exige confirmação local antes de libera
     await db.instituicoes.deleteMany({ where: { id: escola } });
   }
 }, 60000);
+
+const rotaFila = '/api/gestao/versoes-pendentes';
+const rotaElegiveis = '/api/gestao/psicologos-elegiveis';
+async function submeterVersao() {
+  const at=(await como(P2,request(app).post('/api/atividades')).send(curriculo).expect(201)).body.data;
+  await como(P2,request(app).patch('/api/atividades/'+at.id+'/enviar-curadoria')).send({versaoId:at.versaoId}).expect(200);
+  return at.versaoId as string;
+}
+function atribuir(id:string, ator:string, vinculoId:string, esperada:string|null) {
+  return como(ator,request(app).put('/api/gestao/versoes/'+id+'/designacao'))
+    .send({vinculoId,esperada,motivo:'Atribuição de ensaio'});
+}
+it('limita a projeção e verifica conta, vínculo, papel e escola no envio',async()=>{
+  const id=await submeterVersao();
+  const q=(await titular(A,Q2)).id;
+  const fila=(await como(DA,request(app).get(rotaFila)).expect(200)).body.data;
+  expect(Object.keys(fila.find((v:{id:string})=>v.id===id)).sort()).toEqual(['id','atividadeId','numero','enviadaEm','titulo','status','esperada','revisor'].sort());
+  const equipe=()=>como(DA,request(app).get(rotaElegiveis));
+  const opcoes=(await equipe().expect(200)).body.data;
+  expect(Object.keys(opcoes.find((v:{id:string})=>v.id===q)).sort()).toEqual(['id','nome']);
+  await como(P,request(app).get(rotaElegiveis)).expect(403);
+  await atribuir(id,DA,(await titular(B,QB)).id,null).expect(404);
+  await atribuir(id,DA,(await titular(A,P2)).id,null).expect(404);
+  await db.usuario.update({where:{id:Q2},data:{ativo:false}});
+  try {
+    expect((await equipe()).body.data.some((v:{id:string})=>v.id===q)).toBe(false);
+    await atribuir(id,DA,q,null).expect(404);
+  } finally {await db.usuario.update({where:{id:Q2},data:{ativo:true}});}
+  expect(await db.designacoes_curadoria.count({where:{versao_id:id}})).toBe(0);
+});
+it('serializa confirmações concorrentes de dois administradores sem sobrescrita',async()=>{
+  const id=await submeterVersao();
+  const [um,dois]=await Promise.all([titular(A,Q),titular(A,Q2)]);
+    for(const esperada of [null,'substituir']){
+      const lido=await observada(id);
+      if(esperada===null) expect(lido).toBeNull(); else expect(lido).not.toBeNull();
+      const [a,b]=await Promise.all([atribuir(id,DA,um.id,lido),atribuir(id,outroAdmin,dois.id,lido)]);
+      expect([a.status,b.status].sort()).toEqual([204,409]);
+      await atribuir(id,DA,um.id,lido).expect(409);
+      expect(await db.designacoes_curadoria.count({where:{versao_id:id,fim_em:null}})).toBe(1);
+    }
+    expect(await db.designacoes_curadoria.count({where:{versao_id:id}})).toBe(2);
+    expect(await db.eventos_gestao.count({where:{chave_recurso:id,operacao:'designar'}})).toBe(2);
+
+});
+it('encerra vínculo concorrente sem reativar designação anterior',async()=>{
+  const id=await submeterVersao(), q=(await titular(A,Q2)).id;
+  const [a,encerrar]=await Promise.all([atribuir(id,DA,q,null),como(DA,request(app).patch('/api/gestao/vinculos/'+q+'/encerrar')).send({motivo:'Fim do vínculo fictício'})]);
+  expect(encerrar.status).toBe(204);
+  expect([204,404]).toContain(a.status);
+  await atribuir(id,DA,q,await observada(id)).expect(404);
+  expect(await db.designacoes_curadoria.count({where:{versao_id:id,fim_em:null}})).toBe(0);
+  if(a.status===204){expect(await observada(id)).not.toBeNull();await atribuir(id,DA,(await titular(A,Q)).id,null).expect(409);}
+});
