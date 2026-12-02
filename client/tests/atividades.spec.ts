@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   limparAtividadeTeste,
-  conferirPersistencia,
+  conferirPersistencia, prepararRevisorAdicional, limparRevisorAdicional,
   limparSessoesTeste,
 } from '../../server/scripts/atividades-e2e.mjs';
 
@@ -28,6 +28,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       );
     }
   });
+  const auxiliar = await prepararRevisorAdicional();
   const resposta = 'As duas imagens têm formas semelhantes.';
   const comentario = 'Separar as etapas ajudou na comparação.';
   async function entrar(perfil: string) {
@@ -35,12 +36,11 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.getByLabel('E-mail', { exact: true }).fill(`${perfil}@omnia.example`);
     await page.getByLabel('Senha', { exact: true }).fill(senha!);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/${perfil}/`));
+    await expect(page).toHaveURL(perfil==='admin' ? /\/administracao$/ : new RegExp(`/${perfil}/`));
   }
   async function sair() {
-    await page.request.post('http://localhost:3000/api/auth/browser/logout', {
-      headers: { Origin: 'http://localhost:5173' },
-    });
+    await page.getByRole('button',{name:'Sair',exact:true}).click();
+    await expect(page).toHaveURL(/login$/);
   }
   try {
     await entrar('professor');
@@ -75,29 +75,68 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     ).toBeVisible();
     await sair();
     const apiBase = 'http://localhost:3000/api';
-    const sessao = await page.request.post(apiBase + '/auth/login', {
-      data: { email: 'admin@omnia.example', senha },
-    });
-    expect(sessao.status()).toBe(200);
-    const { token } = (await sessao.json()).data;
-    const headers: Record<string, string> = { Authorization: 'Bearer ' + token };
-    try {
-      const escolas = await page.request.get(apiBase + '/auth/instituicoes', { headers });
-      headers['X-Instituicao-Id'] = (await escolas.json()).data[0].id;
-      const fila = await page.request.get(apiBase + '/gestao/versoes-pendentes', { headers });
-      const versao = (await fila.json()).data.find((v: { atividadeId: string }) => v.atividadeId === id);
-      const equipe = await page.request.get(apiBase + '/gestao/vinculos', { headers });
-      const revisor = (await equipe.json()).data.find((v: { papel: string }) => v.papel === 'psicologo');
-      const designacao = await page.request.put(apiBase + '/gestao/versoes/' + versao.id + '/designacao', {
-        headers,
-        data: { vinculoId: revisor.id, motivo: 'Designação de teste' },
-      });
-      expect(designacao.status()).toBe(204);
-    } finally {
-      await page.request.post(apiBase + '/auth/logout', { headers });
+    await entrar('admin');
+    const ficha=page.getByRole('article').filter({hasText:titulo});
+    await ficha.getByRole('button',{name:'Designar revisor'}).click();
+    const seletor=ficha.getByLabel('Psicólogo elegível');
+    await expect(seletor).toBeFocused();
+    await ficha.getByRole('button',{name:'Cancelar'}).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading',{name:'Painel administrativo'})).toBeFocused();
+    await ficha.getByRole('button',{name:'Designar revisor'}).focus();
+    await page.keyboard.press('Enter');
+    await expect(seletor).toBeFocused();
+    await seletor.selectOption({label:'Demo psicologo'});
+    await ficha.getByLabel('Motivo da designação').fill('Revisão do ensaio');
+    const tamanho=page.viewportSize()!;
+    await page.setViewportSize({width:320,height:800});
+    for(const tema of [/^Escuro/,/^Alto contraste/,/^Claro/]){
+      await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
+      const dialog=page.getByRole('dialog');
+      await dialog.getByRole('button',{name:tema}).click();
+      await dialog.getByRole('button',{name:'Muito grande',exact:true}).click();
+      await page.keyboard.press('Escape');
+      const estilo=await page.addStyleTag({content:'*{letter-spacing:.12em!important;word-spacing:.16em!important;line-height:1.5!important}p{margin-bottom:2em!important}'});
+      await auditarAxe(page,'admin: confirmação '+tema.source);
+      const medidas = await page.evaluate(() => ({ largura: document.documentElement.scrollWidth, excedentes: [...document.querySelectorAll("body *")].filter(el => el.getBoundingClientRect().right > 320).slice(-20).map(el => [el.tagName, el.className, el.getBoundingClientRect().width]) }));
+      expect(medidas.largura, JSON.stringify(medidas.excedentes)).toBeLessThanOrEqual(320);
+      await estilo.evaluate(el=>el.remove());
     }
+    await page.setViewportSize(tamanho);
+    const outraAba=await page.context().newPage();
+    await outraAba.goto('/administracao');
+    const outraFicha=outraAba.getByRole('article').filter({hasText:titulo});
+    await outraFicha.getByRole('button',{name:'Designar revisor'}).click();
+    await outraFicha.getByLabel('Psicólogo elegível').selectOption({label:'Revisor auxiliar fictício'});
+    await outraFicha.getByLabel('Motivo da designação').fill('Confirmado em outra aba');
+    await outraFicha.getByRole('button',{name:'Confirmar designação'}).click();
+    await expect(outraFicha.getByText(/Revisor atual/)).toBeVisible();
+    await outraAba.close();
+    await ficha.getByRole('button',{name:'Confirmar designação'}).click();
+    await expect(page.getByRole('alert')).toContainText('designação mudou');
+    await expect(ficha.getByText(/Revisor atual/)).toBeVisible();
+    await auditarAxe(page,'admin: conflito e fila atualizada');
+    await ficha.getByRole('button',{name:'Substituir revisor'}).click();
+    await seletor.selectOption({label:'Demo psicologo'});
+    await ficha.getByLabel('Motivo da designação').fill('Substituição confirmada após releitura');
+    await ficha.getByRole('button',{name:'Confirmar designação'}).click();
+    await expect(page.getByRole('status')).toContainText('Designação confirmada');
+    await expect(ficha.getByText('Revisor atual: Demo psicologo')).toBeVisible();
+    let liberar!: () => void;
+    const pausa = new Promise<void>(resolve => { liberar = resolve; });
+    await page.route('**/gestao/versoes-pendentes', async route => {
+      const resposta = await route.fetch();
+      await pausa;
+      await route.fulfill({response:resposta}).catch(() => undefined);
+    }, {times:1});
+    const pendente = page.waitForRequest(req=>req.url().endsWith('/gestao/versoes-pendentes'));
+    await page.getByRole('button',{name:'Atualizar fila'}).click();
+    await pendente;
+    try { await sair(); } finally { liberar(); }
+    await expect(ficha).toHaveCount(0);
     await entrar('psicologo');
-    await page.goto(`/psicologo/curadoria/${id}`);
+    await page.goto('/psicologo/curadoria');
+    await page.getByRole('article').filter({hasText:titulo}).getByRole('link',{name:'Revisar Atividade'}).click();
     await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible();
     await auditarAxe(page, 'revisão');
     for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
@@ -171,7 +210,8 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.keyboard.press('Escape');
     const estilo = await page.addStyleTag({content:'*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'});
     await expect(repetir).toBeVisible();
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const medidas = await page.evaluate(() => ({ largura: document.documentElement.scrollWidth, excedentes: [...document.querySelectorAll("body *")].filter(el => el.getBoundingClientRect().right > 320).slice(-20).map(el => [el.tagName, el.className, el.getBoundingClientRect().width]) }));
+      expect(medidas.largura, JSON.stringify(medidas.excedentes)).toBeLessThanOrEqual(320);
     await auditarAxe(page,'núcleo: falha de salvamento');
     await estilo.evaluate(node=>node.remove());
     await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
@@ -283,7 +323,9 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     const professor = await page.request.post(apiBase + '/auth/login', {
       data: { email: 'professor@omnia.example', senha },
     });
-    const credenciais = { ...headers, Authorization: 'Bearer ' + (await professor.json()).data.token };
+    const authProfessor = { Authorization: 'Bearer ' + (await professor.json()).data.token };
+    const escolas = await page.request.get(apiBase+'/auth/instituicoes',{headers:authProfessor});
+    const credenciais = {...authProfessor,'X-Instituicao-Id':(await escolas.json()).data[0].id};
     try {
       const segunda = await page.request.post(apiBase + '/aplicacoes', {
         headers: credenciais,
@@ -324,6 +366,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       if (id) await limparAtividadeTeste(id, titulo);
     } finally {
       await limparSessoesTeste([...hashes]);
+      await limparRevisorAdicional(auxiliar);
     }
   }
 });

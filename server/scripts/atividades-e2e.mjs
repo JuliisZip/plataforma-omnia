@@ -1,5 +1,6 @@
 // Limpeza restrita aos registros criados pelo teste de interface.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -120,4 +121,30 @@ export async function limparAtividadeTeste(id, titulo) {
   } finally {
     await db.$disconnect();
   }
+}
+
+export async function prepararRevisorAdicional() {
+  const db = bancoLocal();
+  try {
+    return await db.$transaction(async tx => {
+      const origem = await tx.vinculos_institucionais.findFirstOrThrow({
+        where: {usuarios_vinculos_institucionais_usuario_id_papelTousuarios:{email:'psicologo@omnia.example'},fim_em:null},
+        select: {instituicao_id:true},
+      });
+      const conta = await tx.usuario.create({data:{
+        nome:'Revisor auxiliar fictício',email:randomUUID()+'@example.test',senhaHash:'sem login de ensaio',perfil:'psicologo',
+      }});
+      const vinculo = await tx.vinculos_institucionais.create({data:{
+        instituicao_id:origem.instituicao_id,usuario_id:conta.id,papel:'psicologo',confirmado_em:new Date(),referencia_fonte:'fixture administrativa',
+      }});
+      return {pessoa:conta.id,vinculo:vinculo.id};
+    });
+  } finally {await db.$disconnect();}
+}
+export async function limparRevisorAdicional(revisor) {
+  const db=bancoLocal();
+  try {await db.$transaction([
+    db.vinculos_institucionais.delete({where:{id:revisor.vinculo}}),
+    db.usuario.delete({where:{id:revisor.pessoa}}),
+  ]);} finally {await db.$disconnect();}
 }
