@@ -28,3 +28,7 @@ Vincular cada trecho aprovado a uma linha acima e a um caso de aceite no [plano]
 ### Fase 2 — recuperação em português
 
 Decisão de produto autorizada e ainda sujeita ao confronto com o memorial. O diagnóstico, o DER físico proposto e o protocolo técnico preliminar estão em [recuperação inteligente](recuperacao-inteligente-nlp-fase2.md). A implementação e os resultados do ensaio técnico estão no relatório. A validação por avaliadores humanos e a certificação independente permanecem pendentes.
+
+### Fase 3 — designação institucional pela interface
+
+A autorização de produto abrange fila de versões em análise, seleção do psicólogo elegível e confirmação da designação ou substituição. A rastreabilidade da implementação, testes e pendências está no [relatório administrativo](interface-administrativa-mvp-fase3.md). O enquadramento acadêmico formal continua sujeito ao memorial original.
