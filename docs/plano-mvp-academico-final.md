@@ -45,3 +45,7 @@ A proposta reutiliza React, Express e PostgreSQL. Mudanças de DER são futuras,
 ## Ordem e portão de aprovação
 
 Esta revisão substitui o alcance institucional anterior. Entregar primeiro a Biblioteca Colaborativa Global, depois a recuperação em português e por fim a interface administrativa mínima. A designação durante os primeiros ensaios pode utilizar o backend institucional existente. O [DER e SQL revisados](crowdsourcing-institucional-fase1.md) aguardam autorização específica. Estudo autônomo começa por leitura; prática persistida exige desenho e autorização independentes.
+
+## Fase 4 — Gerenciamento de materiais e anexos
+
+A homologação identificou que o professor ainda não consegue anexar materiais. Após conclusão e certificação independente da fase administrativa, a proposta inclui upload opcional por versão, consulta na curadoria e execução escolar e concessões explícitas por arquivo na biblioteca global. O DER, a minuta da 11ª migração, os direitos, as dependências, a estratégia de armazenamento privado e os critérios de aceite aguardam aprovação específica. [Proposta técnica](proposta-gerenciamento-anexos-fase4.md).
