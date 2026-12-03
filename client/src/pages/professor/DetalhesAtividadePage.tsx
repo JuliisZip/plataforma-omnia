@@ -591,8 +591,8 @@ export function DetalhesAtividadePage() {
             {['rascunho', 'validada', 'recusada'].includes(atividade.status) && <button className="min-h-11 rounded border px-4 text-indigo-700" onClick={() => navigate(`/professor/atividades/${atividade.id}/editar`)}>Editar atividade</button>}
           </div>
           {atividade.origem&&<p className="p-4">Material original: {atividade.origem.credito} · {atividade.origem.origem_publica} · versão {atividade.origem.versao_numero}. Adaptação: {atividade.origem.adaptador}.</p>}
-          {atividade.status==='validada'&&!atividade.origem&&<PublicarMaterial key={atividade.versaoId} atividade={atividade}/>}
-          <VersoesAtividade key={atividade.versaoId} id={atividade.id} />
+          {atividade.status==='validada'&&!atividade.origem&&<PublicarMaterial key={`publicar-${atividade.versaoId}`} atividade={atividade}/>}
+          <VersoesAtividade key={`versoes-${atividade.versaoId}`} id={atividade.id} />
           <header className="border-b border-gray-200 p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
               <div className="min-w-0">
