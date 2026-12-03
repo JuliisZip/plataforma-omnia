@@ -192,6 +192,7 @@ export function BibliotecaPage() {
     return () => { window.clearTimeout(timer); control.abort(); };
   }, [busca, nivel, disciplina, favoritos, pagina, revisao]);
   async function marcar(f: Ficha) {
+    if (ocupado) return;
     setOcupado(true);
     try {
       await api[f.favorito ? 'delete' : 'put'](base + '/favoritos/' + f.id);
@@ -345,7 +346,7 @@ export function BibliotecaPage() {
           <button
             className={botao}
             aria-pressed={f.favorito}
-            disabled={ocupado}
+            aria-disabled={ocupado || undefined}
             onClick={() => void marcar(f)}
           >
             Favorito
