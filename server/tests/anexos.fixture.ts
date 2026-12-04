@@ -38,6 +38,26 @@ export const pausa = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms
 export const TX = { maxWait: 15000, timeout: 30000 };
 export const hashDe = (texto: string) => createHash('sha256').update(texto).digest();
 
+// Limpeza de dados de teste que incluem tabelas históricas (biblioteca e anexos). Só em banco cujo nome termina em _test.
+// As tabelas históricas têm gatilhos que impedem DELETE; elas são removidas numa transação própria com
+// session_replication_role = replica (exige superusuário, como o papel usado nos testes locais). O restante
+// segue o caminho normal (limparEscola e exclusão dos usuários), que depende das ações em cascata das FKs.
+export async function limparEscolas(escolas: string[], usuarios: string[]) {
+  if (!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test'))
+    throw new Error('Limpeza com session_replication_role só é permitida em banco terminado em _test.');
+  await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+    await tx.$executeRawUnsafe('DELETE FROM biblioteca_favoritos WHERE publicacao_id IN (SELECT id FROM biblioteca_publicacoes WHERE escola_origem = ANY($1::uuid[]))', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM anexo_proveniencias WHERE escola_destino = ANY($1::uuid[])', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM biblioteca_anexo_direitos WHERE escola_origem = ANY($1::uuid[])', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM versao_anexos WHERE instituicao_id = ANY($1::uuid[])', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM biblioteca_origens WHERE escola_destino = ANY($1::uuid[])', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM biblioteca_publicacoes WHERE escola_origem = ANY($1::uuid[])', escolas);
+    await tx.$executeRawUnsafe('DELETE FROM anexo_objetos WHERE instituicao_id = ANY($1::uuid[])', escolas);
+  }, TX);
+  for (const escola of escolas) await limparEscola(escola);
+  await db.usuario.deleteMany({ where: { id: { in: usuarios } } });
+}
 export class Escola {
   private constructor(
     readonly id: string,
@@ -56,21 +76,8 @@ export class Escola {
     return new Escola(id, prof, vinculo.id);
   }
 
-  // As tabelas de anexos são históricas (G1, G2, G4 e G5 impedem DELETE e TRUNCATE). A limpeza roda
-  // somente no banco de teste, em transação própria, com session_replication_role = replica
-  // (exige superusuário, como o papel usado nos testes locais).
   async limpar() {
-    await db.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
-      await tx.$executeRawUnsafe('DELETE FROM anexo_proveniencias WHERE escola_destino = $1::uuid', this.id);
-      await tx.$executeRawUnsafe('DELETE FROM biblioteca_anexo_direitos WHERE escola_origem = $1::uuid', this.id);
-      await tx.$executeRawUnsafe('DELETE FROM versao_anexos WHERE instituicao_id = $1::uuid', this.id);
-      await tx.$executeRawUnsafe('DELETE FROM biblioteca_origens WHERE escola_destino = $1::uuid', this.id);
-      await tx.$executeRawUnsafe('DELETE FROM biblioteca_publicacoes WHERE escola_origem = $1::uuid', this.id);
-      await tx.$executeRawUnsafe('DELETE FROM anexo_objetos WHERE instituicao_id = $1::uuid', this.id);
-    }, TX);
-    await limparEscola(this.id);
-    await db.usuario.deleteMany({ where: { id: this.prof } });
+    await limparEscolas([this.id], [this.prof]);
   }
 
   async atividade(titulo = 'Atividade de anexos'): Promise<{ a: string; v: string }> {

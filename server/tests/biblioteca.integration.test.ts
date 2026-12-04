@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import { beforeAll, it, expect } from 'vitest';
+import { afterAll, beforeAll, it, expect } from 'vitest';
 import { createApp } from '../src/app.js';
 import { db } from '../src/shared/database.js';
 import { login } from '../src/modules/auth/auth.service.js';
 import { escolaFixture, titular, designar } from './escola.fixture.js';
+import { limparEscolas } from './anexos.fixture.js';
 
 const url = new URL(process.env.DATABASE_URL!);
 if (!['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.endsWith('_test'))
@@ -95,6 +96,10 @@ beforeAll(async () => {
   atividade = r.body.data.id;
   versao = r.body.data.versaoId;
 });
+// Remove tudo o que a suíte criou (as tabelas da biblioteca são históricas e exigem a limpeza com replica).
+afterAll(async () => {
+  await limparEscolas([A, B], [profA, profB, psi, aluno]);
+}, 60000);
 it('exige parecer, consentimento e direito de adaptação', async () => {
   await publicar(false).expect(409);
   await aprovar(profA, A, atividade, versao);
