@@ -8,7 +8,7 @@ export interface CriarAtividadeRascunhoPayload {
 }
 // Compatibilidade das telas até o módulo de aplicações. Nenhuma publicação fictícia é criada.
 export interface AplicacaoAtividadeSalvaMock {
-  id: string; atividadeId: string; turmaId: string; tipoDestinatario: TipoDestinatario;
+  id: string; atividadeId: string; versaoId: string; turmaId: string; tipoDestinatario: TipoDestinatario;
   alunosIds: string[]; dataInicio: string; dataEncerramento: string; observacoes?: string;
   enviarNotificacao: boolean; aplicadaEm: string; professorNome: string;
 }
@@ -30,9 +30,10 @@ export async function getAtividadeById(id: string): Promise<AtividadeDetalhada> 
 export async function getVersoesAtividade(id: string): Promise<AtividadeDetalhada[]> {
   return (await api.get(`/atividades/${id}/versoes`)).data.data;
 }
-export async function getAplicacaoAtividade(_id: string): Promise<AplicacaoAtividadeSalvaMock | null> {
-  const rows = (await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes',{params:{atividadeId:_id}})).data.data;
-  return rows.find(row => row.atividadeId === _id) ?? null;
+// Todas as distribuições da atividade, da mais recente para a mais antiga (ordem devolvida pelo servidor).
+export async function getAplicacoesAtividade(id: string): Promise<AplicacaoAtividadeSalvaMock[]> {
+  const rows = (await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes',{params:{atividadeId:id}})).data.data;
+  return rows.filter(row => row.atividadeId === id);
 }
 export async function getIdsAtividadesPublicadas(): Promise<string[]> { return [...new Set((await api.get<{data: AplicacaoAtividadeSalvaMock[]}>('/aplicacoes')).data.data.map(row => row.atividadeId))]; }
 export async function getAtividadesPublicadas(): Promise<Atividade[]> {

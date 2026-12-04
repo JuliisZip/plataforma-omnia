@@ -44,8 +44,9 @@ import {
 
 import {
   enviarAtividadeParaCuradoria,
-  getAplicacaoAtividade,
+  getAplicacoesAtividade,
   getAtividadeById,
+  getVersoesAtividade,
 } from "../../services/atividadeService";
 
 import {
@@ -183,20 +184,29 @@ export function DetalhesAtividadePage() {
     >(null);
 
   const [
-    aplicacao,
-    setAplicacao,
+    aplicacoes,
+    setAplicacoes,
   ] =
     useState<
-      AplicacaoAtividadeSalvaMock | null
-    >(null);
+      AplicacaoAtividadeSalvaMock[]
+    >([]);
 
   const [
-    turmaPublicacao,
-    setTurmaPublicacao,
+    turmasPublicacao,
+    setTurmasPublicacao,
   ] =
     useState<
-      Turma | null
-    >(null);
+      Record<string, Turma | null>
+    >({});
+
+  // Número da versão distribuída em cada aplicação, indexado pelo ID da versão.
+  const [
+    numerosVersao,
+    setNumerosVersao,
+  ] =
+    useState<
+      Record<string, number>
+    >({});
 
   const [
     validacoesAtividade,
@@ -257,45 +267,77 @@ export function DetalhesAtividadePage() {
         try {
           const [
             resultado,
-            aplicacaoEncontrada,
+            aplicacoesEncontradas,
           ] =
             await Promise.all([
               getAtividadeById(id),
-              getAplicacaoAtividade(id),
+              getAplicacoesAtividade(id),
             ]);
 
           setAtividade(
             resultado,
           );
 
-          setAplicacao(
-            aplicacaoEncontrada,
+          setAplicacoes(
+            aplicacoesEncontradas,
           );
 
           setIsFavorita((await getAtividadesFavoritas()).includes(id));
 
+          // Uma consulta por turma distinta; a falha em uma turma não impede as demais.
+          const turmas: Record<string, Turma | null> = {};
+
+          for (const turmaId of new Set(
+            aplicacoesEncontradas.map(
+              (aplicacao) =>
+                aplicacao.turmaId,
+            ),
+          )) {
+            try {
+              turmas[turmaId] =
+                await getTurmaPorId(
+                  turmaId,
+                );
+            } catch {
+              turmas[turmaId] =
+                null;
+            }
+          }
+
+          setTurmasPublicacao(
+            turmas,
+          );
+
+          // A versão atual já vem nos detalhes; o histórico só é consultado se alguma
+          // distribuição usou uma versão anterior. Sem ele, o número da versão é omitido.
+          const numeros: Record<string, number> = {};
+
+          if (resultado.versaoId && resultado.numeroVersao) {
+            numeros[resultado.versaoId] =
+              resultado.numeroVersao;
+          }
+
           if (
-            aplicacaoEncontrada
+            aplicacoesEncontradas.some(
+              (aplicacao) =>
+                !(aplicacao.versaoId in numeros),
+            )
           ) {
             try {
-              const turma =
-                await getTurmaPorId(
-                  aplicacaoEncontrada.turmaId,
-                );
-
-              setTurmaPublicacao(
-                turma,
-              );
+              for (const versao of await getVersoesAtividade(id)) {
+                if (versao.versaoId && versao.numeroVersao) {
+                  numeros[versao.versaoId] =
+                    versao.numeroVersao;
+                }
+              }
             } catch {
-              setTurmaPublicacao(
-                null,
-              );
+              // Mantém apenas o número da versão atual.
             }
-          } else {
-            setTurmaPublicacao(
-              null,
-            );
           }
+
+          setNumerosVersao(
+            numeros,
+          );
 
           try {
             const historico =
@@ -359,7 +401,6 @@ export function DetalhesAtividadePage() {
   function handleAplicar() {
     if (
       !atividade ||
-      aplicacao ||
       atividade.status !==
         "validada"
     ) {
@@ -497,7 +538,7 @@ export function DetalhesAtividadePage() {
     );
   }
 
-  const podeAplicar = atividade.status === 'validada' && !aplicacao;
+  const podeAplicar = atividade.status === 'validada';
 
   const temHistoricoCuradoria =
     validacoesAtividade.length >
@@ -529,18 +570,26 @@ export function DetalhesAtividadePage() {
       ?.validadoEm ??
     atividade.validadaEm;
 
-  const alunosPublicacao =
-    aplicacao?.tipoDestinatario ===
-      "alunos_especificos" &&
-    turmaPublicacao
-      ? turmaPublicacao.alunos.filter(
+  const turmaDe = (
+    aplicacao: AplicacaoAtividadeSalvaMock,
+  ) =>
+    turmasPublicacao[
+      aplicacao.turmaId
+    ] ?? null;
+
+  const alunosDe = (
+    aplicacao: AplicacaoAtividadeSalvaMock,
+  ) =>
+    aplicacao.tipoDestinatario ===
+    "alunos_especificos"
+      ? (turmaDe(aplicacao)?.alunos.filter(
           (
             aluno,
           ) =>
             aplicacao.alunosIds.includes(
               aluno.id,
             ),
-        )
+        ) ?? [])
       : [];
 
   return (
@@ -609,9 +658,9 @@ export function DetalhesAtividadePage() {
                     }
                   />
 
-                  {aplicacao && (
+                  {aplicacoes.length > 0 && (
                     <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
-                      Publicada
+                      Distribuída
                     </span>
                   )}
                 </div>
@@ -1067,240 +1116,264 @@ export function DetalhesAtividadePage() {
           </div>
 
           <footer className="border-t border-gray-200 bg-gray-50 p-6 sm:p-8">
-            {aplicacao ? (
-              <div className="space-y-6">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-600">
-                      Publicação
-                    </p>
-
-                    <h2 className="mt-1 text-xl font-bold text-gray-900">
-                      Atividade publicada
-                    </h2>
-
-                    <p className="mt-1 text-sm text-gray-600">
-                      Esta atividade já foi disponibilizada aos alunos.
-                    </p>
-                  </div>
-
-                  <span className="w-fit rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-700">
-                    ✓ Publicada
-                  </span>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-lg border border-gray-200 bg-white p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Publicada em
-                    </p>
-
-                    <p className="mt-2 font-semibold text-gray-900">
-                      {formatarDataHora(
-                        aplicacao.aplicadaEm,
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 bg-white p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Turma
-                    </p>
-
-                    <p className="mt-2 font-semibold text-gray-900">
-                      {turmaPublicacao
-                        ?.nome ??
-                        "Turma não localizada"}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 bg-white p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Início
-                    </p>
-
-                    <p className="mt-2 font-semibold text-gray-900">
-                      {formatarDataHoraFormulario(
-                        aplicacao.dataInicio,
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 bg-white p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Encerramento
-                    </p>
-
-                    <p className="mt-2 font-semibold text-gray-900">
-                      {formatarDataHoraFormulario(
-                        aplicacao.dataEncerramento,
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-gray-200 bg-white p-5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Destinatários
+            {aplicacoes.length > 0 && (
+              <section
+                aria-labelledby="titulo-distribuicoes"
+                className="mb-6 space-y-4"
+              >
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-indigo-600">
+                    Distribuições
                   </p>
 
-                  {aplicacao.tipoDestinatario ===
-                  "turma_completa" ? (
-                    <p className="mt-2 font-semibold text-gray-900">
-                      Turma inteira
-                      {turmaPublicacao
-                        ? ` — ${turmaPublicacao.alunos.length} alunos`
-                        : ""}
-                    </p>
-                  ) : alunosPublicacao.length >
-                    0 ? (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {alunosPublicacao.map(
-                        (
-                          aluno,
-                        ) => (
-                          <span
-                            key={
-                              aluno.id
-                            }
-                            className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700"
-                          >
-                            {
-                              aluno.nome
-                            }
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-gray-600">
-                      Alunos específicos
-                    </p>
-                  )}
+                  <h2
+                    id="titulo-distribuicoes"
+                    className="mt-1 text-xl font-bold text-gray-900"
+                  >
+                    {aplicacoes.length === 1
+                      ? "Atividade distribuída 1 vez"
+                      : `Atividade distribuída ${aplicacoes.length} vezes`}
+                  </h2>
+
+                  <p className="mt-1 text-sm text-gray-600">
+                    Da distribuição mais recente para a mais antiga.
+                  </p>
                 </div>
 
-                {aplicacao.observacoes && (
-                  <div className="rounded-lg border border-gray-200 bg-white p-5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Orientações enviadas
-                    </p>
+                <ol className="space-y-4">
+                  {aplicacoes.map(
+                    (
+                      aplicacao,
+                      indice,
+                    ) => {
+                      const turma =
+                        turmaDe(
+                          aplicacao,
+                        );
 
-                    <p className="mt-2 leading-6 text-gray-700">
-                      {
-                        aplicacao.observacoes
-                      }
-                    </p>
-                  </div>
-                )}
+                      const alunos =
+                        alunosDe(
+                          aplicacao,
+                        );
 
-                <div className="border-t border-gray-200 pt-5">
+                      return (
+                        <li
+                          key={
+                            aplicacao.id
+                          }
+                          aria-labelledby={`distribuicao-${aplicacao.id}`}
+                          className="space-y-3 rounded-lg border border-gray-200 bg-white p-5"
+                        >
+                          <h3
+                            id={`distribuicao-${aplicacao.id}`}
+                            className="font-bold text-gray-900"
+                          >
+                            Distribuição{" "}
+                            {aplicacoes.length -
+                              indice}
+                            :{" "}
+                            {turma?.nome ??
+                              "Turma não localizada"}
+                          </h3>
+
+                          {numerosVersao[
+                            aplicacao.versaoId
+                          ] && (
+                            <p className="text-sm font-semibold text-gray-600">
+                              Versão{" "}
+                              {
+                                numerosVersao[
+                                  aplicacao.versaoId
+                                ]
+                              }
+                            </p>
+                          )}
+
+                          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div>
+                              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Distribuída em
+                              </dt>
+
+                              <dd className="mt-1 font-semibold text-gray-900">
+                                {formatarDataHora(
+                                  aplicacao.aplicadaEm,
+                                )}
+                              </dd>
+                            </div>
+
+                            <div>
+                              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Início
+                              </dt>
+
+                              <dd className="mt-1 font-semibold text-gray-900">
+                                {formatarDataHoraFormulario(
+                                  aplicacao.dataInicio,
+                                )}
+                              </dd>
+                            </div>
+
+                            <div>
+                              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Encerramento
+                              </dt>
+
+                              <dd className="mt-1 font-semibold text-gray-900">
+                                {formatarDataHoraFormulario(
+                                  aplicacao.dataEncerramento,
+                                )}
+                              </dd>
+                            </div>
+
+                            <div>
+                              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Destinatários
+                              </dt>
+
+                              <dd className="mt-1 font-semibold text-gray-900">
+                                {aplicacao.tipoDestinatario ===
+                                "turma_completa"
+                                  ? `Turma inteira${turma ? ` — ${turma.alunos.length} alunos` : ""}`
+                                  : alunos.length >
+                                      0
+                                    ? alunos
+                                        .map(
+                                          (
+                                            aluno,
+                                          ) =>
+                                            aluno.nome,
+                                        )
+                                        .join(
+                                          ", ",
+                                        )
+                                    : "Alunos específicos"}
+                              </dd>
+                            </div>
+                          </dl>
+
+                          {aplicacao.observacoes && (
+                            <p className="leading-6 text-gray-700">
+                              <strong>
+                                Orientações enviadas:
+                              </strong>{" "}
+                              {
+                                aplicacao.observacoes
+                              }
+                            </p>
+                          )}
+                        </li>
+                      );
+                    },
+                  )}
+                </ol>
+              </section>
+            )}
+
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={
+                  handleFavoritar
+                }
+                aria-pressed={
+                  isFavorita
+                }
+                className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              >
+                {isFavorita
+                  ? "★ Salva nos Favoritos"
+                  : "☆ Salvar nos Favoritos"}
+              </button>
+
+              {atividade.status ===
+              "rascunho" ? (
+                <div className="text-right">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleEnviarCuradoria();
+                    }}
+                    disabled={
+                      enviandoCuradoria
+                    }
+                    className="min-h-11 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {enviandoCuradoria
+                      ? "Enviando..."
+                      : "Enviar para Curadoria"}
+                  </button>
+
+                  <p className="mt-2 max-w-xs text-sm text-gray-500">
+                    A atividade será encaminhada para a primeira análise.
+                  </p>
+                </div>
+              ) : atividade.status ===
+                "em_analise" ? (
+                <div className="text-right">
+                  <span className="inline-flex min-h-11 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-3 font-semibold text-indigo-700">
+                    Aguardando Curadoria
+                  </span>
+
+                  <p className="mt-2 max-w-xs text-sm text-gray-500">
+                    A atividade já foi enviada e está aguardando análise.
+                  </p>
+                </div>
+              ) : (
+                <div>
                   <button
                     type="button"
                     onClick={
-                      handleFavoritar
+                      handleAplicar
                     }
-                    aria-pressed={
-                      isFavorita
+                    disabled={
+                      !podeAplicar
                     }
-                    className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                  >
-                    {isFavorita
-                      ? "★ Salva nos Favoritos"
-                      : "☆ Salvar nos Favoritos"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <button
-                  type="button"
-                  onClick={
-                    handleFavoritar
-                  }
-                  aria-pressed={
-                    isFavorita
-                  }
-                  className="min-h-11 rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                >
-                  {isFavorita
-                    ? "★ Salva nos Favoritos"
-                    : "☆ Salvar nos Favoritos"}
-                </button>
+                    aria-describedby={
+                      aplicacoes.length > 0
+                        ? "ajuda-aplicar"
+                        : undefined
+                    }
+                    className={[
+                      "min-h-11 rounded-lg px-6 py-3",
+                      "font-semibold transition",
+                      "focus:outline-none focus:ring-2",
+                      "focus:ring-indigo-500 focus:ring-offset-2",
 
-                {atividade.status ===
-                "rascunho" ? (
-                  <div className="text-right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleEnviarCuradoria();
-                      }}
-                      disabled={
-                        enviandoCuradoria
-                      }
-                      className="min-h-11 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {enviandoCuradoria
-                        ? "Enviando..."
-                        : "Enviar para Curadoria"}
-                    </button>
-
-                    <p className="mt-2 max-w-xs text-sm text-gray-500">
-                      A atividade será encaminhada para a primeira análise.
-                    </p>
-                  </div>
-                ) : atividade.status ===
-                  "em_analise" ? (
-                  <div className="text-right">
-                    <span className="inline-flex min-h-11 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-3 font-semibold text-indigo-700">
-                      Aguardando Curadoria
-                    </span>
-
-                    <p className="mt-2 max-w-xs text-sm text-gray-500">
-                      A atividade já foi enviada e está aguardando análise.
-                    </p>
-                  </div>
-                ) : (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={
-                        handleAplicar
-                      }
-                      disabled={
-                        !podeAplicar
-                      }
-                      className={[
-                        "min-h-11 rounded-lg px-6 py-3",
-                        "font-semibold transition",
-                        "focus:outline-none focus:ring-2",
-                        "focus:ring-indigo-500 focus:ring-offset-2",
-
-                        podeAplicar
-                          ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                          : "cursor-not-allowed bg-gray-200 text-gray-500",
-                      ].join(
-                        " ",
-                      )}
-                    >
-                      Aplicar Atividade
-                    </button>
-
-                    {!podeAplicar && (
-                      <p className="mt-2 max-w-xs text-sm text-gray-500">
-                        {atividade.status ===
-                        "recusada"
-                          ? "Esta atividade foi recusada pela curadoria e não pode ser aplicada."
-                          : atividade.status ===
-                              "ajustes_solicitados"
-                            ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
-                            : "A atividade precisa ser validada antes da distribuição."}
-                      </p>
+                      podeAplicar
+                        ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                        : "cursor-not-allowed bg-gray-200 text-gray-500",
+                    ].join(
+                      " ",
                     )}
-                  </div>
-                )}
-              </div>
-            )}
+                  >
+                    Aplicar Atividade
+                  </button>
+
+                  {aplicacoes.length > 0 && (
+                    <p
+                      id="ajuda-aplicar"
+                      className="mt-2 max-w-xs text-sm text-gray-500"
+                    >
+                      Esta atividade já foi distribuída. Você pode distribuí-la
+                      novamente para outra turma ou período.
+                    </p>
+                  )}
+
+                  {!podeAplicar && (
+                    <p className="mt-2 max-w-xs text-sm text-gray-500">
+                      {atividade.status ===
+                      "recusada"
+                        ? "Esta atividade foi recusada pela curadoria e não pode ser aplicada."
+                        : atividade.status ===
+                            "ajustes_solicitados"
+                          ? "Esta atividade possui ajustes pendentes e precisa ser corrigida antes de ser aplicada."
+                          : "A atividade precisa ser validada antes da distribuição."}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </footer>
         </article>
       </div>
