@@ -191,6 +191,34 @@ it('serializa repetições, preserva crédito e exige um novo parecer na escola 
     }),
   ).toBe(1);
 });
+it('permite ao autor copiar a própria publicação na própria escola, como rascunho atribuído', async () => {
+  const chave = randomUUID();
+  const resposta = await como(profA, post(biblioteca + '/' + pub + '/copias'), A)
+    .send({ chave, minutos: 20 })
+    .expect(201);
+  const propria = resposta.body.id as string;
+  expect(propria).not.toBe(atividade);
+  // A cópia é uma atividade nova do autor, em rascunho, com o crédito da publicação preservado.
+  const detalhe = (await como(profA, get('atividades/' + propria), A).expect(200)).body.data;
+  expect(detalhe).toMatchObject({
+    status: 'rascunho',
+    numeroVersao: 1,
+    origem: { credito: 'Docente de Ciências', versao_numero: 1, adaptador: 'Pessoa fictícia' },
+  });
+  // A origem é registrada na própria escola e a atividade original não muda.
+  expect(
+    await db.biblioteca_origens.count({
+      where: { atividade_derivada: propria, escola_destino: A, publicacao_id: pub },
+    }),
+  ).toBe(1);
+  const original = (await como(profA, get('atividades/' + atividade), A).expect(200)).body.data;
+  expect(original.status).toBe('validada');
+  // A repetição da mesma operação devolve a mesma cópia, sem criar outra.
+  const repetida = await como(profA, post(biblioteca + '/' + pub + '/copias'), A)
+    .send({ chave, minutos: 20 })
+    .expect(200);
+  expect(repetida.body.id).toBe(propria);
+});
 it('recupera publicações vigentes, separa catálogo e respeita filtros e paginação', async () => {
   const buscar = (busca:string, filtros:object={}) => como(aluno, post('biblioteca/pesquisa')).send({busca,...filtros});
   const internos = (await buscar(nome).expect(200)).body;
