@@ -481,7 +481,14 @@ export function PainelAlunoPage() {
                         }
                       </p>
 
-                      <p>
+                      <p id={`periodo-${atividade.aplicacaoId}`}>
+                        Início:{" "}
+                        {
+                          formatarPrazo(
+                            atividade.dataInicio,
+                          )
+                        }
+                        {" · "}
                         Prazo:{" "}
                         {
                           formatarPrazo(
@@ -497,6 +504,7 @@ export function PainelAlunoPage() {
                         {/* Botão permite consultar a atividade finalizada. */}
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
                               `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
@@ -510,6 +518,7 @@ export function PainelAlunoPage() {
                         {/* Botão abre o feedback para responder ou consultar. */}
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
                               `/aluno/aplicacoes/${atividade.aplicacaoId}/feedback`,
@@ -526,6 +535,7 @@ export function PainelAlunoPage() {
                       <div className="mt-5 flex justify-end">
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
                               `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
