@@ -143,11 +143,14 @@ model AtividadeVersao {
   instituicoes                                                         instituicoes?           @relation(fields: [instituicao_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   parecer                                                              Curadoria?
   designacoes_curadoria                                                designacoes_curadoria[]
+  anexo_proveniencias anexo_proveniencias[]
+  versao_anexos versao_anexos[]
 
   @@unique([atividadeId, numero])
   @@unique([instituicao_id, id])
   @@index([status, enviadaEm])
   @@map("atividade_versoes")
+  @@unique([instituicao_id, atividadeId, id], map: "atividade_versoes_inst_ativ_id_key")
 }
 
 model Curadoria {
@@ -398,6 +401,7 @@ model instituicoes {
   respostas                  RespostaAtividade[]
   turmas                     Turma[]
   vinculos_institucionais    vinculos_institucionais[]
+  anexo_objetos anexo_objetos[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -524,9 +528,11 @@ model biblioteca_origens {
   atividades              Atividade               @relation(fields: [escola_destino, atividade_derivada], references: [instituicao_id, id], onUpdate: NoAction)
   vinculos_institucionais vinculos_institucionais @relation(fields: [escola_destino, vinculo_destino], references: [instituicao_id, id], onUpdate: NoAction)
   biblioteca_publicacoes  biblioteca_publicacoes  @relation(fields: [publicacao_id, direito_copia], references: [id, permite_copia_adaptacao], onUpdate: NoAction)
+  anexo_proveniencias anexo_proveniencias[]
 
   @@unique([escola_destino, vinculo_destino, chave_operacao])
   @@index([publicacao_id], map: "biblioteca_derivacoes")
+  @@unique([atividade_derivada, escola_destino, publicacao_id], map: "biblioteca_origens_deriv_dest_pub_key")
 }
 
 model biblioteca_publicacoes {
@@ -553,9 +559,100 @@ model biblioteca_publicacoes {
   biblioteca_origens      biblioteca_origens[]
   atividade_versoes       AtividadeVersao         @relation(fields: [escola_origem, versao_origem], references: [instituicao_id, id], onUpdate: NoAction)
   vinculos_institucionais vinculos_institucionais @relation(fields: [escola_origem, vinculo_publicador], references: [instituicao_id, id], onUpdate: NoAction)
+  biblioteca_anexo_direitos biblioteca_anexo_direitos[]
 
   @@unique([escola_origem, versao_origem], map: "biblioteca_episodio_aberto", where: raw("(retirada_em IS NULL)"))
   @@unique([escola_origem, vinculo_publicador, chave_operacao])
   @@unique([id, permite_copia_adaptacao])
   @@index([publicada_em(sort: Desc), id], map: "biblioteca_catalogo_global", where: raw("(retirada_em IS NULL)"))
+  @@unique([id, escola_origem, versao_origem], map: "biblioteca_publicacoes_id_origem_key")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model anexo_objetos {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id  String          @db.Uuid
+  mime            String
+  bytes           Int
+  sha256          Bytes
+  estado          String          @default("quarentena")
+  motivo          String?
+  tentativas      Int             @default(0) @db.SmallInt
+  lease_token     String?         @db.Uuid
+  lease_ate       DateTime?       @db.Timestamptz(6)
+  prazo_inspecao  DateTime        @default(dbgenerated("(now() + '24:00:00'::interval)")) @db.Timestamptz(6)
+  criado_em       DateTime        @default(now()) @db.Timestamptz(6)
+  inspecionado_em DateTime?       @db.Timestamptz(6)
+  expurgado_em    DateTime?       @db.Timestamptz(6)
+  instituicoes    instituicoes    @relation(fields: [instituicao_id], references: [id], onUpdate: NoAction)
+  versao_anexos   versao_anexos[]
+
+  @@unique([instituicao_id, id], map: "anexo_objetos_inst_id_key")
+  @@index([instituicao_id], map: "anexo_objetos_cota", where: raw("(estado <> 'expurgado'::text)"))
+  @@index([prazo_inspecao], map: "anexo_objetos_fila", where: raw("(estado = 'quarentena'::text)"))
+  @@index([sha256], map: "anexo_objetos_sha256")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model versao_anexos {
+  id                        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  instituicao_id            String                      @db.Uuid
+  versao_id                 String                      @db.Uuid
+  objeto_id                 String                      @db.Uuid
+  operacao                  String                      @db.Uuid
+  herdado_de                String?                     @db.Uuid
+  slot                      Int                         @db.SmallInt
+  nome                      String
+  alternativo               String?
+  criado_em                 DateTime                    @default(now()) @db.Timestamptz(6)
+  removido_em               DateTime?                   @db.Timestamptz(6)
+  anexo_proveniencias       anexo_proveniencias[]
+  biblioteca_anexo_direitos biblioteca_anexo_direitos[]
+  versao_anexos             versao_anexos?              @relation("versao_anexosToversao_anexos", fields: [instituicao_id, herdado_de, objeto_id], references: [instituicao_id, id, objeto_id], onUpdate: NoAction, map: "versao_anexos_heranca_fkey")
+  other_versao_anexos       versao_anexos[]             @relation("versao_anexosToversao_anexos")
+  anexo_objetos             anexo_objetos               @relation(fields: [instituicao_id, objeto_id], references: [instituicao_id, id], onUpdate: NoAction, map: "versao_anexos_objeto_fkey")
+  atividade_versoes         AtividadeVersao             @relation(fields: [instituicao_id, versao_id], references: [instituicao_id, id], onUpdate: NoAction, map: "versao_anexos_versao_fkey")
+
+  @@unique([instituicao_id, id, objeto_id], map: "versao_anexos_inst_id_objeto_key")
+  @@unique([instituicao_id, versao_id, id], map: "versao_anexos_inst_versao_id_key")
+  @@unique([versao_id, objeto_id], map: "versao_anexos_objeto_ativo", where: raw("(removido_em IS NULL)"))
+  @@unique([versao_id, operacao], map: "versao_anexos_operacao_key")
+  @@unique([versao_id, slot], map: "versao_anexos_slot_ativo", where: raw("(removido_em IS NULL)"))
+  @@index([objeto_id], map: "versao_anexos_objeto")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model biblioteca_anexo_direitos {
+  publicacao_id          String                 @db.Uuid
+  escola_origem          String                 @db.Uuid
+  versao_origem          String                 @db.Uuid
+  anexo_id               String                 @db.Uuid
+  credito                String
+  termos                 String
+  download               Boolean
+  copia                  Boolean
+  autorizado_em          DateTime               @default(now()) @db.Timestamptz(6)
+  anexo_proveniencias    anexo_proveniencias[]
+  versao_anexos          versao_anexos          @relation(fields: [escola_origem, versao_origem, anexo_id], references: [instituicao_id, versao_id, id], onUpdate: NoAction, map: "biblioteca_anexo_direitos_anexo_fkey")
+  biblioteca_publicacoes biblioteca_publicacoes @relation(fields: [publicacao_id, escola_origem, versao_origem], references: [id, escola_origem, versao_origem], onUpdate: NoAction, map: "biblioteca_anexo_direitos_pub_fkey")
+
+  @@id([publicacao_id, anexo_id])
+  @@unique([publicacao_id, anexo_id, copia], map: "biblioteca_anexo_direitos_copia_key")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model anexo_proveniencias {
+  anexo_destino             String                    @id @db.Uuid
+  escola_destino            String                    @db.Uuid
+  atividade_destino         String                    @db.Uuid
+  versao_destino            String                    @db.Uuid
+  publicacao_id             String                    @db.Uuid
+  anexo_origem              String                    @db.Uuid
+  copia                     Boolean                   @default(true)
+  versao_anexos             versao_anexos             @relation(fields: [escola_destino, versao_destino, anexo_destino], references: [instituicao_id, versao_id, id], onUpdate: NoAction, map: "anexo_proveniencias_destino_fkey")
+  biblioteca_anexo_direitos biblioteca_anexo_direitos @relation(fields: [publicacao_id, anexo_origem, copia], references: [publicacao_id, anexo_id, copia], onUpdate: NoAction, map: "anexo_proveniencias_direito_fkey")
+  biblioteca_origens        biblioteca_origens        @relation(fields: [atividade_destino, escola_destino, publicacao_id], references: [atividade_derivada, escola_destino, publicacao_id], onUpdate: NoAction, map: "anexo_proveniencias_origem_atividade_fkey")
+  atividade_versoes         AtividadeVersao           @relation(fields: [escola_destino, atividade_destino, versao_destino], references: [instituicao_id, atividadeId, id], onUpdate: NoAction, map: "anexo_proveniencias_versao_fkey")
+
+  @@index([publicacao_id, anexo_origem], map: "anexo_proveniencias_origem")
 }
