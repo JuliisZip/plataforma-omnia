@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run tests/auth.test.ts tests/validation.test.ts tests/erros-banco.test.ts tests/repeticao.test.ts tests/anexos-config.test.ts",
+    "test": "vitest run tests/auth.test.ts tests/validation.test.ts tests/erros-banco.test.ts tests/repeticao.test.ts tests/anexos-config.test.ts tests/anexos-nome.test.ts tests/anexos-formato.test.ts tests/anexos-armazenamento.test.ts",
     "test:integration": "vitest run tests/auth.integration.test.ts tests/turmas.integration.test.ts tests/atividades.integration.test.ts tests/revogacao.integration.test.ts tests/revogacao-legado.integration.test.ts tests/instituicoes.integration.test.ts tests/biblioteca.integration.test.ts && vitest run tests/anexos.banco.integration.test.ts tests/anexos.concorrencia.integration.test.ts tests/anexos.hash.integration.test.ts tests/anexos.erros.integration.test.ts tests/erros-banco.integration.test.ts tests/repeticao.integration.test.ts tests/travas.integration.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
