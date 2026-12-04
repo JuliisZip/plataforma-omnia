@@ -54,6 +54,7 @@ describe('tratamento central: tabela de códigos de erro da proposta', () => {
     ['OM002', 409, 'VERSAO_DESATUALIZADA'],
     ['OM003', 409, 'ANEXO_IMUTAVEL'],
     ['OM004', 409, 'OBJETO_INDISPONIVEL'],
+    ['OM005', 409, 'HERANCA_INVALIDA'],
     ['OM006', 409, 'OBJETO_HISTORICO'],
     ['OM007', 409, 'OBJETO_IMUTAVEL'],
     ['OM008', 409, 'TRANSICAO_INVALIDA'],
@@ -84,8 +85,8 @@ describe('tratamento central: tabela de códigos de erro da proposta', () => {
     }
   });
 
-  it('OM005, OM012, OM013 e 0A000 viram 500 genérico e registram alerta sem expor detalhes', () => {
-    for (const sqlstate of ['OM005', 'OM012', 'OM013', '0A000']) {
+  it('OM012, OM013 e 0A000 viram 500 genérico e registram alerta sem expor detalhes', () => {
+    for (const sqlstate of ['OM012', 'OM013', '0A000']) {
       const espiao = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
       const r = responder(doPrisma(sqlstate));
       expect([r.status, r.corpo]).toEqual([500, { success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' }]);
@@ -93,6 +94,16 @@ describe('tratamento central: tabela de códigos de erro da proposta', () => {
       expect(espiao.mock.calls[0]![0]).toMatchObject({ alerta: true, sqlstate });
       espiao.mockRestore();
     }
+  });
+
+  it('OM005 é 409 HERANCA_INVALIDA e também registra alerta (só o SQLSTATE) sem expor detalhes', () => {
+    const espiao = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const r = responder(doPrisma('OM005'));
+    expect([r.status, r.corpo.code]).toEqual([409, 'HERANCA_INVALIDA']);
+    expect(espiao).toHaveBeenCalledTimes(1);
+    expect(espiao.mock.calls[0]![0]).toEqual({ alerta: true, sqlstate: 'OM005' });
+    expect(JSON.stringify(r.corpo)).not.toMatch(/OM0|SQLSTATE/);
+    espiao.mockRestore();
   });
 
   it('40P01 vira 503 CONFLITO_TEMPORARIO com Retry-After', () => {

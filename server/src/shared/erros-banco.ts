@@ -45,8 +45,8 @@ const POR_SQLSTATE: Record<string, TraducaoErroBanco> = {
   OM002: { status: 409, code: 'VERSAO_DESATUALIZADA', message: 'A versão mudou. Atualize a página e tente de novo.' },
   OM003: { status: 409, code: 'ANEXO_IMUTAVEL', message: 'Este anexo não pode mais ser alterado.' },
   OM004: { status: 409, code: 'OBJETO_INDISPONIVEL', message: 'O arquivo não está disponível.' },
-  // Decisão desta etapa: defeito do serviço, tratado como falha interna com alerta (a proposta lista 409 HERANCA_INVALIDA).
-  OM005: { ...INTERNO, alerta: 'Herança de anexo entre atividades diferentes (defeito do serviço)' },
+  // Defeito do serviço (herança entre atividades diferentes): 409 da tabela da proposta, com alerta no log.
+  OM005: { status: 409, code: 'HERANCA_INVALIDA', message: 'Não foi possível copiar o anexo para esta versão.', alerta: 'Herança de anexo entre atividades diferentes (defeito do serviço)' },
   OM006: { status: 409, code: 'OBJETO_HISTORICO', message: 'O arquivo faz parte do histórico e não pode ser apagado.' },
   OM007: { status: 409, code: 'OBJETO_IMUTAVEL', message: 'O conteúdo do arquivo não pode ser alterado.' },
   OM008: { status: 409, code: 'TRANSICAO_INVALIDA', message: 'Esta mudança no estado do arquivo não é permitida.' },
