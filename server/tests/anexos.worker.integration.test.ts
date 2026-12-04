@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/shared/database.js';
+import { concluirObjeto } from '../src/worker/concluir.js';
 import { reivindicarObjeto } from '../src/worker/reivindicar.js';
-import { Escola } from './anexos.fixture.js';
-import { inserirObjeto, linhaDe, vencerLease } from './worker.fixture.js';
+import { Escola, pausa, sqlstate, TX, um } from './anexos.fixture.js';
+import { arrendar, i8, inserirObjeto, linhaDe, sha256De, vencerLease } from './worker.fixture.js';
 
 // Worker de inspeção (etapa A1), contra o banco descartável. Esta suíte roda sozinha (--no-file-parallelism): o worker
 // reivindica qualquer objeto em quarentena do banco, e os objetos daqui têm prazo no passado distante para saírem primeiro.
 vi.setConfig({ testTimeout: 60000 });
 let A: Escola;
+let B: Escola;
 beforeAll(async () => {
   A = await Escola.criar();
+  B = await Escola.criar();
 }, 60000);
 afterAll(async () => {
   await A?.limpar();
+  await B?.limpar();
   await db.$disconnect();
 }, 60000);
 
@@ -90,5 +94,143 @@ describe('reivindicar (item 3)', () => {
     const r = await reivindicarObjeto(db, { tentativasMax: TENTATIVAS, leaseToken: token });
     expect(r?.id).toBe(x.id);
     expect(r?.leaseToken).toBe(token);
+  });
+});
+
+// Conclusão (item 5)
+const mesmoHash = (tag: string) => sha256De(Buffer.from(tag + randomUUID()));
+const bloquear = (id: string, motivo: string) => db.$executeRawUnsafe(`UPDATE anexo_objetos SET estado = 'bloqueado', motivo = $2 WHERE id = $1::uuid`, id, motivo);
+async function pronto(escola: Escola, hash?: Buffer) {
+  const o = await inserirObjeto(escola, hash ? { sha256: hash } : {});
+  const leaseToken = await arrendar(o.id);
+  return { ...o, leaseToken };
+}
+
+describe('concluir (item 5)', () => {
+  it('liberar: estado liberado, sem motivo, lease limpa e instante gravado; I8 = 0', async () => {
+    const o = await pronto(A);
+    expect(await concluirObjeto({ db }, o, { estado: 'liberado' })).toEqual({ tipo: 'concluido', estado: 'liberado', motivo: null, bloqueadoPorHash: false });
+    expect(await linhaDe(o.id)).toMatchObject({ estado: 'liberado', motivo: null, lease_token: null, lease_ate: null });
+    expect((await linhaDe(o.id)).inspecionado_em).not.toBeNull();
+    expect(await i8(o.sha256)).toBe(0);
+  });
+
+  it.each(['malware', 'formato_invalido', 'inspecao_falhou'] as const)('bloquear por %s', async (motivo) => {
+    const o = await pronto(A);
+    expect(await concluirObjeto({ db }, o, { estado: 'bloqueado', motivo })).toEqual({ tipo: 'concluido', estado: 'bloqueado', motivo, bloqueadoPorHash: false });
+    expect(await linhaDe(o.id)).toMatchObject({ estado: 'bloqueado', motivo, lease_token: null, lease_ate: null });
+  });
+
+  it('conferência de hash: mesmo conteúdo já bloqueado por malware (outra instituição) conclui bloqueado/malware; I8 = 0', async () => {
+    const h = mesmoHash('malware');
+    const conhecido = await inserirObjeto(B, { sha256: h });
+    await bloquear(conhecido.id, 'malware');
+    const novo = await pronto(A, h);
+    expect(await concluirObjeto({ db }, novo, { estado: 'liberado' })).toEqual({ tipo: 'concluido', estado: 'bloqueado', motivo: 'malware', bloqueadoPorHash: true });
+    expect(await linhaDe(novo.id)).toMatchObject({ estado: 'bloqueado', motivo: 'malware' });
+    expect(await i8(h)).toBe(0);
+  });
+
+  it('conferência de hash: bloqueio por revisao_manual, formato_invalido ou expurgado NÃO impede a liberação; I8 = 0', async () => {
+    const h = mesmoHash('outros');
+    const a = await inserirObjeto(B, { sha256: h });
+    await bloquear(a.id, 'revisao_manual');
+    const b = await inserirObjeto(B, { sha256: h });
+    await bloquear(b.id, 'formato_invalido');
+    const c = await inserirObjeto(B, { sha256: h });
+    await bloquear(c.id, 'malware');
+    await db.$executeRaw`UPDATE anexo_objetos SET estado = 'expurgado', expurgado_em = now() WHERE id = ${c.id}::uuid`; // falso positivo expurgado
+    const novo = await pronto(A, h);
+    expect(await concluirObjeto({ db }, novo, { estado: 'liberado' })).toMatchObject({ tipo: 'concluido', estado: 'liberado', bloqueadoPorHash: false });
+    expect(await i8(h)).toBe(0);
+  });
+
+  it('lease perdida: token errado, objeto já concluído ou reivindicado por outro worker descartam o resultado sem efeito', async () => {
+    const o = await pronto(A);
+    expect(await concluirObjeto({ db }, { ...o, leaseToken: randomUUID() }, { estado: 'liberado' })).toEqual({ tipo: 'lease_perdida' });
+    expect(await linhaDe(o.id)).toMatchObject({ estado: 'quarentena', lease_token: o.leaseToken });
+    // lease vence e outro worker reivindica; o primeiro conclui com o token antigo
+    await vencerLease(o.id);
+    const outro = await reivindicarObjeto(db, { tentativasMax: 5 });
+    expect(outro?.id).toBe(o.id);
+    expect(await concluirObjeto({ db }, o, { estado: 'bloqueado', motivo: 'malware' })).toEqual({ tipo: 'lease_perdida' });
+    expect(await linhaDe(o.id)).toMatchObject({ estado: 'quarentena', motivo: null, lease_token: outro!.leaseToken });
+    // o dono atual conclui; uma repetição do resultado antigo continua sem efeito
+    expect(await concluirObjeto({ db }, outro!, { estado: 'liberado' })).toMatchObject({ tipo: 'concluido', estado: 'liberado' });
+    expect(await concluirObjeto({ db }, outro!, { estado: 'bloqueado', motivo: 'malware' })).toEqual({ tipo: 'lease_perdida' });
+    expect((await linhaDe(o.id)).estado).toBe('liberado');
+  });
+
+  it('uma lease perdida também não aplica a conferência de hash de forma a mudar outro objeto (só o próprio objeto é escrito)', async () => {
+    const h = mesmoHash('so-proprio');
+    const outro = await inserirObjeto(B, { sha256: h });
+    const o = await pronto(A, h);
+    await concluirObjeto({ db }, { ...o, leaseToken: randomUUID() }, { estado: 'liberado' });
+    expect((await linhaDe(outro.id)).estado).toBe('quarentena');
+  });
+});
+
+// Corrida da trava 7414 em duas sessões, contra o código do worker (concluirObjeto). A outra sessão é o bloqueio central por
+// hash, em SQL, como a propagação da proposta: captura os IDs, espera, trava pela função L1 e bloqueia.
+async function bloquearPorHash(hash: Buffer, comTrava: boolean, espera: number, aoCapturar?: () => void) {
+  return db.$transaction(async (tx) => {
+    if (comTrava) await tx.$executeRaw`SELECT pg_advisory_xact_lock(7414, hashtext(encode(${hash}::bytea, 'hex')))`;
+    const ids = (await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM anexo_objetos WHERE sha256 = ${hash}::bytea AND estado IN ('quarentena','liberado') ORDER BY id`).map((r) => r.id);
+    aoCapturar?.();
+    await pausa(espera);
+    await tx.$queryRawUnsafe('SELECT anexo_travar_lote($1::uuid[])', ids);
+    await tx.$executeRawUnsafe(`UPDATE anexo_objetos SET estado = 'bloqueado', motivo = 'malware' WHERE id = ANY($1::uuid[]) AND estado IN ('quarentena','liberado')`, ids);
+    return ids.length;
+  }, TX);
+}
+async function corrida(comTrava: boolean) {
+  const hash = mesmoHash('corrida');
+  await inserirObjeto(A, { sha256: hash });
+  await inserirObjeto(B, { sha256: hash });
+  let capturou!: () => void;
+  const jaCapturou = new Promise<void>((ok) => (capturou = ok));
+  const bloqueio = bloquearPorHash(hash, comTrava, 2000, capturou);
+  await jaCapturou; // X só entra em quarentena depois da captura dos IDs
+  const x = await pronto(A, hash);
+  const inicio = Date.now();
+  const deps = comTrava ? { db } : { db, travarConteudo: async () => undefined }; // sem a trava: só para documentar o defeito
+  const resultado = await concluirObjeto(deps, x, { estado: 'liberado' }).then((r) => r, sqlstate);
+  const esperouMs = Date.now() - inicio;
+  const bloqueados = await bloqueio;
+  return { hash, x, resultado, bloqueados, esperouMs };
+}
+
+describe('corrida da trava 7414 contra o código do worker (item 5)', () => {
+  it('sem a trava, X escapa e é liberado (documenta por que a trava existe); I8 do cenário = 1', async () => {
+    const r = await corrida(false);
+    expect(r.bloqueados).toBe(2);
+    expect(r.resultado).toMatchObject({ tipo: 'concluido', estado: 'liberado' });
+    expect(await i8(r.hash)).toBe(1);
+    expect(r.esperouMs).toBeLessThan(1500); // não esperou o commit do bloqueio
+  });
+
+  it('com a trava, concluirObjeto espera o commit do bloqueio e X conclui bloqueado/malware, sem deadlock; I8 do cenário = 0', async () => {
+    const r = await corrida(true);
+    expect(r.bloqueados).toBe(2);
+    expect(r.resultado).toEqual({ tipo: 'concluido', estado: 'bloqueado', motivo: 'malware', bloqueadoPorHash: true });
+    expect(r.esperouMs).toBeGreaterThan(1000); // ficou esperando a trava 7414
+    expect(await linhaDe(r.x.id)).toMatchObject({ estado: 'bloqueado', motivo: 'malware' });
+    expect(await i8(r.hash)).toBe(0);
+  });
+
+  it('hashes diferentes não se serializam: a conclusão de outro conteúdo não espera a propagação', async () => {
+    const h1 = mesmoHash('seg1');
+    const h2 = mesmoHash('seg2');
+    await inserirObjeto(A, { sha256: h1 });
+    let capturou!: () => void;
+    const jaCapturou = new Promise<void>((ok) => (capturou = ok));
+    const bloqueio = bloquearPorHash(h1, true, 1500, capturou);
+    await jaCapturou;
+    const y = await pronto(B, h2);
+    const t0 = Date.now();
+    expect(await concluirObjeto({ db }, y, { estado: 'liberado' })).toMatchObject({ estado: 'liberado' });
+    expect(Date.now() - t0).toBeLessThan(1200);
+    await bloqueio;
+    expect(um([await i8(h2)])).toBe(0);
   });
 });
