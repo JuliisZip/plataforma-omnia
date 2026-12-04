@@ -106,6 +106,20 @@ Painel e endpoints verificam destinatário e período ativo. A flag de feedback 
 
 O módulo exige professor. `GET /favoritos` lista os IDs favoritos próprios; `PUT /favoritos/:atividadeId` salva idempotentemente atividade própria; `DELETE /favoritos/:atividadeId` remove o favorito autenticado (204).
 
+## Administração institucional
+
+Rotas em `/gestao`, exclusivas do perfil administrador com vínculo confirmado e vigente na escola indicada em `X-Instituicao-Id`. O cabeçalho é contexto, não autorização: cada chamada revalida o vínculo.
+
+| Método | Rota | Entrada | Saída |
+|---|---|---|---|
+| GET | `/gestao/versoes-pendentes` | — | versões em análise da escola: `id`, `atividadeId`, `numero`, `titulo`, `status`, `enviadaEm`, `esperada` e `revisor` atual (`{ id, nome }` ou `null`) |
+| GET | `/gestao/psicologos-elegiveis` | — | `[{ id, nome }]` com o vínculo e o nome dos psicólogos ativos, confirmados e vigentes na escola |
+| PUT | `/gestao/versoes/:id/designacao` | `{ vinculoId, motivo, esperada }` | `204` sem corpo |
+
+`esperada` é o estado da designação observado pela interface (`null` quando não há designação). A designação só é gravada se o estado atual ainda coincidir com ele; caso contrário a resposta é `409 CONFLICT` e a interface deve atualizar a fila e pedir nova confirmação, sem substituição automática. Destino inelegível ou versão que não está em análise respondem `404`. A substituição de revisor preserva o histórico: a designação anterior é encerrada com o motivo informado e uma nova é aberta.
+
+As demais rotas de `/gestao` (vínculos, responsabilidade docente por turma, matrículas e aprovação de lotes de conciliação) respondem `204` sem corpo, exceto as listagens e a aprovação de lote, que retornam dados em `data`. Seus detalhes não fazem parte deste contrato.
+
 ## Erros e regras transversais
 
 `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATE` ou `ANSWER_FINALIZED`, `422 INVALID_DECISION`, `INVALID_VERSION`, `INVALID_RECIPIENT` ou `NOT_COMPLETED`. Concorrência de edição, envio e decisão é serializada por bloqueio transacional da atividade; apenas uma decisão pode ser gravada por versão.
