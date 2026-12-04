@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { prepararVersaoBiblioteca } from '../../server/scripts/biblioteca-e2e.mjs';
 
-// A página de uma versão validada deve exibir um único bloco de compartilhamento, mesmo quando a
-// segunda carga do modo estrito termina depois da montagem e provoca uma nova renderização.
+// A página de uma versão validada deve exibir um único bloco de compartilhamento depois de uma
+// nova renderização. A renderização é provocada por uma ação visível (alternar "Favoritos"), que
+// atualiza o estado da página depois do carregamento, e não por uma segunda carga do modo estrito.
+// Assim o teste vale no servidor de desenvolvimento e no build de produção.
 test('detalhes da versão validada exibem um único bloco de compartilhamento', async ({ page }) => {
   test.setTimeout(60000);
   const f = await prepararVersaoBiblioteca();
@@ -15,19 +17,21 @@ test('detalhes da versão validada exibem um único bloco de compartilhamento', 
   await page.getByLabel('Senha', { exact: true }).fill(f.senha);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).not.toHaveURL(/login$/);
-  // Atrasa a segunda consulta ao histórico desta página: força uma atualização após a montagem.
-  let historicos = 0;
-  await page.route('**/api/curadoria/historico', async (route) => {
-    historicos += 1;
-    if (historicos === 2) await new Promise((ok) => setTimeout(ok, 600));
-    await route.continue();
-  });
   await page.goto('/professor/atividades/' + f.atividade);
   await expect(page.getByRole('heading', { name: f.titulo, exact: true })).toBeVisible();
-  await expect.poll(() => historicos).toBeGreaterThanOrEqual(2);
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(800);
   const blocos = page.locator('summary', { hasText: 'Compartilhamento na biblioteca global' });
-  expect.soft(await blocos.count(), 'blocos de compartilhamento').toBe(1);
+  const favorito = page.getByRole('button', { name: /Favoritos/ });
+  await expect(favorito).toHaveAttribute('aria-pressed', 'false');
+  await page.waitForLoadState('networkidle');
+  expect.soft(await blocos.count(), 'blocos após o carregamento').toBe(1);
+
+  // Cada alternância atualiza o estado da página já montada. O atributo aria-pressed muda na mesma
+  // atualização do DOM, então a contagem seguinte já observa o resultado da nova renderização.
+  await favorito.click();
+  await expect(favorito).toHaveAttribute('aria-pressed', 'true');
+  expect.soft(await blocos.count(), 'blocos após marcar como favorito').toBe(1);
+  await favorito.click();
+  await expect(favorito).toHaveAttribute('aria-pressed', 'false');
+  expect.soft(await blocos.count(), 'blocos após desmarcar o favorito').toBe(1);
   expect.soft(avisos, 'avisos de chave duplicada no console').toEqual([]);
 });
