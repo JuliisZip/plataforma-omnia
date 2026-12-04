@@ -279,6 +279,29 @@ describe('promoção, leitura, isolamento e remoção', () => {
     expect(await codigo(a.isolar(randomUUID()))).toBe('AUSENTE');
   });
 
+  it('isolar também aceita um arquivo ainda não promovido (bloqueado antes da promoção) e descarta sobras', async () => {
+    const a = await novoArmazenamento();
+    const g = await gravar(a);
+    await a.isolar(g.chave); // veio direto de temporários
+    await a.isolar(g.chave); // repetição
+    expect(await arquivos(raizDe(a), 'temporarios')).toEqual([]);
+    expect(await arquivos(raizDe(a), 'isolados')).toEqual([g.chave]);
+    await a.conferirHash(g.chave, 'isolados', g.sha256, g.bytes);
+    // sobra de uma queda: um temporário com a mesma chave depois do isolamento é descartado na repetição
+    await a.gravarTemporario(g.chave, de(Buffer.from('arquivo fictício')), { limiteBytes: 1000 });
+    await a.isolar(g.chave);
+    expect(await arquivos(raizDe(a), 'temporarios')).toEqual([]);
+    expect(await arquivos(raizDe(a), 'finais')).toEqual([]);
+  });
+
+  it('isolações simultâneas da mesma chave terminam bem, com um só arquivo isolado', async () => {
+    const a = await novoArmazenamento();
+    const g = await gravar(a);
+    await a.promover(g.chave);
+    const r = await Promise.allSettled(Array.from({ length: 6 }, () => a.isolar(g.chave)));
+    expect(r.every((x) => x.status === 'fulfilled')).toBe(true);
+    expect(await arquivos(raizDe(a), 'isolados')).toEqual([g.chave]);
+  });
   it('ler arquivo inexistente: AUSENTE', async () => {
     const a = await novoArmazenamento();
     expect(await codigo(a.ler(randomUUID()))).toBe('AUSENTE');

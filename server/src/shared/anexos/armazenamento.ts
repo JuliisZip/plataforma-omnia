@@ -34,7 +34,7 @@ export interface ArmazenamentoPrivado {
   conferirHash(chave: string, area: Area, sha256: string, bytes?: number): Promise<void>;
   // Remove a chave de todas as áreas. Idempotente.
   remover(chave: string): Promise<void>;
-  // Move o arquivo final para a área isolada (objeto bloqueado). Idempotente.
+  // Move o arquivo (final ou, se ainda não foi promovido, temporário) para a área isolada (objeto bloqueado). Idempotente.
   isolar(chave: string): Promise<void>;
   // Arquivos de controle do worker, com escrita atômica.
   gravarEstado(nome: string, conteudo: string): Promise<void>;
@@ -208,13 +208,25 @@ export class ArmazenamentoEmDisco implements ArmazenamentoPrivado {
 
   async isolar(chave: string): Promise<void> {
     const final = await this.caminho('finais', chave);
+    const temporario = await this.caminho('temporarios', chave);
     const isolado = await this.caminho('isolados', chave);
-    const [f, i] = await Promise.all([estadoDoArquivo(final), estadoDoArquivo(isolado)]);
-    if (!f) {
-      if (i) return; // já isolado
-      throw new ErroDeArmazenamento('AUSENTE', 'Não há arquivo final para isolar.');
+    const [f, t, i] = await Promise.all([estadoDoArquivo(final), estadoDoArquivo(temporario), estadoDoArquivo(isolado)]);
+    if (i) {
+      // Já isolado (repetição): descarta cópias que tenham sobrado em outras áreas.
+      if (f) await unlink(final).catch(() => undefined);
+      if (t) await unlink(temporario).catch(() => undefined);
+      return;
     }
-    await rename(final, isolado);
+    // O objeto pode ser bloqueado antes de ser promovido (formato inválido, hash divergente): então o arquivo ainda está em temporários.
+    const origem = f ? final : t ? temporario : undefined;
+    if (!origem) throw new ErroDeArmazenamento('AUSENTE', 'Não há arquivo para isolar.');
+    try {
+      await rename(origem, isolado);
+    } catch (e) {
+      // Outro executor foi mais rápido: se o isolado existe agora, a operação já está feita.
+      if (semArquivo(e) && (await estadoDoArquivo(isolado))) return;
+      throw e;
+    }
   }
 
   async gravarEstado(nome: string, conteudo: string): Promise<void> {
