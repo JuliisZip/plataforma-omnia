@@ -82,6 +82,8 @@ Listagens de atividades, curadoria, notificações e favoritos retornam arrays e
 
 Versão validada, autoria, turma e matrículas são verificadas na criação. Turma completa materializa somente matrículas ativas. A opção `enviarNotificacao` assume `true` quando omitida. A aplicação, o progresso inicial e as notificações habilitadas são gravados em uma transação. A versão distribuída permanece fixa.
 
+A mesma atividade validada pode ser distribuída mais de uma vez, para outra turma, outros alunos ou outro período. Cada `POST` cria uma aplicação independente, e `GET /aplicacoes?atividadeId=` devolve todas, da mais recente para a mais antiga. A rota não verifica sobreposição de período na mesma turma e não tem chave de idempotência: um reenvio cria outra aplicação.
+
 ## Área do aluno
 
 | Método | Rota | Entrada | Saída |
