@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/shared/database.js';
 import { concluirObjeto } from '../src/worker/concluir.js';
+import { devolverLease } from '../src/worker/recuperar.js';
 import { reivindicarObjeto } from '../src/worker/reivindicar.js';
 import { Escola, pausa, sqlstate, TX, um } from './anexos.fixture.js';
 import { arrendar, i8, inserirObjeto, linhaDe, sha256De, vencerLease } from './worker.fixture.js';
@@ -20,6 +21,13 @@ afterAll(async () => {
   await B?.limpar();
   await db.$disconnect();
 }, 60000);
+
+// Cada teste começa com a fila das duas escolas vazia: sobras de testes anteriores (objetos ainda em quarentena) seriam
+// reivindicadas no lugar do objeto do teste. Objetos de outras suítes ficam atrás pelo prazo no passado distante.
+beforeEach(async () => {
+  await db.$executeRaw`UPDATE anexo_objetos SET estado = 'bloqueado', motivo = 'revisao_manual', lease_token = NULL, lease_ate = NULL
+    WHERE instituicao_id IN (${A.id}::uuid, ${B.id}::uuid) AND estado = 'quarentena'`;
+});
 
 const TENTATIVAS = 5;
 
@@ -232,5 +240,64 @@ describe('corrida da trava 7414 contra o código do worker (item 5)', () => {
     expect(Date.now() - t0).toBeLessThan(1200);
     await bloqueio;
     expect(um([await i8(h2)])).toBe(0);
+  });
+});
+// Recuperação (item 6)
+describe('devolver a lease (item 6)', () => {
+  it('scanner indisponível: tentativas - 1, recuo mantendo o token, objeto fora da fila durante o recuo e nada liberado', async () => {
+    const x = await inserirObjeto(A);
+    const r = (await reivindicarObjeto(db, { tentativasMax: 5 }))!;
+    expect(r.id).toBe(x.id);
+    expect(r.tentativas).toBe(1);
+    expect(await devolverLease(db, r, { devolverTentativa: true, esperaMs: 30_000 })).toBe(true);
+    const l = await linhaDe(x.id);
+    expect(l).toMatchObject({ estado: 'quarentena', motivo: null, tentativas: 0, lease_token: r.leaseToken });
+    const espera = (l.lease_ate!.getTime() - Date.now()) / 1000;
+    expect(espera).toBeGreaterThan(25);
+    expect(espera).toBeLessThanOrEqual(30);
+    const outro = await reivindicarObjeto(db, { tentativasMax: 5 });
+    expect(outro?.id).not.toBe(x.id); // durante o recuo ninguém o reivindica
+    if (outro) await vencerLease(outro.id);
+    await vencerLease(x.id); // o recuo termina
+    const de_novo = await reivindicarObjeto(db, { tentativasMax: 5 });
+    expect(de_novo?.id).toBe(x.id);
+    expect(de_novo?.tentativas).toBe(1); // a indisponibilidade não consumiu tentativa
+  });
+
+  it('indisponibilidade repetida muitas vezes nunca consome tentativa nem libera o objeto', async () => {
+    const x = await inserirObjeto(A);
+    for (let i = 0; i < 10; i++) {
+      const r = (await reivindicarObjeto(db, { tentativasMax: 5 }))!;
+      expect(r.id).toBe(x.id);
+      expect(r.tentativas).toBe(1);
+      await devolverLease(db, r, { devolverTentativa: true, esperaMs: 0 });
+      await vencerLease(x.id);
+    }
+    expect(await linhaDe(x.id)).toMatchObject({ estado: 'quarentena', tentativas: 0 });
+  });
+
+  it('erro do arquivo: a tentativa fica contada', async () => {
+    const x = await inserirObjeto(A);
+    const r = (await reivindicarObjeto(db, { tentativasMax: 5 }))!;
+    await devolverLease(db, r, { devolverTentativa: false, esperaMs: 5_000 });
+    expect(await linhaDe(x.id)).toMatchObject({ estado: 'quarentena', tentativas: 1 });
+  });
+
+  it('lease perdida ou objeto já decidido: não altera nada e informa false', async () => {
+    const x = await inserirObjeto(A);
+    const r = (await reivindicarObjeto(db, { tentativasMax: 5 }))!;
+    expect(await devolverLease(db, { id: x.id, leaseToken: randomUUID() }, { devolverTentativa: true, esperaMs: 0 })).toBe(false);
+    expect((await linhaDe(x.id)).tentativas).toBe(1);
+    await concluirObjeto({ db }, r, { estado: 'liberado' });
+    expect(await devolverLease(db, r, { devolverTentativa: true, esperaMs: 0 })).toBe(false);
+    expect(await linhaDe(x.id)).toMatchObject({ estado: 'liberado', tentativas: 1 });
+  });
+
+  it('tentativas nunca ficam abaixo de zero', async () => {
+    const x = await inserirObjeto(A);
+    const token = await arrendar(x.id);
+    await db.$executeRaw`UPDATE anexo_objetos SET tentativas = 0 WHERE id = ${x.id}::uuid`;
+    expect(await devolverLease(db, { id: x.id, leaseToken: token }, { devolverTentativa: true, esperaMs: 0 })).toBe(true);
+    expect((await linhaDe(x.id)).tentativas).toBe(0);
   });
 });
