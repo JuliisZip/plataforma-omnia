@@ -191,3 +191,21 @@ it('(viii) o catálogo externo mantém o aviso, a fonte e o link https com no-re
   expect(pagina).toContain('Sem aprovação pela curadoria do Omnia');
   expect(pagina).toContain('referrerPolicy="no-referrer"');
 });
+
+it('(ix) consulta só com palavras genéricas pede reformulação, com ou sem acento e em qualquer caixa', async () => {
+  for (const busca of ['exercicio', 'EXERCÍCIOS', 'Materiais', 'atividades material'])
+    expect((await pesquisar(busca)).estado, busca).toBe('reformular');
+  // uma palavra genérica acompanhada de um tema continua sendo busca
+  expect((await pesquisar('atividades de frações')).estado).not.toBe('reformular');
+});
+
+it('(x) o pré-filtro de disciplina e nível do catálogo ignora acento e caixa', async () => {
+  const base = await pesquisar('porcentagem');
+  expect(base.estado).toBe('externo');
+  const disciplina = await pesquisar('porcentagem', { disciplina: 'matematica' });
+  expect(disciplina.estado).toBe('externo');
+  expect(disciplina.externos.map((e) => e.url)).toEqual(base.externos.map((e) => e.url));
+  expect((await pesquisar('porcentagem', { disciplina: 'MATEMÁTICA' })).estado).toBe('externo');
+  expect((await pesquisar('porcentagem', { disciplina: 'História' })).estado).toBe('vazio');
+  expect((await pesquisar('porcentagem', { nivel: '9º ano do ensino médio' })).estado).toBe('vazio');
+});

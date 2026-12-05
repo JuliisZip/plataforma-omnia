@@ -24,6 +24,15 @@ describe('busca v2', () => {
     expect(sql).not.toContain('biblioteca_normalizar_pt');
   });
 
+  it('palavras genéricas e pré-filtro do catálogo usam biblioteca_dobrar_pt em SQL, não igualdade em JavaScript', () => {
+    expect(fonte).toContain('soGenericas');
+    expect(fonte).not.toMatch(/\.includes\(p\)/);
+    expect(fonte).not.toMatch(/f\.disciplina\s*===|f\.nivel\s*===/);
+    expect(fonte).toMatch(/biblioteca_dobrar_pt\(item->>'disciplina'\)/);
+    expect(fonte).toMatch(/biblioteca_dobrar_pt\(item->>'nivel'\)/);
+    expect(fonte).not.toContain('biblioteca_normalizar_pt');
+  });
+
   it('não normaliza em JavaScript: o texto vai ao banco como parâmetro', () => {
     expect(consulta('Frações').sql).not.toContain('Frações');
     expect(fonte).not.toMatch(/\.normalize\(['"]NFD['"]\)/);
