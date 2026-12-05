@@ -22,7 +22,8 @@ export function createApp() {
   // Cabeçalhos de proteção e origem permitida ao frontend no navegador.
   // CORS não substitui a autenticação das rotas.
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+  // Retry-After precisa ser legível pelo navegador (503 CONFLITO_TEMPORARIO), por isso é exposto no CORS.
+  app.use(cors({ origin: env.CORS_ORIGIN, credentials: true, exposedHeaders: ['Retry-After'] }));
   // Identifica a requisição nos logs sem registrar credenciais ou o body.
   app.use((_req, res, next) => {
     const requestId = randomUUID();

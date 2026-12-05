@@ -1,4 +1,4 @@
-﻿import { FORMATOS_ACEITOS, LIMITES_DE_ANEXO, type CodigoDeErroDeAnexo, type FormatoDeAnexo } from '../types/anexo.types';
+import { FORMATOS_ACEITOS, LIMITES_DE_ANEXO, type CodigoDeErroDeAnexo, type FormatoDeAnexo } from '../types/anexo.types';
 
 // Tamanho em MB/KB decimais, como na decisão de 04/12/2026: 10.000.000 bytes = "10 MB".
 export function formatarTamanho(bytes: number): string {
@@ -42,10 +42,11 @@ export const MENSAGENS_DE_ERRO: Record<CodigoDeErroDeAnexo, string> = {
   NOME_ARQUIVO_INVALIDO: 'O nome do arquivo não é aceito. Renomeie o arquivo e envie de novo.',
   TEXTO_ALTERNATIVO_OBRIGATORIO: 'Descreva cada imagem (texto alternativo) antes de enviar à curadoria.',
   CONFLITO_TEMPORARIO: 'O serviço está ocupado. Tente repetir em instantes.',
+  TRANSFERENCIAS_SIMULTANEAS: 'Há envios demais em andamento. Aguarde um terminar e repita este envio.',
   REDE: 'Não foi possível falar com o servidor. Verifique a conexão e tente repetir.',
   CANCELADO: 'Envio cancelado.',
   DESCONHECIDO: 'Não foi possível concluir. Tente repetir.',
 };
 
 // Erros em que repetir com a MESMA chave de operação pode resolver.
-export const PODE_REPETIR: ReadonlySet<CodigoDeErroDeAnexo> = new Set(['CONFLITO_TEMPORARIO', 'REDE', 'DESCONHECIDO', 'VERSAO_DESATUALIZADA']);
+export const PODE_REPETIR: ReadonlySet<CodigoDeErroDeAnexo> = new Set(['CONFLITO_TEMPORARIO', 'TRANSFERENCIAS_SIMULTANEAS', 'REDE', 'DESCONHECIDO', 'VERSAO_DESATUALIZADA']);

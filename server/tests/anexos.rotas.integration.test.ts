@@ -92,6 +92,14 @@ async function submeter(a: { id: string; versaoId: string }) {
   return r;
 }
 
+describe('CORS', () => {
+  it('expõe Retry-After ao navegador (resposta a uma origem permitida)', async () => {
+    const origem = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
+    const r = await request(app).get('/api/health').set('Origin', origem);
+    expect(r.headers['access-control-expose-headers']).toMatch(/Retry-After/i);
+  });
+});
+
 describe('autorização (matriz)', () => {
   it('sessão ausente: 401; sem escola: 400', async () => {
     const a = await novaAtividade();

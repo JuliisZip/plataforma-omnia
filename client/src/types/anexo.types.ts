@@ -1,4 +1,4 @@
-﻿// Contratos de anexos da proposta (docs/proposta-gerenciamento-anexos-fase4.md, "Jornada e contratos propostos").
+// Contratos de anexos da proposta (docs/proposta-gerenciamento-anexos-fase4.md, "Jornada e contratos propostos").
 // A proposta fixa as rotas, os acessos e os códigos de erro; o formato do item abaixo é o contrato que a interface assume
 // e que o backend deve cumprir na integração (sem caminho físico, sem hash, sem motivo técnico).
 
@@ -48,6 +48,7 @@ export type CodigoDeErroDeAnexo =
   | 'NOME_ARQUIVO_INVALIDO'
   | 'TEXTO_ALTERNATIVO_OBRIGATORIO'
   | 'CONFLITO_TEMPORARIO'
+  | 'TRANSFERENCIAS_SIMULTANEAS'
   | 'REDE'
   | 'CANCELADO'
   | 'DESCONHECIDO';

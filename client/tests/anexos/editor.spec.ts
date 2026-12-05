@@ -131,6 +131,7 @@ for (const [nome, falha, esperado, repetivel] of [
   ['422 nome inválido', { status: 422, code: 'NOME_ARQUIVO_INVALIDO' }, /Renomeie o arquivo/, false],
   ['422 TEXTO_ALTERNATIVO_OBRIGATORIO', { status: 422, code: 'TEXTO_ALTERNATIVO_OBRIGATORIO' }, /Descreva cada imagem/, false],
   ['503 CONFLITO_TEMPORARIO', { status: 503, code: 'CONFLITO_TEMPORARIO' }, /serviço está ocupado/, true],
+  ['429 TRANSFERENCIAS_SIMULTANEAS', { status: 429, code: 'TRANSFERENCIAS_SIMULTANEAS' }, /envios demais em andamento/, true],
   ['500 genérico', { status: 500, code: 'INTERNAL_ERROR' }, /Tente repetir/, true],
 ] as const) {
   test(`erro de domínio associado ao item: ${nome}`, async ({ page }) => {
