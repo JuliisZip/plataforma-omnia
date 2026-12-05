@@ -70,15 +70,25 @@ const enviarCuradoria = (page: Page) => page.getByRole('button', { name: /Enviar
 
 // Axe nos três temas, a 320 px, fonte Muito grande e espaçamento ampliado, sobre a tela real.
 const ESPACAMENTO = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}';
+// Sem transições durante a varredura: o axe lê as cores calculadas, e um botão com transição de 150 ms logo depois de trocar o tema
+// pode ser lido com uma cor intermediária (falha intermitente observada na etapa D; ver o relatório da D2).
+const SEM_TRANSICOES = '*,*::before,*::after{transition:none!important;animation:none!important}';
+async function aguardarQuadros(page: Page) {
+  await page.evaluate(() => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
+}
 async function auditarTemas(page: Page, rotulo: string) {
   const tamanho = page.viewportSize()!;
+  const semTransicoes = await page.addStyleTag({ content: SEM_TRANSICOES });
   await page.setViewportSize({ width: 320, height: 900 });
   for (const tema of ['claro', 'escuro', 'daltonico']) {
     await page.evaluate((t) => {
       document.documentElement.dataset.omniaTheme = t;
       document.documentElement.dataset.omniaFontSize = 'muito_grande';
     }, tema);
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-theme', tema);
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size', 'muito_grande');
     const estilo = await page.addStyleTag({ content: ESPACAMENTO });
+    await aguardarQuadros(page); // estilos aplicados e nenhuma transição em andamento antes de medir
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${rotulo}/${tema}: rolagem horizontal`).toBeLessThanOrEqual(320);
     const r = await new AxeBuilder({ page }).analyze();
     const itens = [];
@@ -100,6 +110,7 @@ async function auditarTemas(page: Page, rotulo: string) {
     document.documentElement.dataset.omniaTheme = 'claro';
     document.documentElement.dataset.omniaFontSize = 'padrao';
   });
+  await semTransicoes.evaluate((el) => el.remove());
   await page.setViewportSize(tamanho);
 }
 
