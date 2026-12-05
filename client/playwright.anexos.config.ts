@@ -1,8 +1,8 @@
-﻿import { defineConfig } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 // Testes da interface de anexos (fase 4). Dois servidores Vite PRÓPRIOS, só para estes testes:
 //   - 5183: interface de anexos LIGADA (VITE_ANEXOS_UI=true);
-//   - 5184: interface DESLIGADA (padrão do produto), usada para provar que nada muda sem a configuração e como linha de base
+//   - 5184: interface FORÇADAMENTE desligada (VITE_ANEXOS_UI=false), usada para provar que nada muda sem a configuração e como linha de base
 //           do axe (violações já existentes não contam como novas).
 // O VITE_API_URL aponta para um domínio .invalid e o backend é falso (page.route): nenhuma chamada chega ao backend real nem a
 // qualquer outro processo em execução. As portas 5173 e 3000 pertencem a outros processos e não são usadas.
@@ -13,7 +13,7 @@ const servidor = (porta: number, ligar: boolean) => ({
   url: `http://localhost:${porta}`,
   reuseExistingServer: false,
   timeout: 120_000,
-  env: { VITE_ANEXOS_UI: ligar ? 'true' : '', VITE_API_URL: 'http://omnia-fake.invalid/api', NODE_ENV: 'development' },
+  env: { VITE_ANEXOS_UI: ligar ? 'true' : 'false', VITE_API_URL: 'http://omnia-fake.invalid/api', NODE_ENV: 'development' },
 });
 const usar = { channel: 'chrome' as const, headless: true, trace: 'off' as const, screenshot: 'off' as const, video: 'off' as const };
 export default defineConfig({

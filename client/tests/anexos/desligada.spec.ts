@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { abrir } from './auxiliar';
 
-// Interface de anexos DESLIGADA (padrão do produto, servidor 5184): o comportamento certificado não muda.
+// Interface de anexos FORÇADAMENTE desligada (VITE_ANEXOS_UI=false, servidor 5184): volta ao comportamento anterior.
 test('editor de anexos não aparece e nenhuma rota de anexos é chamada', async ({ page }) => {
   const b = await abrir(page, '/professor/atividades/22222222-2222-4222-8222-222222222222/editar');
   await expect(page.getByRole('heading', { name: 'Editar atividade' })).toBeVisible();
