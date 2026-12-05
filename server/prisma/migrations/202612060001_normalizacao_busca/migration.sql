@@ -8,13 +8,23 @@
 --
 -- Fora isso, a migração não altera o comportamento do Omnia: nada passa a usar a coluna vetor_busca nem a v2 até que o código da
 -- aplicação seja trocado (outra etapa, com outra aprovação). NÃO remove nem altera a função biblioteca_vetor_pt, o índice
--- biblioteca_busca_pt_gin nem qualquer outro objeto existente. Não instala extensão e não grava dado (a coluna é calculada).
+-- biblioteca_busca_pt_gin nem qualquer outro objeto existente, salvo a coluna acrescentada à tabela e a função de gatilho 
+-- impedir_mutacao_biblioteca, que é substituída (ver abaixo). Não instala extensão e não grava dado (a coluna é calculada).
 --
 -- MOTIVO DA COLUNA. O vetor v2 é caro de calcular (as regras de acento e plural são várias expressões regulares). Medido com a v2
 -- calculada por expressão, o p95 da busca com 1.000 publicações foi de 1.854 ms, contra 250 ms da busca antiga: o vetor era
 -- recalculado por candidata, no filtro de cobertura e na ordenação por ts_rank_cd. Guardado em coluna, o vetor é calculado na
--- escrita, uma vez, e a leitura só o lê. O PostgreSQL recalcula uma coluna gerada apenas quando mudam as colunas de que ela depende
--- (titulo, objetivos, disciplina, nivel, descricao, instrucoes); a retirada de uma publicação, que só preenche retirada_em, não a recalcula.
+-- escrita, uma vez, e a leitura só o lê. A coluna é calculada ao gravar a linha; se o UPDATE de retirada_em (retirada e suspensão de
+-- publicação) a recalcula é medido na etapa de aplicação, e esta migração não afirma nada a respeito.
+--
+-- MOTIVO DA SUBSTITUIÇÃO DO GATILHO. A função de gatilho impedir_mutacao_biblioteca (nascida na migração 202611300001_biblioteca_global,
+-- usada pelos gatilhos proteger_publicacao e proteger_origem) autoriza o UPDATE que só preenche retirada_em comparando a linha inteira, sem
+-- retirada_em, antes e depois: (to_jsonb(OLD) - 'retirada_em') = (to_jsonb(NEW) - 'retirada_em'). Com a coluna gerada, num BEFORE UPDATE a
+-- coluna vetor_busca da linha nova ainda não foi calculada, a linha nova difere da antiga e a retirada e a suspensão de publicação seriam
+-- recusadas. A função é substituída (CREATE OR REPLACE) com o corpo original, mudando SOMENTE as duas comparações, que passam a excluir
+-- também vetor_busca dos dois lados: (to_jsonb(OLD) - 'retirada_em' - 'vetor_busca') e (to_jsonb(NEW) - 'retirada_em' - 'vetor_busca').
+-- Qualquer alteração de outra coluna continua bloqueada. Em biblioteca_origens, que também usa a função e não tem essa coluna, a
+-- exclusão de uma chave ausente não tem efeito (e a comparação só é feita para biblioteca_publicacoes).
 --
 -- MOTIVO DO DESENHO DO VETOR. O stemmer português do PostgreSQL só reconhece os sufixos -ção, -ções e -ão quando eles trazem o acento:
 -- comparação vira o lexema compar, o mesmo de comparar. Se os acentos fossem dobrados ANTES do stemmer, comparacao viraria
@@ -46,6 +56,8 @@
 --                                         nivel, descricao, instrucoes). Aceita NULL por construção do tipo, mas as seis colunas de que
 --                                         depende são NOT NULL, então nunca é NULL. Não pode ser escrita diretamente.
 --   biblioteca_busca_pt2_gin              índice GIN parcial sobre vetor_busca, com o mesmo predicado do índice atual (retirada_em IS NULL).
+--   impedir_mutacao_biblioteca()          função de gatilho SUBSTITUÍDA (mesma assinatura, linguagem plpgsql e atributos); só as duas
+--                                         comparações de linha inteira mudam, como descrito acima.
 --
 -- Exigências e cuidados:
 --   * PostgreSQL 13 ou superior (normalize) e banco em UTF-8 (SHOW server_encoding); em outra codificação o PostgreSQL
@@ -64,11 +76,25 @@
 -- Retorno (se a migração for aplicada e depois descartada, e nada usar a v2), nesta ordem:
 --   DROP INDEX public.biblioteca_busca_pt2_gin;
 --   ALTER TABLE public.biblioteca_publicacoes DROP COLUMN vetor_busca;
+--   -- restaurar o corpo original do gatilho (como na migração 202611300001_biblioteca_global):
+--   CREATE OR REPLACE FUNCTION impedir_mutacao_biblioteca() RETURNS trigger
+--   LANGUAGE plpgsql AS $$
+--   BEGIN
+--     IF TG_TABLE_NAME = 'biblioteca_publicacoes' AND TG_OP = 'UPDATE' THEN
+--       IF OLD.retirada_em IS NULL AND NEW.retirada_em IS NOT NULL
+--          AND (to_jsonb(OLD) - 'retirada_em') = (to_jsonb(NEW) - 'retirada_em') THEN
+--         RETURN NEW;
+--       END IF;
+--     END IF;
+--     RAISE EXCEPTION 'Registro histórico protegido';
+--   END;
+--   $$;
 --   DROP FUNCTION public.biblioteca_vetor_pt_v2(text, text[], text, text, text, text[]);
 --   DROP FUNCTION public.biblioteca_tsvector_pt(text);
 --   DROP FUNCTION public.biblioteca_dobrar_pt(text);
 --   DROP FUNCTION public.biblioteca_preparar_pt(text);
 --   (o DROP COLUMN não reescreve a tabela; só as funções que a coluna usa não podem ser removidas antes dela)
+
 CREATE FUNCTION public.biblioteca_preparar_pt(texto text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
 SET search_path = pg_catalog
@@ -121,6 +147,20 @@ AS $$
       || setweight(public.biblioteca_tsvector_pt(disciplina || ' ' || nivel), 'B')
       || setweight(public.biblioteca_tsvector_pt(descricao), 'C')
       || setweight(public.biblioteca_tsvector_pt(array_to_string(instrucoes, ' ')), 'D')
+$$;
+
+-- Gatilho de proteção: corpo ORIGINAL (migração 202611300001_biblioteca_global), com a única mudança nas duas comparações de linha.
+CREATE OR REPLACE FUNCTION impedir_mutacao_biblioteca() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'biblioteca_publicacoes' AND TG_OP = 'UPDATE' THEN
+    IF OLD.retirada_em IS NULL AND NEW.retirada_em IS NOT NULL
+       AND (to_jsonb(OLD) - 'retirada_em' - 'vetor_busca') = (to_jsonb(NEW) - 'retirada_em' - 'vetor_busca') THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'Registro histórico protegido';
+END;
 $$;
 
 ALTER TABLE public.biblioteca_publicacoes
