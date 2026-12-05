@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { DialogoModal } from "./DialogoModal";
 import {
   useConfiguracoesAcessibilidade,
   type TamanhoFonte,
@@ -24,10 +24,6 @@ const tamanhos: Array<{ valor: TamanhoFonte; titulo: string }> = [
 ];
 
 export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
-  const fecharRef = useRef<HTMLButtonElement>(null);
-  const dialogoRef = useRef<HTMLElement>(null);
-  const onFecharRef = useRef(onFechar);
-  useEffect(() => { onFecharRef.current = onFechar; }, [onFechar]);
   const {
     configuracoes,
     atualizarConfiguracoes,
@@ -36,58 +32,12 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
     pararLeitura,
     lendo,
     vozesDisponiveis,
-    erroArmazenamento,
   } = useConfiguracoesAcessibilidade();
-
-  useEffect(() => {
-    if (!aberto) return;
-    const focoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflowAnterior = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    fecharRef.current?.focus();
-
-    // Mantém o foco dentro do diálogo: necessário para navegação por teclado.
-    const aoPressionar = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onFecharRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogoRef.current) return;
-      const elementos = Array.from(dialogoRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), a[href], select:not([disabled]), textarea:not([disabled])',
-      ));
-      if (elementos.length === 0) return;
-      const primeiro = elementos[0];
-      const ultimo = elementos[elementos.length - 1];
-      if (event.shiftKey && document.activeElement === primeiro) {
-        event.preventDefault();
-        ultimo.focus();
-      } else if (!event.shiftKey && document.activeElement === ultimo) {
-        event.preventDefault();
-        primeiro.focus();
-      }
-    };
-    window.addEventListener('keydown', aoPressionar);
-    return () => {
-      window.removeEventListener('keydown', aoPressionar);
-      document.body.style.overflow = overflowAnterior;
-      focoAnterior?.focus();
-    };
-  }, [aberto]);
 
   if (!aberto) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex justify-end bg-black/40" role="presentation" onMouseDown={onFechar}>
-      <aside
-        ref={dialogoRef}
-        className="h-full w-full max-w-md overflow-y-auto border-l border-gray-200 bg-white p-6 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="titulo-configuracoes"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <DialogoModal titulo="titulo-configuracoes" fechar={onFechar} classe="ml-auto mr-0 my-0 h-dvh max-h-dvh w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Acessibilidade</p>
@@ -96,7 +46,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
               Estas preferências alteram o Omnia inteiro e ficam salvas neste navegador.
             </p>
           </div>
-          <button ref={fecharRef} type="button" onClick={onFechar} className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-xl text-gray-600 hover:bg-gray-100" aria-label="Fechar configurações">×</button>
+          <button type="button" onClick={onFechar} className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-xl text-gray-600 hover:bg-gray-100" aria-label="Fechar configurações">×</button>
         </div>
 
         <section className="mt-8 border-t border-gray-200 pt-6">
@@ -107,7 +57,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
                 key={tema.valor}
                 type="button"
                 onClick={() => atualizarConfiguracoes({ tema: tema.valor })}
-                className={`omnia-opcao-acessibilidade rounded-xl border p-4 text-left transition ${configuracoes.tema === tema.valor ? "border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600" : "border-gray-200 bg-white hover:bg-gray-50"}`}
+                className={`rounded-xl border p-4 text-left transition ${configuracoes.tema === tema.valor ? "border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600" : "border-gray-200 bg-white hover:bg-gray-50"}`}
                 aria-pressed={configuracoes.tema === tema.valor}
               >
                 <span className="font-semibold text-gray-900">{tema.titulo}</span>
@@ -126,7 +76,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
                 key={voz}
                 type="button"
                 onClick={() => atualizarConfiguracoes({ voz })}
-                className={`omnia-opcao-acessibilidade min-h-11 rounded-lg border px-4 py-2 font-semibold capitalize ${configuracoes.voz === voz ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white text-gray-700"}`}
+                className={`min-h-11 rounded-lg border px-4 py-2 font-semibold capitalize ${configuracoes.voz === voz ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white text-gray-700"}`}
                 aria-pressed={configuracoes.voz === voz}
               >
                 Voz {voz}
@@ -165,7 +115,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
                 key={tamanho.valor}
                 type="button"
                 onClick={() => atualizarConfiguracoes({ tamanhoFonte: tamanho.valor })}
-                className={`omnia-opcao-acessibilidade min-h-11 rounded-lg border px-3 py-2 font-semibold ${configuracoes.tamanhoFonte === tamanho.valor ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white text-gray-700"}`}
+                className={`min-h-11 rounded-lg border px-3 py-2 font-semibold ${configuracoes.tamanhoFonte === tamanho.valor ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white text-gray-700"}`}
                 aria-pressed={configuracoes.tamanhoFonte === tamanho.valor}
               >
                 {tamanho.titulo}
@@ -174,46 +124,11 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
           </div>
         </section>
 
-        <section className="mt-7 border-t border-gray-200 pt-6" aria-labelledby="titulo-espacamento">
-          <h3 id="titulo-espacamento" className="font-bold text-gray-900">Espaçamento de leitura</h3>
-          <p className="mt-2 text-sm text-gray-600">Facilita a leitura em todas as telas da Omnia.</p>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {(['padrao', 'confortavel'] as const).map((espacamento) => (
-              <button
-                key={espacamento}
-                type="button"
-                aria-pressed={configuracoes.espacamento === espacamento}
-                onClick={() => atualizarConfiguracoes({ espacamento })}
-                className={`omnia-opcao-acessibilidade min-h-11 rounded-lg border px-3 py-2 font-semibold ${configuracoes.espacamento === espacamento ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-300 bg-white text-gray-700'}`}
-              >
-                {espacamento === 'padrao' ? 'Padrão' : 'Confortável'}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-7 border-t border-gray-200 pt-6">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-4">
-            <input
-              type="checkbox"
-              checked={configuracoes.reduzirAnimacoes}
-              onChange={(event) => atualizarConfiguracoes({ reduzirAnimacoes: event.target.checked })}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
-            />
-            <span>
-              <span className="block font-semibold text-gray-900">Reduzir animações</span>
-              <span className="mt-1 block text-sm text-gray-600">Diminui movimentos e transições da interface.</span>
-            </span>
-          </label>
-        </section>
-
         <div className="mt-8 border-t border-gray-200 pt-6">
-          {erroArmazenamento && <p role="status" className="mb-3 text-sm text-amber-700">Este navegador não permitiu salvar as preferências. Elas continuam ativas nesta sessão.</p>}
           <button type="button" onClick={restaurarPadrao} className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-3 font-semibold text-gray-700 hover:bg-gray-50">
             Restaurar configurações padrão
           </button>
         </div>
-      </aside>
-    </div>
+    </DialogoModal>
   );
 }

@@ -1,0 +1,45 @@
+import { Prisma } from '@prisma/client';
+import { db } from '../../shared/database.js';
+import catalogo from './catalogo-externo.json' with { type: 'json' };
+
+const vetor = Prisma.sql`public.biblioteca_vetor_pt(p.titulo,p.objetivos,p.disciplina,p.nivel,p.descricao,p.instrucoes)`;
+export const coberturaMinima = 0.5;
+export const consulta = (texto: string) => Prisma.sql`
+  WITH termos AS (
+    SELECT tsvector_to_array(to_tsvector('pg_catalog.portuguese', ${texto})) AS palavras
+  ), q AS (
+    SELECT palavras, (SELECT string_agg(quote_literal(p), ' | ')::tsquery FROM unnest(palavras) p) AS ts FROM termos
+  )`;
+export function cobertura(v: Prisma.Sql) {
+  return Prisma.sql`(SELECT count(*)::float8 FROM unnest(q.palavras) t WHERE ${v} @@ quote_literal(t)::tsquery) / nullif(cardinality(q.palavras),0)`;
+}
+export async function pesquisar(texto:string, disciplina:string|undefined, nivel:string|undefined,
+  pagina:number, favoritos:boolean, usuario:string, escola:string, campos:Prisma.Sql, ativo:Prisma.Sql) {
+  const palavras = texto.normalize('NFC').toLocaleLowerCase('pt-BR').match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!palavras.length || palavras.every(p => ['atividade','atividades','material','materiais','exercício','exercícios'].includes(p))) {
+    return {estado:'reformular', internos:[], externos:[]};
+  }
+  const q = consulta(palavras.join(' '));
+  const filtro = Prisma.sql`FROM biblioteca_publicacoes p CROSS JOIN q LEFT JOIN biblioteca_favoritos f
+    ON f.publicacao_id=p.id AND f.usuario_id=${usuario}::uuid
+    WHERE ${ativo} AND ${vetor} @@ q.ts AND ${cobertura(vetor)} >= ${coberturaMinima}
+    ${disciplina ? Prisma.sql`AND p.disciplina=${disciplina}` : Prisma.empty}
+    ${nivel ? Prisma.sql`AND p.nivel=${nivel}` : Prisma.empty}
+    ${favoritos ? Prisma.sql`AND f.usuario_id IS NOT NULL` : Prisma.empty}`;
+  const [resultado] = await db.$queryRaw<{internos:unknown[]; adequado:boolean; informativo:boolean}[]>`
+    ${q}, pagina AS (SELECT ${campos}, f.usuario_id IS NOT NULL AS favorito,
+      EXISTS(SELECT FROM vinculos_institucionais v WHERE v.id=p.vinculo_publicador AND v.usuario_id=${usuario}::uuid AND v.instituicao_id::text=${escola}) AS pode_retirar,
+      ts_rank_cd(${vetor},q.ts) AS relevancia ${filtro}
+      ORDER BY relevancia DESC,p.id LIMIT 20 OFFSET ${(pagina-1)*20})
+    SELECT coalesce((SELECT jsonb_agg(to_jsonb(pagina) ORDER BY relevancia DESC,id) FROM pagina),'[]') AS internos,
+      EXISTS(SELECT 1 ${filtro}) AS adequado, EXISTS(SELECT FROM q WHERE ts IS NOT NULL) AS informativo`;
+  if (!resultado?.informativo) return {estado:'reformular',internos:[],externos:[]};
+  if (resultado.adequado || favoritos) return {estado:resultado.adequado?'interno':'vazio',internos:resultado.internos,externos:[]};
+  const fontes = catalogo.filter(f => f.estado === 'disponivel' && (!disciplina || f.disciplina === disciplina) && (!nivel || f.nivel === nivel));
+  const externos = await db.$queryRaw<unknown[]>`${q}, fichas AS (
+    SELECT item, public.biblioteca_vetor_pt(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
+    item->>'disciplina',item->>'nivel',item->>'descricao','{}') AS v FROM jsonb_array_elements(${JSON.stringify(fontes)}::jsonb) item)
+    SELECT item FROM fichas CROSS JOIN q WHERE v @@ q.ts AND ${cobertura(Prisma.sql`v`)} >= ${coberturaMinima}
+    ORDER BY ts_rank_cd(v,q.ts) DESC,item->>'url' LIMIT 20 OFFSET ${(pagina-1)*20}`;
+  return {estado:externos.length?'externo':'vazio',internos:[],externos:externos.map(e=>(e as {item:unknown}).item)};
+}

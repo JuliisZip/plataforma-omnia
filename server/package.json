@@ -3,14 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.16.0 <23" },
+  "engines": {
+    "node": ">=22.16.0 <23"
+  },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run tests/auth.test.ts",
-    "test:integration": "vitest run tests/auth.integration.test.ts tests/turmas.integration.test.ts",
+    "test": "vitest run tests/auth.test.ts tests/validation.test.ts tests/erros-banco.test.ts tests/repeticao.test.ts tests/anexos-config.test.ts tests/anexos-nome.test.ts tests/anexos-formato.test.ts tests/anexos-armazenamento.test.ts tests/anexos-scanner.test.ts tests/anexos-processar.test.ts tests/worker-recuperar.test.ts",
+    "test:integration": "vitest run tests/auth.integration.test.ts tests/turmas.integration.test.ts tests/atividades.integration.test.ts tests/revogacao.integration.test.ts tests/revogacao-legado.integration.test.ts tests/instituicoes.integration.test.ts tests/biblioteca.integration.test.ts && vitest run tests/anexos.banco.integration.test.ts tests/anexos.concorrencia.integration.test.ts tests/anexos.hash.integration.test.ts tests/anexos.erros.integration.test.ts tests/erros-banco.integration.test.ts tests/repeticao.integration.test.ts tests/travas.integration.test.ts && vitest run --no-file-parallelism tests/anexos.worker.integration.test.ts tests/anexos.rotas.integration.test.ts",
+    "worker": "tsx src/worker/main.ts",
+    "worker:start": "node dist/worker/main.js",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
@@ -18,9 +22,10 @@
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@prisma/client": "7.10.1",
     "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^3.0.2",
+    "busboy": "1.6.0",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
@@ -28,7 +33,7 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "pino": "^9.7.0",
-    "zod": "^3.25.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.18",
@@ -36,10 +41,16 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.15.0",
     "@types/supertest": "^6.0.3",
+    "pg": "8.23.1",
     "prisma": "7.10.1",
     "supertest": "^7.1.1",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vitest": "5.0.5"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.5"
+    }
   }
 }

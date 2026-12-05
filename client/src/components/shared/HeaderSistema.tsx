@@ -34,7 +34,6 @@ import {
 } from "./ConfiguracoesAcessibilidadeModal";
 
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
-import { LogoOmnia } from "./LogoOmnia";
 
 interface ItemNavegacao {
   rotulo: string;
@@ -179,9 +178,7 @@ export function HeaderSistema() {
   const itensNavegacao =
     useMemo(
       () =>
-        getItensNavegacao(
-          perfilAtual,
-        ),
+        getItensNavegacao(perfilAtual).concat(['professor','aluno'].includes(perfilAtual)?[{rotulo:'Biblioteca',rota:'/biblioteca'}]:[]),
       [
         perfilAtual,
       ],
@@ -198,12 +195,9 @@ export function HeaderSistema() {
   const carregarQuantidadeNaoLidas =
     useCallback(
       async () => {
-        if (perfilAtual === 'admin') { setQuantidadeNaoLidas(0); return; }
         try {
           const quantidade =
-            await getQuantidadeNotificacoesNaoLidas(
-              perfilAtual,
-            );
+            await getQuantidadeNotificacoesNaoLidas();
 
           setQuantidadeNaoLidas(
             quantidade,
@@ -214,9 +208,7 @@ export function HeaderSistema() {
           );
         }
       },
-      [
-        perfilAtual,
-      ],
+      [],
     );
 
   useEffect(() => {
@@ -277,27 +269,32 @@ export function HeaderSistema() {
     carregarQuantidadeNaoLidas,
   ]);
 
+  const iniciais = usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase();
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
-      <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-1 px-2 sm:gap-6 sm:px-4 sm:px-6 lg:px-8">
         {/* Logo volta para o painel correspondente ao perfil atual. */}
         <NavLink
           to={
             rotaPainel
           }
           className="flex shrink-0 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-          aria-label="Ir para o painel do Omnia"
         >
-          <LogoOmnia compacta className="h-10 w-10 object-contain" />
+          <img
+            src="/branding/monograma-omnia.png"
+            alt=""
+            className="h-10 w-10 object-contain"
+          />
 
-          <div className="hidden sm:block">
+          <div className="sr-only sm:not-sr-only">
             <span className="block text-lg font-bold leading-tight text-gray-900">
               Omnia
-            </span>
+            </span>{" "}
 
             <span className="block text-xs text-gray-500">
               Educação inclusiva
-            </span>
+            </span>{" "}
+            <span className="sr-only">— ir para o painel</span>
           </div>
         </NavLink>
 
@@ -333,7 +330,7 @@ export function HeaderSistema() {
           )}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2">
           {/* Configurações globais de visualização e leitura do site. */}
           <button
             type="button"
@@ -346,7 +343,7 @@ export function HeaderSistema() {
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
-          {perfilAtual !== "admin" && <NavLink
+          {<NavLink
             to="/notificacoes"
             className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label={
@@ -378,18 +375,18 @@ export function HeaderSistema() {
           <NavLink
             to="/perfil"
             className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-            aria-label="Abrir perfil e conta"
           >
             <div
               className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
-              aria-hidden="true"
+              data-iniciais
             >
-              {usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase()}
-            </div>
+              {iniciais}
+            </div>{" "}
 
-            <span className="hidden text-sm font-semibold lg:block">
+            <span className="sr-only text-sm font-semibold lg:not-sr-only">
               {usuario!.nome}
-            </span>
+            </span>{" "}
+            <span className="sr-only">— abrir perfil e conta</span>
           </NavLink>
           <button type="button" onClick={() => void encerrarSessao()} disabled={saindo} className="min-h-11 rounded-lg px-3 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60">{saindo ? 'Saindo…' : 'Sair'}</button>
           {erroSaida && <p role="alert" className="text-sm text-red-700">{erroSaida}</p>}
@@ -401,7 +398,7 @@ export function HeaderSistema() {
         className="overflow-x-auto border-t border-gray-100 px-4 md:hidden"
         aria-label="Navegação principal móvel"
       >
-        <div className="flex min-w-max gap-3">
+        <div className="flex flex-wrap gap-3">
           {itensNavegacao.map(
             (
               item,

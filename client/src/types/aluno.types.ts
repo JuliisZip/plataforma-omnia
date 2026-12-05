@@ -128,7 +128,7 @@ export interface RespostaAtividadeAluno {
 }
 
 export interface SalvarRespostaAtividadeAlunoPayload {
-  atividadeId: string;
+  aplicacaoId: string;
 
   texto: string;
 
@@ -176,7 +176,7 @@ export interface FeedbackAtividadeAluno {
 }
 
 export interface EnviarFeedbackAtividadeAlunoPayload {
-  atividadeId: string;
+  aplicacaoId: string;
 
   sentimento:
     SentimentoFeedbackAluno;

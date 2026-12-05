@@ -18,10 +18,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <ConfiguracoesAcessibilidadeProvider>
-      <BrowserRouter>
-        <AuthProvider><App /></AuthProvider>
-      </BrowserRouter>
-    </ConfiguracoesAcessibilidadeProvider>
+    <BrowserRouter>
+      <AuthProvider><ConfiguracoesAcessibilidadeProvider><App /></ConfiguracoesAcessibilidadeProvider></AuthProvider>
+    </BrowserRouter>
   </StrictMode>,
 );

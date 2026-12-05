@@ -1,0 +1,74 @@
+import { auditarAxe } from './auditarAxe';
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { limparTurmaTeste, verificarRemocao } from '../../server/scripts/turmas-e2e.mjs';
+
+test('turmas: criar, editar, matricular, acompanhar, recarregar e remover', async ({ page }) => {
+  test.setTimeout(60000);
+  const senha = process.env.SEED_PASSWORD;
+  if (!senha) throw new Error('Configure SEED_PASSWORD sem gravá-la no teste.');
+  const nome = `E2E Turmas ${randomUUID()}`;
+  let turmaId: string | undefined;
+  let alunoId: string | undefined;
+  await page.goto('/login');
+  await page.getByLabel('E-mail', { exact: true }).fill('professor@omnia.example');
+  await page.getByLabel('Senha', { exact: true }).fill(senha);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page).toHaveURL('/professor/painel');
+  try {
+    await page.goto('/professor/turmas');
+    await page.getByRole('button', { name: 'Nova turma', exact: true }).click();
+    await auditarAxe(page, 'turmas');
+    await page.getByLabel('Nome da turma', { exact: true }).fill(nome);
+    await page.getByLabel('Série', { exact: true }).fill('5º Ano');
+    await page.getByLabel('Ano letivo', { exact: true }).fill('2026');
+    const created = page.waitForResponse(r => r.url().endsWith('/api/turmas') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Salvar turma', exact: true }).click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    turmaId = (await response.json()).data.id;
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: nome, exact: true }) });
+    await card.getByRole('button', { name: 'Ver turma' }).click();
+    await expect(page).toHaveURL(`/professor/turmas/${turmaId}`);
+    await page.getByRole('button', { name: 'Editar turma', exact: true }).click();
+    await page.getByLabel('Nome da turma', { exact: true }).fill(`${nome} editada`);
+    await page.getByRole('button', { name: 'Salvar turma', exact: true }).click();
+    await expect(page.getByRole('heading', { name: `${nome} editada`, exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: `${nome} editada`, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '+ Adicionar aluno', exact: true }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Buscar aluno').fill('Demo aluno');
+    await auditarAxe(page, 'matrícula');
+    const enrolled = page.waitForResponse(r => r.url().endsWith(`/api/turmas/${turmaId}/alunos`) && r.request().method() === 'POST');
+    await modal.getByRole('button', { name: '+ Adicionar', exact: true }).click();
+    const enrollmentResponse = await enrolled;
+    expect(enrollmentResponse.status()).toBe(200);
+    alunoId = (await enrollmentResponse.json()).data.alunos[0].id;
+    await expect(modal.getByRole('status')).toContainText('foi adicionado à turma');
+    await modal.getByLabel('Fechar', { exact: true }).click();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Demo aluno', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Ver aluno', exact: true }).click();
+    const followed = page.waitForResponse(r => r.url().endsWith('/acompanhamento') && r.request().method() === 'PATCH');
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
+    await page.getByRole('checkbox').click();
+    expect((await followed).status()).toBe(200);
+    await expect(page.getByRole('checkbox')).toBeChecked();
+    await page.reload();
+    await expect(page.getByRole('checkbox')).toBeChecked();
+    await page.goto('/professor/acompanhamento');
+    await expect(page.getByRole('heading', { name: `${nome} editada`, exact: true })).toBeVisible();
+    await page.goto(`/professor/turmas/${turmaId}`);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Remover da turma', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Nenhum aluno vinculado' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Nenhum aluno vinculado' })).toBeVisible();
+    expect(await verificarRemocao(turmaId, alunoId)).toEqual({ ativa: false, emAcompanhamento: false, alunoExiste: true });
+  } finally {
+    if (turmaId) await limparTurmaTeste(turmaId, nome);
+    // Logout pelo cookie revoga também sessões com access token expirado.
+    await page.request.post('http://localhost:3000/api/auth/browser/logout', { headers: { Origin: 'http://localhost:5173' } });
+  }
+});

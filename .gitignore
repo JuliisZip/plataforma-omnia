@@ -28,3 +28,10 @@ test-results/
 *.njsproj
 *.sln
 *.sw?
+
+# Artefatos locais de compilação, editores e chaves privadas
+*.tsbuildinfo
+*.code-workspace
+*.key
+*.pfx
+*.p12

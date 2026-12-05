@@ -481,7 +481,14 @@ export function PainelAlunoPage() {
                         }
                       </p>
 
-                      <p>
+                      <p id={`periodo-${atividade.aplicacaoId}`}>
+                        Início:{" "}
+                        {
+                          formatarPrazo(
+                            atividade.dataInicio,
+                          )
+                        }
+                        {" · "}
                         Prazo:{" "}
                         {
                           formatarPrazo(
@@ -497,9 +504,10 @@ export function PainelAlunoPage() {
                         {/* Botão permite consultar a atividade finalizada. */}
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/executar`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
                             );
                           }}
                           className="min-h-11 rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
@@ -510,9 +518,10 @@ export function PainelAlunoPage() {
                         {/* Botão abre o feedback para responder ou consultar. */}
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/feedback`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/feedback`,
                             );
                           }}
                           className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
@@ -526,9 +535,10 @@ export function PainelAlunoPage() {
                       <div className="mt-5 flex justify-end">
                         <button
                           type="button"
+                          aria-describedby={`periodo-${atividade.aplicacaoId}`}
                           onClick={() => {
                             navigate(
-                              `/aluno/atividades/${atividade.atividadeId}/executar`,
+                              `/aluno/aplicacoes/${atividade.aplicacaoId}/executar`,
                             );
                           }}
                           className="min-h-11 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"

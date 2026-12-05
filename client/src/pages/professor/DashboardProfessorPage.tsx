@@ -28,7 +28,7 @@ import {
 } from "../../services/atividadeService";
 
 import {
-  getAlunosEmAcompanhamento,
+  getQuantidadeAlunosEmAcompanhamento,
   getTurmas,
 } from "../../services/turmaService";
 
@@ -42,12 +42,10 @@ import type {
 } from "../../types/atividade.types";
 
 import type {
-  Turma,
+  TurmaResumo,
 } from "../../types/turma.types";
 
-import type {
-  AlunoComTurma,
-} from "../../services/turmaService";
+
 
 /*
  * Retorna as informações visuais utilizadas
@@ -197,16 +195,14 @@ export function DashboardProfessorPage() {
     setTurmas,
   ] =
     useState<
-      Turma[]
+      TurmaResumo[]
     >([]);
 
   const [
     alunosEmAcompanhamento,
     setAlunosEmAcompanhamento,
   ] =
-    useState<
-      AlunoComTurma[]
-    >([]);
+    useState(0);
 
   const [
     isLoading,
@@ -249,7 +245,7 @@ export function DashboardProfessorPage() {
 
               getTurmas(),
 
-              getAlunosEmAcompanhamento(),
+              getQuantidadeAlunosEmAcompanhamento(),
             ]);
 
           setAtividades(
@@ -367,7 +363,7 @@ export function DashboardProfessorPage() {
    * efetivamente marcados para acompanhamento.
    */
   const totalAlunosEmAcompanhamento =
-    alunosEmAcompanhamento.length;
+    alunosEmAcompanhamento;
 
   /*
    * Seleciona as quatro atividades mais recentes.

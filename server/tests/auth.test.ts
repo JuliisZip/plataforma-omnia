@@ -107,3 +107,24 @@ describe('Contrato HTTP e autenticação (banco simulado)', () => {
     expect(res.body.code).toBe('INVALID_BODY');
   });
 });
+
+describe('Logs da API', () => {
+  it('registra falhas inesperadas sem repassar o objeto de erro ou seus cabeçalhos', async () => {
+    const { logger } = await import('../src/shared/logger.js');
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const app = express();
+    const failure = Object.assign(new Error('detalhe privado de teste'), {
+      name: 'nome controlado pelo chamador', config: { headers: { authorization: 'marcador de teste' } },
+    });
+    app.get('/falha', (_req, _res, next) => next(failure));
+    app.use(errorHandler);
+    try {
+      const res = await request(app).get('/falha');
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
+      expect(logged.mock.calls).toEqual([['Falha interna na requisição']]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});

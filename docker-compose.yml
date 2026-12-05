@@ -3,7 +3,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: omnia
-      POSTGRES_PASSWORD: omnia_local_only
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure a senha local do PostgreSQL}
       POSTGRES_DB: omnia
     ports:
       - "127.0.0.1:5432:5432"

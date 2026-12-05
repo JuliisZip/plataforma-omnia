@@ -1,0 +1,278 @@
+{
+  "corpus": [
+    [
+      "M1",
+      "Comparar frações",
+      "Comparar partes de um inteiro usando desenhos."
+    ],
+    [
+      "M2",
+      "Frações equivalentes",
+      "Representar frações equivalentes em barras."
+    ],
+    [
+      "M3",
+      "Ordem de frações",
+      "Ordenar frações usando uma reta numérica."
+    ],
+    [
+      "P1",
+      "Sequência narrativa",
+      "Ordenar acontecimentos de um conto."
+    ],
+    [
+      "P2",
+      "Personagens da narrativa",
+      "Identificar personagens e suas ações em uma história."
+    ],
+    [
+      "P3",
+      "Narrador e ponto de vista",
+      "Reconhecer a voz que conta a história."
+    ],
+    [
+      "E1",
+      "Planejar o estudo",
+      "Dividir uma tarefa em etapas pequenas."
+    ],
+    [
+      "E2",
+      "Revisão espaçada",
+      "Planejar intervalos para revisar o conteúdo."
+    ],
+    [
+      "E3",
+      "Checklist de estudo",
+      "Organizar tarefas com uma lista de verificação."
+    ],
+    [
+      "M4",
+      "Medir porções com desenhos",
+      "Compare partes de um inteiro em diagramas de barras e identifique porções equivalentes."
+    ],
+    [
+      "P4",
+      "Mapa de uma história",
+      "Ordene os acontecimentos do conto e relacione cada ação à personagem responsável."
+    ],
+    [
+      "E4",
+      "Roteiro de tarefas",
+      "Decomponha a tarefa em etapas e marque os passos concluídos em uma lista."
+    ],
+    [
+      "P5",
+      "Rimas em poemas",
+      "Reconhecer sons semelhantes no final dos versos."
+    ],
+    [
+      "M5",
+      "Perímetro",
+      "Medir o contorno de figuras planas."
+    ]
+  ],
+  "calibracao": [
+    [
+      "comparar partes de um inteiro",
+      "M1"
+    ],
+    [
+      "frações equivalentes",
+      "M2"
+    ],
+    [
+      "reta numérica",
+      "M3"
+    ],
+    [
+      "ordenar acontecimentos",
+      "P1"
+    ],
+    [
+      "personagens da narrativa",
+      "P2"
+    ],
+    [
+      "voz do narrador",
+      "P3"
+    ],
+    [
+      "dividir tarefa",
+      "E1"
+    ],
+    [
+      "revisar conteúdo",
+      "E2"
+    ],
+    [
+      "lista de verificação",
+      "E3"
+    ],
+    [
+      "fração como porcentagem",
+      "externo"
+    ],
+    [
+      "razões e proporções",
+      "externo"
+    ],
+    [
+      "de e para",
+      "reformular"
+    ],
+    [
+      "material",
+      "reformular"
+    ],
+    [
+      "fotossíntese",
+      "vazio"
+    ],
+    [
+      "crase",
+      "vazio"
+    ]
+  ],
+  "avaliacao": [
+    [
+      "desenhar partes de um inteiro",
+      "M1"
+    ],
+    [
+      "comparação de frações com desenhos",
+      "M1"
+    ],
+    [
+      "fracoes equivalentes em barras",
+      "M2"
+    ],
+    [
+      "representar equivalência de frações",
+      "M2"
+    ],
+    [
+      "ordenar frações na reta",
+      "M3"
+    ],
+    [
+      "ordenação de números fracionários",
+      "M3"
+    ],
+    [
+      "sequencia de um conto",
+      "P1"
+    ],
+    [
+      "ordem dos acontecimentos de uma história",
+      "P1"
+    ],
+    [
+      "identificação dos personagens",
+      "P2"
+    ],
+    [
+      "ações das personagens",
+      "P2"
+    ],
+    [
+      "quem conta a história",
+      "P3"
+    ],
+    [
+      "pontos de vista do narrador",
+      "P3"
+    ],
+    [
+      "planejamento da tarefa em etapas",
+      "E1"
+    ],
+    [
+      "divisão de uma tarefa",
+      "E1"
+    ],
+    [
+      "planejar intervalos de revisão",
+      "E2"
+    ],
+    [
+      "revisoes espacadas",
+      "E2"
+    ],
+    [
+      "organização com checklist",
+      "E3"
+    ],
+    [
+      "verificar lista de tarefas",
+      "E3"
+    ],
+    [
+      "representação decimal e porcentagem",
+      "externo"
+    ],
+    [
+      "porcentagens com frações",
+      "externo"
+    ],
+    [
+      "problemas de razões e proporção",
+      "externo"
+    ],
+    [
+      "comparar quantidades por razão",
+      "externo"
+    ],
+    [
+      "a o os",
+      "reformular"
+    ],
+    [
+      "atividade",
+      "reformular"
+    ],
+    [
+      "exercício",
+      "reformular"
+    ],
+    [
+      "",
+      "reformular"
+    ],
+    [
+      "equações quadráticas",
+      "vazio"
+    ],
+    [
+      "poesia concreta",
+      "vazio"
+    ],
+    [
+      "metáfora e metonímia",
+      "vazio"
+    ],
+    [
+      "porcentagme",
+      "externo"
+    ]
+  ],
+  "relacionados": {
+    "M1": [
+      "M4"
+    ],
+    "M2": [
+      "M4"
+    ],
+    "P1": [
+      "P4"
+    ],
+    "P2": [
+      "P4"
+    ],
+    "E1": [
+      "E4"
+    ],
+    "E3": [
+      "E4"
+    ]
+  }
+}

@@ -1,41 +1,9 @@
-const CHAVE_FAVORITOS_ATIVIDADES =
-  "omnia:atividades-favoritas";
-
-export function getAtividadesFavoritas(): string[] {
-  try {
-    const favoritos = localStorage.getItem(
-      CHAVE_FAVORITOS_ATIVIDADES,
-    );
-
-    if (!favoritos) {
-      return [];
-    }
-
-    return JSON.parse(favoritos) as string[];
-  } catch {
-    return [];
-  }
+import api from '../services/api';
+export async function getAtividadesFavoritas(): Promise<string[]> {
+  return (await api.get<{data:string[]}>('/favoritos')).data.data;
 }
-
-export function toggleAtividadeFavorita(
-  atividadeId: string,
-): boolean {
-  const favoritos =
-    getAtividadesFavoritas();
-
-  const isFavorita =
-    favoritos.includes(atividadeId);
-
-  const novosFavoritos = isFavorita
-    ? favoritos.filter(
-        (id) => id !== atividadeId,
-      )
-    : [...favoritos, atividadeId];
-
-  localStorage.setItem(
-    CHAVE_FAVORITOS_ATIVIDADES,
-    JSON.stringify(novosFavoritos),
-  );
-
-  return !isFavorita;
+export async function toggleAtividadeFavorita(atividadeId:string):Promise<boolean>{
+  const ids=await getAtividadesFavoritas();
+  if(ids.includes(atividadeId)){await api.delete('/favoritos/'+atividadeId);return false;}
+  await api.put('/favoritos/'+atividadeId);return true;
 }

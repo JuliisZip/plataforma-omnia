@@ -1,10 +1,12 @@
+import axios from 'axios';
 /*
  * Página utilizada pelo professor para aplicar uma atividade validada.
  *
  * Permite escolher turma e alunos, definir período de disponibilização,
  * observações e notificação antes de enviar a aplicação.
  *
- * Uma atividade que já possui publicação não pode ser aplicada novamente.
+ * Uma atividade validada pode ser aplicada mais de uma vez, para outra turma,
+ * outros alunos ou outro período. Cada aplicação é independente.
  */
 
 import {
@@ -15,14 +17,14 @@ import {
 } from "react";
 
 import {
-  useLocation,
+
   useNavigate,
   useParams,
 } from "react-router-dom";
 
 import {
   deleteRascunhoAplicacao,
-  getRascunhoAplicacao,
+  getRascunhoAplicacao,saveRascunhoAplicacao,registrarEnvio,
 } from "../../utils/rascunhoAplicacaoAtividade";
 
 import {
@@ -31,12 +33,12 @@ import {
 
 import {
   applyAtividade,
-  getAplicacaoAtividade,
+  getAplicacoesAtividade,
   getAtividadeById,
 } from "../../services/atividadeService";
 
 import {
-  getTurmas,
+  getTurmas,getDestinatarios,
 } from "../../services/turmaService";
 
 import type {
@@ -46,7 +48,7 @@ import type {
 } from "../../types/atividade.types";
 
 import type {
-  Turma,
+  TurmaResumo,
 } from "../../types/turma.types";
 
 interface ErrosFormulario {
@@ -70,20 +72,7 @@ export function AplicarAtividadePage() {
   const navigate =
     useNavigate();
 
-  const location =
-    useLocation();
-
-  const state =
-    location.state as
-      | {
-          rascunho?:
-            AplicarAtividadePayload;
-        }
-      | null;
-
-  const rascunhoInicial =
-    state?.rascunho ??
-    (id
+  const rascunhoInicial = (id
       ? getRascunhoAplicacao(
           id,
         )
@@ -101,13 +90,14 @@ export function AplicarAtividadePage() {
     turmas,
     setTurmas,
   ] =
-    useState<Turma[]>([]);
+    useState<TurmaResumo[]>([]);
 
+  // Apenas informativo: a contagem não bloqueia uma nova distribuição.
   const [
-    jaPublicada,
-    setJaPublicada,
+    totalDistribuicoes,
+    setTotalDistribuicoes,
   ] =
-    useState(false);
+    useState(0);
 
   const [
     turmaId,
@@ -204,7 +194,7 @@ export function AplicarAtividadePage() {
    * Carrega:
    * - atividade;
    * - turmas;
-   * - publicação existente.
+   * - quantidade de distribuições anteriores (informativa; a falha não impede o formulário).
    */
   const carregarDados =
     useCallback(
@@ -233,7 +223,7 @@ export function AplicarAtividadePage() {
           const [
             atividadeResultado,
             turmasResultado,
-            aplicacaoExistente,
+            distribuicoesAnteriores,
           ] =
             await Promise.all([
               getAtividadeById(
@@ -242,8 +232,10 @@ export function AplicarAtividadePage() {
 
               getTurmas(),
 
-              getAplicacaoAtividade(
+              getAplicacoesAtividade(
                 id,
+              ).catch(
+                () => [],
               ),
             ]);
 
@@ -255,10 +247,8 @@ export function AplicarAtividadePage() {
             turmasResultado,
           );
 
-          setJaPublicada(
-            Boolean(
-              aplicacaoExistente,
-            ),
+          setTotalDistribuicoes(
+            distribuicoesAnteriores.length,
           );
         } catch {
           setHasError(
@@ -284,6 +274,8 @@ export function AplicarAtividadePage() {
     ],
   );
 
+  const [lista,setLista]=useState<{turma:string,alunos:{id:string,nome:string}[]}|null>(null);
+  useEffect(()=>{let atual=true;setLista(null);if(turmaId && tipoDestinatario==='alunos_especificos')getDestinatarios(turmaId).then(alunos=>{if(atual)setLista({turma:turmaId,alunos});}).catch(()=>{if(atual)setLista(null);});return ()=>{atual=false;};},[turmaId,tipoDestinatario]);
   const turmaSelecionada =
     turmas.find(
       (turma) =>
@@ -369,7 +361,6 @@ export function AplicarAtividadePage() {
 
     if (
       !atividade ||
-      jaPublicada ||
       !validarFormulario()
     ) {
       return;
@@ -414,51 +405,15 @@ export function AplicarAtividadePage() {
         atividade.id,
       );
 
-      navigate(
-        `/professor/atividades/${atividade.id}/aplicar/sucesso`,
-        {
-          state: {
-            payload,
-
-            turmaNome:
-              turmaSelecionada
-                ?.nome,
-          },
-        },
-      );
+      registrarEnvio(payload,turmaSelecionada?.nome??'Turma selecionada');
+      navigate(`/professor/atividades/${atividade.id}/aplicar/sucesso`);
     } catch (
       error
     ) {
-      /*
-       * Se outra ação já tiver publicado a atividade,
-       * retornamos aos detalhes em vez de abrir o fluxo
-       * de erro genérico.
-       */
-      if (
-        error instanceof
-          Error &&
-        error.message ===
-          "ATIVIDADE_JA_PUBLICADA"
-      ) {
-        navigate(
-          `/professor/atividades/${atividade.id}`,
-          {
-            replace:
-              true,
-          },
-        );
+      if(axios.isCancel(error))return;
 
-        return;
-      }
-
-      navigate(
-        `/professor/atividades/${atividade.id}/aplicar/erro`,
-        {
-          state: {
-            payload,
-          },
-        },
-      );
+      saveRascunhoAplicacao(payload);
+      navigate(`/professor/atividades/${atividade.id}/aplicar/erro`);
     } finally {
       setIsSubmitting(
         false,
@@ -500,42 +455,6 @@ export function AplicarAtividadePage() {
             className="mt-6 rounded-lg bg-red-700 px-5 py-3 font-semibold text-white"
           >
             Voltar para Minhas Atividades
-          </button>
-        </section>
-      </main>
-    );
-  }
-
-  /*
-   * Bloqueia acesso direto à página de aplicação
-   * quando a atividade já foi publicada.
-   */
-  if (jaPublicada) {
-    return (
-      <main className="px-4 py-8 sm:px-8">
-        <section className="mx-auto max-w-5xl rounded-xl border border-indigo-200 bg-indigo-50 p-8 text-center">
-          <h1 className="text-xl font-bold text-indigo-950">
-            Esta atividade já foi publicada
-          </h1>
-
-          <p className="mt-2 text-indigo-800">
-            A atividade já foi disponibilizada e não pode ser aplicada novamente.
-          </p>
-
-          <button
-            type="button"
-            onClick={() => {
-              navigate(
-                `/professor/atividades/${atividade.id}`,
-                {
-                  replace:
-                    true,
-                },
-              );
-            }}
-            className="mt-6 min-h-11 rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700"
-          >
-            Ver Publicação
           </button>
         </section>
       </main>
@@ -614,6 +533,14 @@ export function AplicarAtividadePage() {
             {" • "}
             {atividade.tempoEstimadoMinutos} minutos
           </p>
+
+          {totalDistribuicoes > 0 && (
+            <p className="mt-3 text-sm text-gray-700">
+              {totalDistribuicoes === 1
+                ? "Esta atividade já tem 1 distribuição."
+                : `Esta atividade já tem ${totalDistribuicoes} distribuições.`}
+            </p>
+          )}
         </section>
 
         <form
@@ -751,7 +678,7 @@ export function AplicarAtividadePage() {
                     </p>
 
                     <div className="space-y-2">
-                      {turmaSelecionada.alunos.map(
+                      {(lista?.turma===turmaId?lista.alunos:[]).map(
                         (aluno) => (
                           <label
                             key={

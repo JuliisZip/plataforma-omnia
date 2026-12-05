@@ -62,7 +62,7 @@ function getTituloPerfil(
     return "Minhas Notificações";
   }
 
-  return "Notificações do Professor";
+  return perfil==="admin"?"Minhas Notificações":"Notificações do Professor";
 }
 
 /* Define o ícone visual de cada tipo de notificação. */
@@ -99,7 +99,7 @@ function getRotaNotificacao(
     Notificacao,
 ): string | null {
   if (
-    !notificacao.atividadeId
+    notificacao.perfilDestino === "admin" || (!notificacao.atividadeId && !notificacao.aplicacaoId)
   ) {
     return null;
   }
@@ -131,7 +131,7 @@ function getRotaNotificacao(
     notificacao.tipo ===
     "atividade_disponibilizada"
   ) {
-    return `/aluno/atividades/${notificacao.atividadeId}/executar`;
+    return notificacao.aplicacaoId ? '/aluno/aplicacoes/'+notificacao.aplicacaoId+'/executar' : null;
   }
 
   return null;
@@ -255,9 +255,7 @@ export function CentralNotificacoesPage() {
           );
 
           const resultado =
-            await getNotificacoes(
-              perfilAtual,
-            );
+            await getNotificacoes();
 
           setNotificacoes(
             resultado,
@@ -272,9 +270,7 @@ export function CentralNotificacoesPage() {
           );
         }
       },
-      [
-        perfilAtual,
-      ],
+      [],
     );
 
   useEffect(() => {
@@ -399,9 +395,7 @@ export function CentralNotificacoesPage() {
   /* Marca todas as notificações do perfil como lidas. */
   async function handleMarcarTodasComoLidas() {
     try {
-      await marcarTodasNotificacoesComoLidas(
-        perfilAtual,
-      );
+      await marcarTodasNotificacoesComoLidas();
 
       setNotificacoes(
         (atuais) =>

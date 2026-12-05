@@ -1,50 +1,19 @@
-# React + TypeScript + Vite
+# Omnia — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicação React, React Router e TypeScript. O Vite serve o cliente em desenvolvimento. Para o fluxo demonstrativo, use a API e o banco locais configurados conforme o [README do servidor](../server/README.md).
 
-Currently, two official plugins are available:
+## Desenvolvimento
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Na pasta `client`, use a mesma linha 22.x do Node.js indicada pelo backend. Execute `npm ci` em uma instalação nova e `npm run dev` para iniciar. Acesse `http://localhost:5173`. A variável pública `VITE_API_URL` aponta para `http://localhost:3000/api`. Qualquer valor de configuração Vite exposto ao cliente deve ser público.
 
-## Expanding the ESLint configuration
+## Verificação
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+`npm run build` executa a verificação de tipos da aplicação e da configuração Vite antes de gerar `dist`. `npm run lint` executa o ESLint.
 
-- Configure the top-level `parserOptions` property like this:
+Para repetir a regressão, mantenha a API, o banco demonstrativo e o frontend ativos. A suíte usa Chrome instalado, as contas do seed e uma turma chamada **Turma demonstração** com apenas **Demo aluno**. Na pasta `client`, execute em PowerShell:
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```powershell
+node --env-file=../server/.env node_modules/@playwright/test/cli.js test
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
-
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
-
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
-```
+Para repetir apenas o ciclo da atividade, acrescente `tests/atividades.spec.ts` ao comando. O teste usa um título único, confere a gravação no PostgreSQL e verifica a limpeza por ID. O arquivo de configuração mantém trace, vídeo e capturas desativados para proteger as credenciais. Consulte a [matriz de validação](../docs/auditoria-tecnica.md).

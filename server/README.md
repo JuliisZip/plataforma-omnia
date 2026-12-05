@@ -1,23 +1,18 @@
-# Omnia API — primeira entrega
+# Omnia API
 
-Backend modular em Express 5 + TypeScript, PostgreSQL e Prisma 7.10. Esta entrega implementa autenticação. Os módulos de turmas, atividades, curadoria e execução continuam planejados em `../docs/api-contract.md`; não são endpoints disponíveis ainda.
+API em Express 5 e TypeScript com PostgreSQL e Prisma 7.10. Os módulos de autenticação, turmas, atividades, curadoria, aplicações, aluno, notificações e favoritos estão montados em `src/app.ts`. O [contrato HTTP](../docs/api-contract.md) descreve as rotas e os perfis.
 
 ## Executar localmente
 
 Pré-requisitos: Node.js 22.16 ou posterior da linha 22 e Docker Compose. Também é possível usar um PostgreSQL existente.
 
-Na raiz do repositório:
+Em um novo ambiente local, execute na raiz. O gerador cria os arquivos de ambiente ignorados e preserva configurações existentes.
 
 ```sh
+node server/scripts/setup-local.mjs
 docker compose up -d db
 cd server
 npm ci
-```
-
-Copie `.env.example` para `.env`. Defina `JWT_SECRET` com um segredo aleatório e `SEED_PASSWORD` com uma senha de demonstração de pelo menos 12 caracteres. Para gerar um segredo:
-
-```sh
-node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 npm run db:generate
 npm run db:validate
 npm run db:migrate
@@ -58,7 +53,7 @@ Erros: 400 entrada inválida; 401 credencial/token inválido, sessão expirada/r
 
 ## Organização
 
-`app.ts` configura HTTP; `main.ts` conecta banco e inicia servidor; `modules/auth` contém rotas, validação, middleware e regras de sessão; `shared` reúne infraestrutura. Módulos futuros seguem a mesma divisão, com autorização de propriedade além do perfil. Prisma concentra persistência; introduzir repositórios específicos quando houver consultas/regras que justifiquem essa separação.
+`app.ts` configura HTTP; `main.ts` conecta banco e inicia servidor; `modules/auth` contém rotas, validação, middleware e regras de sessão; `shared` reúne infraestrutura. As rotas de domínio verificam também o proprietário, o destinatário ou o escopo da curadoria. Prisma concentra persistência; introduzir repositórios específicos quando houver consultas/regras que justifiquem essa separação.
 
 ## Verificação
 
@@ -82,16 +77,16 @@ npm run db:migrate
 npm run test:integration
 ```
 
-O teste recusa bancos cujo nome não termine em `_test` e remove apenas a conta aleatória que ele mesmo criou. O workflow `backend.yml` executa essas verificações com PostgreSQL real no GitHub Actions quando o repositório for enviado.
+O teste recusa bancos cujo nome não termine em `_test` e usa identificadores de fixture para limpar as contas e os registros ligados aos testes. O workflow `backend.yml` executa essas verificações com PostgreSQL real no GitHub Actions quando o repositório for enviado.
 
-## Próxima integração
+## Integração com o cliente
 
-O frontend agora autentica pela API e protege as áreas por perfil. Mantenha `VITE_USE_MOCK=true`: as rotas de domínio ainda não foram implementadas. Use `VITE_API_URL=http://localhost:3000/api` e abra o frontend em `http://localhost:5173`, exatamente como `CORS_ORIGIN`.
+O frontend usa a API real. Configure `VITE_API_URL=http://localhost:3000/api` e abra `http://localhost:5173`, a origem configurada em `CORS_ORIGIN`.
 
 Rotas adicionais para navegador: `POST /auth/browser/login`, `/auth/browser/refresh` e `/auth/browser/logout`. Exigem cabeçalho Origin correspondente a `CORS_ORIGIN`; refresh é armazenado em cookie HttpOnly, SameSite=Strict, restrito ao caminho `/api/auth/browser`, com Secure em produção. O corpo nunca expõe o refresh; access token fica em memória no frontend. A duração absoluta de sete dias continua validada pelo banco, mesmo que o cookie seja renovado. Em hospedagem, frontend e API precisam ser same-site e usar HTTPS para esse desenho de cookie.
 
 Login inválido, API indisponível e sessão expirada têm tratamento na interface. Logout só é apresentado como concluído após resposta do servidor. Rotas HTTP anteriores continuam disponíveis para clientes não-browser. Renovação browser tem limite de 120 por IP/15 minutos; login mantém 20. Cada aba mantém seu access token, mas compartilha o cookie; uma rotação pode invalidar o access token de outra aba, que precisará renová-lo.
 
-Recuperação de senha, convites, alteração de perfil e OpenAPI completo ficam para entregas seguintes. As migrations deste marco incluem somente usuários e sessões; o DER do domínio é proposta, não schema já implementado.
+O histórico de migrações inclui autenticação, turmas, atividades com curadoria e aplicações com execução do aluno. Recuperação de senha, convites, edição de perfil e anexos estão pendentes. Consulte a [auditoria](../docs/auditoria-tecnica.md) antes de planejar hospedagem.
 
 Referências de compatibilidade: [Express 5](https://expressjs.com/en/guide/migrating-5.html), [configuração Prisma](https://www.prisma.io/docs/orm/reference/prisma-config-reference).

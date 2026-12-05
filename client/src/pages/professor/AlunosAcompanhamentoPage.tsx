@@ -25,9 +25,6 @@ import {
   useNavigate,
 } from "react-router-dom";
 
-import {
-  AtipicidadeBadge,
-} from "../../components/shared/AtipicidadeBadge";
 
 import {
   getAlunosEmAcompanhamento,
@@ -38,7 +35,7 @@ import {
 } from "../../hooks/useTituloPagina";
 
 import type {
-  AlunoComTurma,
+  Acompanhado,
 } from "../../services/turmaService";
 
 /*
@@ -48,7 +45,7 @@ import type {
 interface GrupoAcompanhamento {
   turmaId: string;
   turmaNome: string;
-  alunos: AlunoComTurma[];
+  alunos: Acompanhado[];
 }
 
 /*
@@ -68,7 +65,7 @@ export function AlunosAcompanhamentoPage() {
     setAlunos,
   ] =
     useState<
-      AlunoComTurma[]
+      Acompanhado[]
     >([]);
 
   const [
@@ -410,11 +407,7 @@ export function AlunosAcompanhamentoPage() {
 
                           <div className="flex flex-wrap items-center gap-3">
                             {/* Badge mantém as mesmas cores das neurodivergências do sistema. */}
-                            <AtipicidadeBadge
-                              atipicidade={
-                                item.aluno.atipicidade
-                              }
-                            />
+
 
                             {/* Botão abre diretamente os detalhes do aluno. */}
                             <button

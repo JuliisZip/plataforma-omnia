@@ -27,6 +27,7 @@ export interface AvaliacaoCriterioCuradoria {
 }
 
 export interface ItemFilaCuradoria {
+  versaoId?: string;
   id: string;
   atividadeId: string;
   titulo: string;
@@ -52,6 +53,7 @@ export type DecisaoValidacao =
   | "ajustes_solicitados";
 
 export interface RegistroValidacaoCuradoria {
+  versaoId?: string;
   id: string;
   atividadeId: string;
   tituloAtividade: string;
@@ -112,9 +114,8 @@ export interface SolicitacaoAjustesProfessor {
 }
 
 export interface ReenviarAtividadePayload {
+  versaoId: string;
   atividadeId: string;
-  professorNome: string;
-
   respostasAjustes:
     RespostaAjusteProfessor[];
 

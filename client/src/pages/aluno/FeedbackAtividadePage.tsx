@@ -35,7 +35,7 @@ import {
 
 import {
   getAtividadeById,
-} from "../../services/atividadeService";
+} from "../../services/atividadeAlunoDemoService";
 
 import {
   enviarFeedbackAtividadeAluno,
@@ -376,7 +376,7 @@ export function FeedbackAtividadePage() {
               .atividades
               .find(
                 (item) =>
-                  item.atividadeId ===
+                  item.aplicacaoId ===
                   id,
               );
 
@@ -483,8 +483,7 @@ export function FeedbackAtividadePage() {
       const feedback =
         await enviarFeedbackAtividadeAluno(
           {
-            atividadeId:
-              id,
+            aplicacaoId: id,
 
             sentimento,
 
@@ -509,8 +508,7 @@ export function FeedbackAtividadePage() {
         top:
           0,
 
-        behavior:
-          "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     } catch {
       setMensagemErro(
@@ -575,7 +573,7 @@ export function FeedbackAtividadePage() {
                 }
               />
 
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">
+              <span role="status" className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">
                 Feedback enviado
               </span>
 
@@ -673,7 +671,7 @@ export function FeedbackAtividadePage() {
               type="button"
               onClick={() => {
                 navigate(
-                  `/aluno/atividades/${atividade.id}/executar`,
+                  `/aluno/aplicacoes/${id}/executar`,
                 );
               }}
               className="min-h-11 rounded-lg border border-indigo-300 bg-white px-5 py-2 font-semibold text-indigo-700 hover:bg-indigo-50"
@@ -712,7 +710,7 @@ export function FeedbackAtividadePage() {
             type="button"
             onClick={() => {
               navigate(
-                `/aluno/atividades/${atividade.id}/executar`,
+                `/aluno/aplicacoes/${id}/executar`,
               );
             }}
             className="mt-5 rounded-lg bg-amber-700 px-5 py-2 text-white"
@@ -744,6 +742,8 @@ export function FeedbackAtividadePage() {
             }
           />
 
+          <p role="status">Atividade concluída. O feedback é opcional.</p>
+          <button type="button" className="min-h-11 underline" onClick={() => navigate("/aluno/painel")}>Ir para minhas atividades</button>
           <h1 className="mt-4 text-3xl font-bold text-gray-900">
             Como foi a atividade?
           </h1>
@@ -756,8 +756,8 @@ export function FeedbackAtividadePage() {
         </header>
 
         <div className="mt-6 space-y-6">
-          <section className="rounded-xl border border-gray-200 bg-white p-6">
-            <h2 className="text-xl font-bold">
+          <section aria-labelledby="pergunta-sentimento" aria-describedby={mensagemErro ? "erro-feedback" : undefined} className="rounded-xl border border-gray-200 bg-white p-6">
+            <h2 id="pergunta-sentimento" className="text-xl font-bold">
               1. Como você se sentiu?
             </h2>
 
@@ -766,7 +766,7 @@ export function FeedbackAtividadePage() {
                 (
                   opcao,
                 ) => (
-                  <button
+                  <button aria-pressed={sentimento === opcao.valor}
                     key={
                       opcao.valor
                     }
@@ -787,6 +787,7 @@ export function FeedbackAtividadePage() {
                       " ",
                     )}
                   >
+                      {sentimento === opcao.valor && <span aria-hidden="true">✓ </span>}
                     <span className="block text-4xl">
                       {
                         opcao.emoji
@@ -804,8 +805,8 @@ export function FeedbackAtividadePage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-6">
-            <h2 className="text-xl font-bold">
+          <section aria-labelledby="pergunta-ajuda" aria-describedby={mensagemErro ? "erro-feedback" : undefined} className="rounded-xl border border-gray-200 bg-white p-6">
+            <h2 id="pergunta-ajuda" className="text-xl font-bold">
               2. Você precisou de ajuda?
             </h2>
 
@@ -814,7 +815,7 @@ export function FeedbackAtividadePage() {
                 (
                   opcao,
                 ) => (
-                  <button
+                  <button aria-pressed={nivelAjuda === opcao.valor}
                     key={
                       opcao.valor
                     }
@@ -835,6 +836,7 @@ export function FeedbackAtividadePage() {
                       " ",
                     )}
                   >
+                      {nivelAjuda === opcao.valor && <span aria-hidden="true">✓ </span>}
                     {
                       opcao.rotulo
                     }
@@ -844,8 +846,8 @@ export function FeedbackAtividadePage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-6">
-            <h2 className="text-xl font-bold">
+          <section aria-labelledby="pergunta-recursos" aria-describedby={mensagemErro ? "erro-feedback" : undefined} className="rounded-xl border border-gray-200 bg-white p-6">
+            <h2 id="pergunta-recursos" className="text-xl font-bold">
               3. O que mais ajudou você?
             </h2>
 
@@ -860,7 +862,7 @@ export function FeedbackAtividadePage() {
                     );
 
                   return (
-                    <button
+                    <button aria-pressed={selecionado}
                       key={
                         opcao.valor
                       }
@@ -894,11 +896,11 @@ export function FeedbackAtividadePage() {
           </section>
 
           <section className="rounded-xl border border-gray-200 bg-white p-6">
-            <h2 className="text-xl font-bold">
+            <h2 className="text-xl font-bold" id="pergunta-comentario">
               4. Quer contar mais alguma coisa?
             </h2>
 
-            <textarea
+            <textarea aria-labelledby="pergunta-comentario" aria-describedby={mensagemErro ? "erro-feedback" : undefined}
               value={
                 comentario
               }
@@ -920,7 +922,7 @@ export function FeedbackAtividadePage() {
           </section>
 
           {mensagemErro && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+            <div id="erro-feedback" role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
               {
                 mensagemErro
               }

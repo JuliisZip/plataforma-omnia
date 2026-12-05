@@ -12,6 +12,8 @@ export type Atipicidade =
   | "geral";
 
 export interface Atividade {
+  versaoId?: string;
+  numeroVersao?: number;
   id: string;
   titulo: string;
   disciplina: string;
@@ -48,6 +50,7 @@ export interface SolicitacaoAjuste {
 
 export interface AtividadeDetalhada
   extends Atividade {
+  adaptacoesPropostas?: string[];
   descricao: string;
 
   objetivosAprendizagem:
@@ -58,6 +61,7 @@ export interface AtividadeDetalhada
 
   anexos: AnexoAtividade[];
 
+  origem?: {credito:string;origem_publica:string;versao_numero:number;adaptador:string};
   validadaPor?: string;
   validadaEm?: string;
 

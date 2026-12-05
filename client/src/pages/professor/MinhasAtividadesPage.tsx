@@ -263,8 +263,7 @@ export function MinhasAtividadesPage() {
     useCallback(
       async () => {
         try {
-          const idsFavoritos =
-            getAtividadesFavoritas();
+          const idsFavoritos = await getAtividadesFavoritas();
 
           if (
             idsFavoritos.length ===

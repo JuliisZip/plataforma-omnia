@@ -1,3 +1,4 @@
+import { AplicacoesLegadasPage } from '../pages/aluno/AplicacoesLegadasPage';
 /*
  * Arquivo central de rotas do Omnia.
  *
@@ -59,6 +60,10 @@ import {
 } from "../pages/professor/DetalhesAtividadePage";
 
 import {
+  HistoricoCuradoriaAtividadePage,
+} from "../pages/professor/HistoricoCuradoriaAtividadePage";
+
+import {
   ErroSalvarAtividadePage,
 } from "../pages/professor/ErroSalvarAtividadePage";
 
@@ -104,13 +109,7 @@ import {
 
 import { ProtectedRoute, HomeRedirect } from './ProtectedRoute';
 import { LoginPage } from '../pages/comum/LoginPage';
-
-// Páginas públicas da Pessoa 2 — nenhuma mudança nas telas internas.
-import { LandingPage } from '../pages/publico/LandingPage';
-import { CadastroPage } from '../pages/publico/CadastroPage';
-import { RecuperarSenhaPage, RedefinirSenhaPage } from '../pages/publico/RecuperarSenhaPage';
-import { OnboardingPage } from '../pages/publico/OnboardingPage';
-import { useAuth } from '../contexts/AuthContext';
+import { EditarAtividadePage } from '../pages/professor/EditarAtividadePage';
 
 import {
   PerfilContaPage,
@@ -120,35 +119,29 @@ import {
   RecomendacaoInteligentePage,
 } from "../pages/comum/RecomendacaoInteligentePage";
 
-/**
- * Na página inicial, visitantes veem a Landing Page e usuários com sessão ativa
- * seguem para o painel do próprio perfil (comportamento anterior da rota /).
- */
-function PaginaInicial() {
-  const { usuario } = useAuth();
-  return usuario ? <HomeRedirect /> : <LandingPage />;
-}
-
 /*
  * Define todas as rotas disponíveis no front-end.
  */
+import { BibliotecaPage } from '../pages/comum/BibliotecaPage';
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Área pública — acessível mesmo sem iniciar o backend. */}
-      <Route path="/" element={<PaginaInicial />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/cadastro" element={<CadastroPage />} />
-      <Route path="/recuperar-senha" element={<RecuperarSenhaPage />} />
-      <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
-      <Route path="/onboarding" element={<OnboardingPage />} />
-
       <Route element={<ProtectedRoute />}>
       <Route
         element={
           <SistemaLayout />
         }
       >
+        <Route path="/biblioteca" element={<BibliotecaPage />} />
+        {/* Rota inicial direciona para o Painel Inteligente. */}
+        <Route
+          path="/"
+          element={
+            <HomeRedirect />
+          }
+        />
+
         {/* Dashboard Inteligente será desenvolvido na Etapa 08. */}
         <Route
           path="/painel"
@@ -213,6 +206,9 @@ export function AppRoutes() {
           }
         />
 
+        <Route path="/professor/atividades/:id/editar" element={<EditarAtividadePage />} />
+        {/* Histórico da curadoria de uma atividade do professor (mesma proteção das rotas vizinhas de /professor). */}
+        <Route path="/professor/atividades/:id/historico-curadoria" element={<HistoricoCuradoriaAtividadePage />} />
         {/* Correção de uma atividade com ajustes solicitados. */}
         <Route
           path="/professor/atividades/:id/ajustes"
@@ -287,7 +283,8 @@ export function AppRoutes() {
 
         {/* Execução de uma atividade pelo aluno. */}
         <Route
-          path="/aluno/atividades/:id/executar"
+          path="/aluno/atividades/:id/executar" element={<AplicacoesLegadasPage destino="executar"/>}/>
+        <Route path="/aluno/aplicacoes/:id/executar"
           element={
             <ExecutarAtividadePage />
           }
@@ -295,7 +292,8 @@ export function AppRoutes() {
 
         {/* Feedback de uma atividade finalizada. */}
         <Route
-          path="/aluno/atividades/:id/feedback"
+          path="/aluno/atividades/:id/feedback" element={<AplicacoesLegadasPage destino="feedback"/>}/>
+        <Route path="/aluno/aplicacoes/:id/feedback"
           element={
             <FeedbackAtividadePage />
           }
