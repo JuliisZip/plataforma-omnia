@@ -60,6 +60,10 @@ import {
 } from "../pages/professor/DetalhesAtividadePage";
 
 import {
+  HistoricoCuradoriaAtividadePage,
+} from "../pages/professor/HistoricoCuradoriaAtividadePage";
+
+import {
   ErroSalvarAtividadePage,
 } from "../pages/professor/ErroSalvarAtividadePage";
 
@@ -203,6 +207,8 @@ export function AppRoutes() {
         />
 
         <Route path="/professor/atividades/:id/editar" element={<EditarAtividadePage />} />
+        {/* Histórico da curadoria de uma atividade do professor (mesma proteção das rotas vizinhas de /professor). */}
+        <Route path="/professor/atividades/:id/historico-curadoria" element={<HistoricoCuradoriaAtividadePage />} />
         {/* Correção de uma atividade com ajustes solicitados. */}
         <Route
           path="/professor/atividades/:id/ajustes"
