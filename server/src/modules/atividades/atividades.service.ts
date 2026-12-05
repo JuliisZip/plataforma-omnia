@@ -1,6 +1,7 @@
 import { creditoDaCopia } from '../biblioteca/origem.js';
 import type { Prisma, Perfil, AtividadeVersao, Curadoria } from '@prisma/client';
 import { contexto, vigente } from '../instituicoes/contexto.js';
+import { exigirAnexosProntos, herdarAnexos } from '../anexos/anexos.heranca.js';
 import { AppError } from '../../shared/errors.js';
 import { criterios, type Conteudo, type Parecer, type Reenvio } from './atividades.schemas.js';
 
@@ -182,16 +183,19 @@ export async function editar(actor: Actor, id: string, versaoId: string, data: C
     const v = atual(a);
     // Ajustes têm fluxo próprio para exigir respostas ao parecer.
     if (!['rascunho', 'validada', 'recusada'].includes(v.status)) throw conflito();
-    await tx.atividadeVersao.create({
+    // Versão N+1 em rascunho, ultima_versao incrementada e SÓ ENTÃO a herança dos anexos (G1 exige versão mais recente em rascunho).
+    const nova = await tx.atividadeVersao.create({
       data: { instituicao_id: contexto().escola, ...data, atividadeId: id, numero: a.ultimaVersao + 1 },
     });
     await tx.atividade.update({ where: { id }, data: { ultimaVersao: { increment: 1 } } });
+    await herdarAnexos(tx, contexto().escola, v.id, nova.id);
   });
   return obter(actor, id);
 }
 export async function enviar(actor: Actor, id: string, versaoId: string) {
   await locked(actor, id, versaoId, async (tx, a) => {
     if (atual(a).status !== 'rascunho') throw conflito();
+    await exigirAnexosProntos(tx, contexto().escola, versaoId); // 409 ANEXO_PENDENTE ou 422 antes do G3
     await tx.atividadeVersao.update({
       where: { id: versaoId },
       data: { status: 'em_analise', enviadaEm: new Date() },
@@ -233,19 +237,21 @@ export async function reenviar(actor: Actor, id: string, input: Reenvio) {
     ) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Responda exatamente aos critérios pendentes.');
     }
-    await tx.atividadeVersao.create({
+    // A nova versão nasce em RASCUNHO para receber os anexos herdados (G1); só depois passa a em_analise, na mesma transação.
+    const nova = await tx.atividadeVersao.create({
       data: {
         instituicao_id: contexto().escola,
         ...conteudo(v),
         ...input.conteudoAtualizado,
         atividadeId: id,
         numero: a.ultimaVersao + 1,
-        status: 'em_analise',
-        enviadaEm: new Date(),
         respostasAjustes: input.respostasAjustes.map((c) => ({ ...c, titulo: criterios[c.criterioId] })),
       },
     });
     await tx.atividade.update({ where: { id }, data: { ultimaVersao: { increment: 1 } } });
+    await herdarAnexos(tx, contexto().escola, v.id, nova.id);
+    await exigirAnexosProntos(tx, contexto().escola, nova.id); // 409 ANEXO_PENDENTE ou 422 antes do G3
+    await tx.atividadeVersao.update({ where: { id: nova.id }, data: { status: 'em_analise', enviadaEm: new Date() } });
   });
   return obter(actor, id);
 }

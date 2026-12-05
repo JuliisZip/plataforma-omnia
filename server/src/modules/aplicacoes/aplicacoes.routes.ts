@@ -6,6 +6,7 @@ import { z, uuidSchema } from '../../shared/validation.js';
 import { requireAuth, requireRole } from '../auth/auth.middleware.js';
 import { contexto, vigente, type OperacaoEscolar } from '../instituicoes/contexto.js';
 import { AppError } from '../../shared/errors.js';
+import { exigirAnexosDisponiveis } from '../anexos/anexos.heranca.js';
 
 const uuid = uuidSchema;
 const payload = z
@@ -63,6 +64,8 @@ aplicacoesRouter.post(
       });
       if (!version)
         throw new AppError(422, 'INVALID_VERSION', 'A versão aprovada não pertence ao professor.');
+      // A2: versão com algum anexo ativo não liberado não pode ser distribuída (409). Esta rota NÃO usa a repetição em deadlock.
+      await exigirAnexosDisponiveis(tx, contexto().escola, version.id);
       // Compartilha o lock com distribuições e o mantém até a criação dos destinatários.
       const ativas = await tx.$queryRaw<{ alunoId: string; periodo: string }[]>`
     SELECT m.aluno_id AS "alunoId", p.id AS periodo FROM turma_alunos m JOIN periodos_matricula p USING(turma_id,aluno_id) JOIN vinculos_institucionais v ON v.id=p.vinculo_discente_id
