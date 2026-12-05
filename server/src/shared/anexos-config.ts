@@ -108,3 +108,7 @@ let cache: ConfiguracaoAnexos | undefined;
 export function configuracaoAnexos(): ConfiguracaoAnexos {
   return (cache ??= lerConfiguracaoAnexos());
 }
+// Somente para testes: troca (ou, com undefined, limpa) a configuração em cache, para exercitar cota e limites sem mexer no ambiente.
+export function substituirConfiguracaoParaTeste(nova: Partial<ConfiguracaoAnexos> | undefined): void {
+  cache = nova ? { ...lerConfiguracaoAnexos({}), ...nova } : undefined;
+}

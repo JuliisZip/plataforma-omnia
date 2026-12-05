@@ -79,3 +79,31 @@ export function escolar(operacao: OperacaoEscolar): RequestHandler {
     else res.status(codigo).json(corpo);
   };
 }
+
+// Como `escolar`, mas para quem precisa de mais de uma transação por requisição (por exemplo, o envio de arquivos, que não
+// pode manter uma transação aberta enquanto recebe os bytes) ou da resposta em fluxo. Estabelece a mesma sessão, o mesmo
+// bloqueio compartilhado da escola e o mesmo vínculo confirmado, executa `operacao` dentro de uma transação e devolve o
+// resultado depois do commit. Não substitui `escolar`: as rotas certificadas continuam usando-o sem alteração.
+export async function emEscola<T>(req: Request, res: { locals: Response['locals'] }, operacao: () => Promise<T>): Promise<T> {
+  const id = uuidSchema.safeParse(req.get('X-Instituicao-Id'));
+  if (!id.success) throw new AppError(400, 'INVALID_CONTEXT', 'Selecione uma instituição válida.');
+  const usuario = res.locals.auth.usuario;
+  const escola = id.data;
+  let resultado!: T;
+  await db.$transaction(
+    async (tx) => {
+      const modo = usuario.perfil === 'admin' && req.method !== 'GET' ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`;
+      const escolas = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM instituicoes WHERE id=${escola}::uuid AND ativa ${modo}`;
+      const vinculo =
+        escolas.length &&
+        (await tx.vinculos_institucionais.findFirst({
+          where: { instituicao_id: escola, usuario_id: usuario.id, papel: usuario.perfil, ...confirmado() },
+          select: { id: true },
+        }));
+      if (!vinculo) throw new AppError(403, 'FORBIDDEN', 'Sem acesso à instituição.');
+      resultado = await atual.run({ tx, escola, vinculo: vinculo.id, ator: usuario.id, papel: usuario.perfil }, operacao);
+    },
+    { isolationLevel: 'ReadCommitted', timeout: 15000 },
+  );
+  return resultado;
+}

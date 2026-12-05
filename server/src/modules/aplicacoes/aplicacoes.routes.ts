@@ -263,7 +263,7 @@ alunoRouter.get(
   }),
 );
 
-function elegivel(alunoId: string, agora = new Date()): Prisma.AplicacaoWhereInput {
+export function elegivel(alunoId: string, agora = new Date()): Prisma.AplicacaoWhereInput {
   return {
     instituicao_id: contexto().escola,
     alunos: {
