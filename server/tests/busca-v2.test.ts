@@ -38,18 +38,24 @@ describe('busca v2', () => {
     expect(fonte).not.toMatch(/\.normalize\(['"]NFD['"]\)/);
   });
 
-  it('usa o vetor v2 em todas as expressões e nenhuma da função antiga', () => {
-    expect(fonte.match(/biblioteca_vetor_pt_v2\(/g)).toHaveLength(2); // publicações e catálogo externo
+  it('as publicações usam a coluna gerada vetor_busca; só o catálogo externo mantém a expressão da função v2', () => {
+    expect(fonte).toMatch(/const vetor = Prisma\.sql`p\.vetor_busca`;/);
+    expect(fonte.match(/biblioteca_vetor_pt_v2\(/g)).toHaveLength(1); // catálogo externo
     expect(fonte).not.toMatch(/biblioteca_vetor_pt\(/);
   });
 
-  it('a expressão do vetor é textualmente a do índice biblioteca_busca_pt2_gin', () => {
-    const doIndice = migracao.match(/USING gin \(public\.(biblioteca_vetor_pt_v2\([^)]*\))\)/)![1]!.replace(/\s+/g, '');
-    const daBusca = fonte.match(/public\.(biblioteca_vetor_pt_v2\(p\.titulo[^)]*\))/)![1]!.replace(/p\./g, '').replace(/\s+/g, '');
-    expect(daBusca).toBe(doIndice);
-    expect(migracao).toMatch(/CREATE INDEX biblioteca_busca_pt2_gin ON public\.biblioteca_publicacoes[\s\S]*WHERE retirada_em IS NULL;/);
+  it('a migração define a coluna gerada com a função v2 e o índice sobre a coluna', () => {
+    expect(migracao).toContain(
+      'ADD COLUMN vetor_busca tsvector\n  GENERATED ALWAYS AS (public.biblioteca_vetor_pt_v2(titulo, objetivos, disciplina, nivel, descricao, instrucoes)) STORED;',
+    );
+    expect(migracao).toMatch(/CREATE INDEX biblioteca_busca_pt2_gin ON public\.biblioteca_publicacoes\nUSING gin \(vetor_busca\)\nWHERE retirada_em IS NULL;/);
   });
 
+  it('a migração substitui o gatilho excluindo vetor_busca das duas comparações de linha inteira', () => {
+    const corpo = migracao.slice(migracao.indexOf('\nCREATE OR REPLACE FUNCTION impedir_mutacao_biblioteca()'));
+    expect(corpo.match(/- 'retirada_em' - 'vetor_busca'\)/g)).toHaveLength(2);
+    expect(corpo).toContain("RAISE EXCEPTION 'Registro histórico protegido';");
+  });
   it('mantém o contrato e os parâmetros: estados, limiar de cobertura e ts_rank_cd', () => {
     for (const estado of ['interno', 'externo', 'vazio', 'reformular']) expect(fonte).toContain(`'${estado}'`);
     expect(fonte).toContain('export const coberturaMinima = 0.5;');
