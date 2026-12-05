@@ -7,6 +7,10 @@
 -- existente. Não cria tabela, não instala extensão e não grava dado.
 --
 -- Regras de biblioteca_normalizar_pt, nesta ordem:
+--   0. normalização Unicode NFC, por normalize(texto, NFC): uma letra acentuada digitada de forma decomposta
+--      (letra base + acento combinante) passa à forma composta, a única que as regras seguintes reconhecem.
+--      EXIGE PostgreSQL 13 ou superior e banco em UTF-8 (SHOW server_encoding); em outra codificação o PostgreSQL
+--      recusa a chamada com erro. A função é IMMUTABLE;
 --   1. minúsculas, com as maiúsculas acentuadas convertidas à mão (não depende da localidade do banco);
 --   2. terminações ões, ães e ãos viram ão, em qualquer palavra (a terminação acentuada já indica o plural);
 --   3. todos os acentos do português são dobrados por translate (ão vira ao, ç vira c);
@@ -34,7 +38,7 @@ AS $$
   SELECT regexp_replace(
     translate(
       regexp_replace(
-        translate(lower(texto), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'áàâãäéèêëíìîïóòôõöúùûüçñ'),
+        translate(lower(normalize(texto, NFC)), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'áàâãäéèêëíìîïóòôõöúùûüçñ'),
         '(ões|ães|ãos)(?![a-zçñáàâãäéèêëíìîïóòôõöúùûü0-9])', 'ão', 'g'),
       'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn'),
     '(^|[^a-z0-9])([a-z]{2,})(oes|aes|aos)(?=[^a-z0-9]|$)', '\1\2ao', 'g')
