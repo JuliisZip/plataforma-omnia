@@ -17,6 +17,9 @@
  * - resumo da publicação quando a atividade já foi aplicada.
  */
 
+import { anexosHabilitados } from "../../config/anexosUi";
+import { MateriaisDaVersao } from "../../components/anexos/MateriaisDaVersao";
+import { leituraDaVersao, mensagemDeEnvioComAnexos } from "../../services/anexosService";
 import { PublicarMaterial } from '../comum/BibliotecaPage';
 import { VersoesAtividade } from '../../components/professor/VersoesAtividade';
 import {
@@ -457,10 +460,12 @@ export function DetalhesAtividadePage() {
         "Atividade enviada para a Curadoria com sucesso.",
       );
     } catch (error) {
+      const mensagemDosAnexos = anexosHabilitados() ? await mensagemDeEnvioComAnexos(error) : undefined;
       setErroEnvioCuradoria(
-        error instanceof Error
+        mensagemDosAnexos ??
+        (error instanceof Error
           ? error.message
-          : "Não foi possível enviar a atividade para a Curadoria.",
+          : "Não foi possível enviar a atividade para a Curadoria."),
       );
     } finally {
       setEnviandoCuradoria(
@@ -1052,7 +1057,7 @@ export function DetalhesAtividadePage() {
               </ol>
             </section>
 
-            <section>
+            {anexosHabilitados() && atividade.versaoId ? (<MateriaisDaVersao key={atividade.versaoId} servico={leituraDaVersao(atividade.versaoId)} perspectiva="professor" nivelDoTitulo={2} />) : (<section>
               <h2 className="text-xl font-bold text-gray-900">
                 Materiais e Anexos
               </h2>
@@ -1112,7 +1117,7 @@ export function DetalhesAtividadePage() {
                   Nenhum material ou anexo foi adicionado a esta atividade.
                 </p>
               )}
-            </section>
+            </section>)}
           </div>
 
           <footer className="border-t border-gray-200 bg-gray-50 p-6 sm:p-8">

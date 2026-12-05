@@ -1,3 +1,6 @@
+import { anexosHabilitados } from "../../config/anexosUi";
+import { MateriaisDaVersao } from "../../components/anexos/MateriaisDaVersao";
+import { leituraDoAluno } from "../../services/anexosService";
 import axios from "axios";
 /*
  * Página responsável pela execução e consulta de uma atividade pelo aluno.
@@ -1320,6 +1323,11 @@ export function ExecutarAtividadePage() {
 
           <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[0.8fr_1.2fr]">
             <section className="space-y-5">
+              {anexosHabilitados() && id && (
+                <div className="rounded-xl border border-gray-200 p-5">
+                  <MateriaisDaVersao key={id} servico={leituraDoAluno(id)} perspectiva="aluno" nivelDoTitulo={2} titulo="Materiais desta atividade" />
+                </div>
+              )}
               <div className="rounded-xl border border-gray-200 p-5">
                 <h2 className="font-bold text-gray-900">
                   O que vamos aprender

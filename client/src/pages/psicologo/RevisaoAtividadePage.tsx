@@ -2,6 +2,9 @@
  * Página de revisão e validação do psicólogo. Apresenta a atividade completa, registra a avaliação e o parecer individual de cada critério e conclui automaticamente como aprovação, solicitação de ajustes ou recusa conforme os critérios atendidos.
  */
 
+import { anexosHabilitados } from "../../config/anexosUi";
+import { MateriaisDaVersao } from "../../components/anexos/MateriaisDaVersao";
+import { leituraDaVersao } from "../../services/anexosService";
 import {
   useCallback,
   useEffect,
@@ -824,7 +827,7 @@ export function RevisaoAtividadePage() {
                 </section>
               )}
 
-              <section>
+              {anexosHabilitados() && atividade.versaoId ? (<MateriaisDaVersao key={atividade.versaoId} servico={leituraDaVersao(atividade.versaoId)} perspectiva="psicologo" nivelDoTitulo={3} />) : (<section>
                 <h3 className="text-xl font-bold text-gray-900">
                   Materiais e Anexos
                 </h3>
@@ -865,7 +868,7 @@ export function RevisaoAtividadePage() {
                     )}
                   </div>
                 )}
-              </section>
+              </section>)}
             </div>
           </article>
 
