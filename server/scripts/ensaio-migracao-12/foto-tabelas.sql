@@ -1,0 +1,3 @@
+-- Contagem e hash por tabela (as 28), sem a coluna vetor_busca. Rodar ANTES e DEPOIS da 12ª migração: as saídas devem ser idênticas.
+-- Uso: psql -At -F '|' -f foto-tabelas.sql <banco descartável>
+SELECT format('SELECT %L AS tabela, count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - %L)::text, %L ORDER BY (to_jsonb(t) - %L)::text),%L)) AS hash FROM public.%I t', tablename, 'vetor_busca', '|', 'vetor_busca', '', tablename) FROM pg_tables WHERE schemaname='public' AND tablename<>'_prisma_migrations' ORDER BY tablename \gexec
