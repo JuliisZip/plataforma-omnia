@@ -2,11 +2,11 @@ import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
 import catalogo from './catalogo-externo.json' with { type: 'json' };
 
-const vetor = Prisma.sql`public.biblioteca_vetor_pt(p.titulo,p.objetivos,p.disciplina,p.nivel,p.descricao,p.instrucoes)`;
+const vetor = Prisma.sql`public.biblioteca_vetor_pt_v2(p.titulo,p.objetivos,p.disciplina,p.nivel,p.descricao,p.instrucoes)`;
 export const coberturaMinima = 0.5;
 export const consulta = (texto: string) => Prisma.sql`
   WITH termos AS (
-    SELECT tsvector_to_array(to_tsvector('pg_catalog.portuguese', ${texto})) AS palavras
+    SELECT tsvector_to_array(public.biblioteca_tsvector_pt(${texto})) AS palavras
   ), q AS (
     SELECT palavras, (SELECT string_agg(quote_literal(p), ' | ')::tsquery FROM unnest(palavras) p) AS ts FROM termos
   )`;
@@ -37,7 +37,7 @@ export async function pesquisar(texto:string, disciplina:string|undefined, nivel
   if (resultado.adequado || favoritos) return {estado:resultado.adequado?'interno':'vazio',internos:resultado.internos,externos:[]};
   const fontes = catalogo.filter(f => f.estado === 'disponivel' && (!disciplina || f.disciplina === disciplina) && (!nivel || f.nivel === nivel));
   const externos = await db.$queryRaw<unknown[]>`${q}, fichas AS (
-    SELECT item, public.biblioteca_vetor_pt(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
+    SELECT item, public.biblioteca_vetor_pt_v2(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
     item->>'disciplina',item->>'nivel',item->>'descricao','{}') AS v FROM jsonb_array_elements(${JSON.stringify(fontes)}::jsonb) item)
     SELECT item FROM fichas CROSS JOIN q WHERE v @@ q.ts AND ${cobertura(Prisma.sql`v`)} >= ${coberturaMinima}
     ORDER BY ts_rank_cd(v,q.ts) DESC,item->>'url' LIMIT 20 OFFSET ${(pagina-1)*20}`;
