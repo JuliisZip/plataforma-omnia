@@ -1,0 +1,3 @@
+# Migrações SQL do Prisma: sempre LF, no índice e no disco (inclusive no Windows com core.autocrlf=true).
+# O conteúdo de uma migração aplicada é conferido por hash; o checkout não pode trocar LF por CRLF.
+server/prisma/migrations/**/*.sql text eol=lf
