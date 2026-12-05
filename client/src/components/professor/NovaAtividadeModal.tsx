@@ -1,4 +1,5 @@
 import { DialogoModal } from "../shared/DialogoModal";
+import { anexosHabilitados } from "../../config/anexosUi";
 /*
  * Modal responsável pela criação de uma nova atividade.
  *
@@ -774,8 +775,9 @@ export function NovaAtividadeModal({
             </h3>
 
             <div className="mt-4 rounded-lg border border-dashed border-gray-300 bg-gray-50 p-5 text-sm text-gray-600">
-              O envio de arquivos será disponibilizado após a integração com a API.
-              O rascunho pode ser salvo sem anexos.
+              {anexosHabilitados()
+                ? "Salve o rascunho para anexar arquivos: depois de salvo, abra Editar atividade e use Materiais e anexos. O rascunho também pode ficar sem anexos."
+                : "O envio de arquivos será disponibilizado após a integração com a API. O rascunho pode ser salvo sem anexos."}
             </div>
           </section>
 
