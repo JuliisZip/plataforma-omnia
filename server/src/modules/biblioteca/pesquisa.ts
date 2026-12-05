@@ -2,7 +2,8 @@ import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
 import catalogo from './catalogo-externo.json' with { type: 'json' };
 
-const vetor = Prisma.sql`public.biblioteca_vetor_pt_v2(p.titulo,p.objetivos,p.disciplina,p.nivel,p.descricao,p.instrucoes)`;
+// Vetor das publicações: coluna gerada e armazenada (12ª migração), indexada por biblioteca_busca_pt2_gin. O catálogo externo, que não está em tabela, continua usando a função.
+const vetor = Prisma.sql`p.vetor_busca`;
 export const coberturaMinima = 0.5;
 export const consulta = (texto: string) => Prisma.sql`
   WITH termos AS (
