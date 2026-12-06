@@ -1,0 +1,75 @@
+import { z } from './validation.js';
+
+// Configuração tipada do assistente de pesquisa (fase 5, fatia 1), lida de variáveis de ambiente, no padrão de anexos-config.ts.
+// Os valores abaixo são PROVISÓRIOS: serão revistos depois da primeira medição de uso. A retenção da auditoria não é variável:
+// são 180 dias fixos no gatilho da 13ª migração.
+//
+//  - ASSISTENTE_ATIVO liga só a rota nova do assistente (desligada, a rota devolve 404); a busca atual não depende dela;
+//  - o limite por minuto não pode passar do limite por dia;
+//  - a consulta aceita no máximo 200 caracteres, o mesmo teto de POST /api/biblioteca/pesquisa;
+//  - os tetos de sinônimos (termos por grupo e termos acrescentados por consulta) controlam o custo da expansão.
+export const PADROES_ASSISTENTE = {
+  ativo: false,
+  limitePorMinuto: 20,
+  limitePorDia: 300,
+  consultaMaxCaracteres: 200,
+  sinonimosMaxPorGrupo: 8,
+  expansaoMaxTermos: 12,
+} as const;
+
+// Variável vazia (como no .env.example) equivale a ausente.
+const opcional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' ? undefined : v), schema);
+const inteiro = (min: number, max: number, padrao: number) => opcional(z.coerce.number().int().min(min).max(max).default(padrao));
+// Só estas quatro formas valem como booleano; qualquer outro texto (por exemplo "sim") é recusado.
+const booleano = (padrao: boolean) =>
+  opcional(
+    z
+      .preprocess((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v), z.enum(['true', 'false', '1', '0']))
+      .transform((v) => v === 'true' || v === '1')
+      .default(padrao),
+  );
+
+const esquema = z
+  .object({
+    ASSISTENTE_ATIVO: booleano(PADROES_ASSISTENTE.ativo),
+    ASSISTENTE_LIMITE_POR_MINUTO: inteiro(1, 600, PADROES_ASSISTENTE.limitePorMinuto),
+    ASSISTENTE_LIMITE_POR_DIA: inteiro(1, 100_000, PADROES_ASSISTENTE.limitePorDia),
+    ASSISTENTE_CONSULTA_MAX_CARACTERES: inteiro(10, 200, PADROES_ASSISTENTE.consultaMaxCaracteres),
+    ASSISTENTE_SINONIMOS_MAX_POR_GRUPO: inteiro(2, 20, PADROES_ASSISTENTE.sinonimosMaxPorGrupo),
+    ASSISTENTE_EXPANSAO_MAX_TERMOS: inteiro(1, 50, PADROES_ASSISTENTE.expansaoMaxTermos),
+  })
+  .superRefine((v, ctx) => {
+    if (v.ASSISTENTE_LIMITE_POR_MINUTO > v.ASSISTENTE_LIMITE_POR_DIA)
+      ctx.addIssue({ code: 'custom', path: ['ASSISTENTE_LIMITE_POR_MINUTO'], message: 'O limite por minuto não pode ser maior que o limite por dia.' });
+  });
+
+export interface ConfiguracaoAssistente {
+  ativo: boolean;
+  limitePorMinuto: number;
+  limitePorDia: number;
+  consultaMaxCaracteres: number;
+  sinonimosMaxPorGrupo: number;
+  expansaoMaxTermos: number;
+}
+
+export function lerConfiguracaoAssistente(ambiente: NodeJS.ProcessEnv = process.env): ConfiguracaoAssistente {
+  const v = esquema.parse(ambiente);
+  return {
+    ativo: v.ASSISTENTE_ATIVO,
+    limitePorMinuto: v.ASSISTENTE_LIMITE_POR_MINUTO,
+    limitePorDia: v.ASSISTENTE_LIMITE_POR_DIA,
+    consultaMaxCaracteres: v.ASSISTENTE_CONSULTA_MAX_CARACTERES,
+    sinonimosMaxPorGrupo: v.ASSISTENTE_SINONIMOS_MAX_POR_GRUPO,
+    expansaoMaxTermos: v.ASSISTENTE_EXPANSAO_MAX_TERMOS,
+  };
+}
+
+let cache: ConfiguracaoAssistente | undefined;
+// Leitura única do ambiente do processo (falha ao primeiro uso se a configuração for inválida).
+export function configuracaoAssistente(): ConfiguracaoAssistente {
+  return (cache ??= lerConfiguracaoAssistente());
+}
+// Somente para testes: troca (ou, com undefined, limpa) a configuração em cache.
+export function substituirConfiguracaoAssistenteParaTeste(nova: Partial<ConfiguracaoAssistente> | undefined): void {
+  cache = nova ? { ...lerConfiguracaoAssistente({}), ...nova } : undefined;
+}
