@@ -56,3 +56,11 @@ Com os valores 0,34, 0,4 e 0,5 o resultado é idêntico nas 15 consultas, e com 
 ## Limitações
 
 Há só 2 consultas com alvo externo na calibração (e 5 na avaliação). Os rótulos de relevância foram feitos por um único juiz e podem estar incompletos. Nenhuma conclusão estatística: as diferenças acima são de poucas consultas individuais.
+
+## Decisão do usuário e limitação conhecida (etapa 5.17)
+
+O usuário decidiu **manter o limiar de cobertura em 0,5** e registrar a perda abaixo como limitação conhecida da Fatia 1a, em vez de alterar o limiar ou relaxar o critério 3.
+
+- **A10, S10 e S35** ("fração como porcentagem", "fracao como porcentagem", "porcentagens com fracoes"): `fração` e `frações` passaram a ser o mesmo lexema, então os materiais de fração cobrem metade da consulta, atingem a cobertura mínima de 0,5 e a busca devolve materiais internos em vez da referência externa que o avaliador espera (externo adequado de 2/2 para 1/2 na calibração).
+- **S02** ("fracoes equivalentes"): materiais de fração passam a casar com metade da consulta e um material relacionado (M4) sai do top 3.
+- Os mesmos ganhos que causam essas perdas melhoram outras consultas (9 melhoraram e 4 pioraram nas 90 consultas medidas na etapa 5.12, e a versão sem acento passa a ter o mesmo estado e top 3 da acentuada em 45 de 45). Nenhuma delas muda por reajuste de limiar nesta fatia.
