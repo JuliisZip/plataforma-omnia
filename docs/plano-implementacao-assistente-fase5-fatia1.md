@@ -1,0 +1,357 @@
+# Plano de implementação da Fatia 1 do assistente de pesquisa (Fase 5)
+
+**Estado: plano para aprovação. Nenhum código de aplicação foi escrito.** Este documento parte da proposta corrigida (`docs/proposta-assistente-pesquisa-fase5-fatia1.md`, ramo `fase5-proposta`, commit `743ff0c`) e do código do ramo `fase5-migracao13`. Tudo o que está marcado como **proposta** ou **provisório** precisa da sua decisão (seção 10) antes da etapa correspondente.
+
+## 0. Estado de partida e premissas
+
+| Item | Situação |
+|---|---|
+| 12ª migração (`202612060001_normalizacao_busca`) | Publicada em `main`. A busca interna já lê a coluna `vetor_busca`, tolera acento e plural, e usa cobertura mínima 0,5. |
+| 13ª migração (`202612070001_assistente_pesquisa`) | Redigida, ensaiada em banco descartável (etapa 5.27) e **não publicada**. Cria 4 tabelas, 1 função de gatilho e 3 gatilhos. Blob `a9dd4ca`, SHA-256 `C164D1E5…9FC6`. |
+| Guarda do `prisma migrate diff` | Já espera as 15 linhas (6 antigas + 9 das tabelas novas). |
+| Decisões já tomadas | A 13ª migração só será publicada junto com o código do assistente, tudo certificado em conjunto. As 4 tabelas **não** entram no `schema.prisma`: todo acesso a elas é por SQL cru (`db.$queryRaw`). |
+| Fora da Fatia 1 | Rede, modelo de linguagem, embeddings, `pgvector`, busca na web, termos de saúde (Fatia 2), qualquer alteração de curadoria, publicação ou anexos. |
+
+A busca nova **não substitui** `POST /api/biblioteca/pesquisa`: o contrato e o comportamento dessa rota ficam como estão. O assistente é uma rota nova que reaproveita o mesmo núcleo de busca.
+
+## 1. Contrato da rota
+
+**Rota:** `POST /api/biblioteca/assistente/pesquisa`, registrada dentro de `bibliotecaRouter`. Por isso herda `requireAuth` e `requireRole('professor', 'aluno')`: psicólogo e administrador recebem 403, mesmo chamando a API direto. O cabeçalho `X-Instituicao-Id` é opcional, como em `/pesquisa` (só serve para o campo `pode_retirar`).
+
+**Corpo** (Zod `.strict()`; qualquer campo extra é 400):
+
+```json
+{
+  "busca": "frações equivalentes para o 6º ano",
+  "disciplina": "Matemática",
+  "nivel": "6º ano",
+  "pagina": 1,
+  "semFiltrosInferidos": ["nivel"]
+}
+```
+
+- `busca`: texto aparado, de 1 a `ASSISTENTE_CONSULTA_MAX_CARACTERES` caracteres (padrão 200, o mesmo teto de `/pesquisa`).
+- `disciplina` (até 100) e `nivel` (até 80): opcionais e **explícitos**; têm precedência sobre os inferidos.
+- `pagina`: inteiro de 1 a 10000, padrão 1 (20 resultados por página, como em `/pesquisa`).
+- `semFiltrosInferidos`: lista (no máximo 2) de `"disciplina"` e/ou `"nivel"`. É o que o botão "Remover filtro" da tela envia para repetir a busca sem o filtro que o assistente tinha deduzido.
+- Não existe `favoritos`: favoritos continuam sendo da tela `/biblioteca`.
+
+**Resposta 200** (mesmos campos de `/pesquisa`, mais o bloco `assistente`):
+
+```json
+{
+  "estado": "interno",
+  "internos": [ { "id": "…", "titulo": "…", "…": "mesmos campos de /pesquisa" } ],
+  "externos": [],
+  "assistente": {
+    "textoUsado": "frações equivalentes",
+    "filtrosInferidos": { "disciplina": null, "nivel": "6º ano" },
+    "termosNaoEncontrados": [],
+    "dadosPessoais": { "recusa": null, "avisoNomeProvavel": false },
+    "sinonimos": { "versao": 3, "termosAcrescentados": 2, "truncado": false },
+    "limite": {
+      "minuto": { "limite": 20, "restante": 17, "reiniciaEmSegundos": 41 },
+      "dia": { "limite": 300, "restante": 281, "reiniciaEmSegundos": 30211 }
+    }
+  }
+}
+```
+
+- `estado`: `interno`, `externo`, `vazio`, `reformular` (como hoje) ou **`recusada`** (novo; só existe nesta rota). Em `recusada`, `internos` e `externos` vêm vazios e `dadosPessoais.recusa` traz `{ "categoria": "email" | "telefone" | "uuid" | "cpf", "orientacao": "…" }`. A recusa é **200**, não erro: a mensagem é conteúdo da tela, e a categoria nunca repete o trecho.
+- `textoUsado`: o texto efetivamente buscado, depois de retirar os trechos que viraram filtro inferido. Vem sempre do texto que o próprio usuário enviou, e só volta a ele.
+- `filtrosInferidos`: o que o assistente deduziu de disciplina e nível, ou `null`.
+- `termosNaoEncontrados`: palavras (ou frases) da consulta que **nenhuma** publicação ativa contém. Ajuda o usuário a reformular. Limite de 12 itens.
+- `dadosPessoais.avisoNomeProvavel`: `true` quando a heurística de nome próprio dispara. Nunca devolve o trecho.
+- `sinonimos`: versão da lista usada (`null` quando não há versão publicada), quantos termos foram acrescentados e se o teto de expansão cortou algum.
+- `limite`: janelas do minuto e do dia com o limite, o restante e os segundos até reiniciar (o usuário vê quanto ainda pode consultar).
+
+**Erros**
+
+| Status | Código | Quando |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Corpo inválido, campo extra, `busca` vazia ou acima do tamanho. Não é auditado. |
+| 401 | (padrão do `requireAuth`) | Sem sessão válida. |
+| 403 | (padrão do `requireRole`) | Perfil diferente de professor e aluno. |
+| 404 | `NOT_FOUND` | `ASSISTENTE_ATIVO` desligado: a rota nova devolve 404 e a busca atual continua normal. |
+| 429 | `RATE_LIMITED` | Limite do minuto ou do dia excedido. Traz o cabeçalho `Retry-After` (segundos) e, no corpo, `janela` (`minuto` ou `dia`) e `retryAfter`. |
+| 500 | `INTERNAL_ERROR` | Falha inesperada, mensagem genérica, como no resto do sistema. |
+
+`Cache-Control: no-store` em todas as respostas, como em `/pesquisa`.
+
+**Reaproveitamento de `pesquisa.ts`.** A função `pesquisar()` fica **sem nenhuma alteração de comportamento**. O núcleo (`consulta`, `cobertura`, a consulta das publicações e a do catálogo externo) passa a receber a consulta já organizada em *unidades de cobertura* (seção 4). Uma segunda função, `pesquisarPorUnidades()`, usa esse núcleo; `pesquisar()` o chama com as unidades que ela monta hoje, uma por lexema. Com a lista de sinônimos vazia, `pesquisarPorUnidades()` tem de devolver o mesmo resultado que `pesquisar()` nas 90 consultas medidas (critério da etapa E6).
+
+## 2. Pipeline de uma consulta
+
+Ordem fixa. A coluna da direita diz o que cada passo grava; o resultado da auditoria usa os valores da 13ª migração.
+
+| # | Passo | Se falhar ou parar | Grava na auditoria |
+|---|---|---|---|
+| 1 | **Validação** (Zod: formato e tamanho de `busca`) | 400, sem auditoria | nada |
+| 2 | **Filtro de dados pessoais** (em memória, só decide: recusa ou aviso) | não responde ainda; guarda o veredito | nada |
+| 3 | **Limite de uso**: incrementa o minuto e, passando, o dia. **Incrementa sempre**, também para consulta que vai ser recusada | acima do limite: 429 | `limite_minuto` ou `limite_dia` |
+| 3b | Se o passo 2 decidiu recusar: responde `recusada` | 200, `estado: recusada` | `recusada_dado_pessoal` |
+| 4 | **Disciplina e nível** por regras (seção 4.1) | nada a inferir: segue sem filtro | nada |
+| 5 | **Expansão por sinônimos** (seção 4) | sem versão publicada: lista vazia | nada |
+| 6 | **Busca** (`pesquisarPorUnidades`) | consulta só com palavras genéricas ou sem lexema: `reformular` | nada |
+| 7 | **Montagem da resposta** (termos não encontrados, limite restante, avisos) | — | nada |
+| 8 | **Auditoria**, depois de enviar a resposta | falha ao gravar: registra erro no log (sem texto) e segue | uma linha |
+
+**Por que o limite vem antes da recusa.** A decisão aprovada na proposta é que a recusa conta no limite, para ninguém usar a recusa como sondagem ilimitada. Por isso o passo 3 roda mesmo quando o 2 já decidiu recusar. Se o limite estoura, o 429 tem precedência e a mensagem de recusa não é mostrada.
+
+**Linha de auditoria (uma por consulta que passou da validação).** Colunas da 13ª migração: `ocorrida_em` (do banco), `usuario_id`, `papel` (`professor` ou `aluno`), `resultado`, `tamanho_consulta` (caracteres), `n_termos` (número de unidades de cobertura), `duracao_ms`, `n_internos`, `n_externos` e `versao_sinonimos_id` (id da versão aplicada, ou nulo). Mapeamento de `resultado`:
+
+- `atendida`: `estado` `interno` ou `externo`;
+- `sem_resultado`: `estado` `vazio` ou `reformular`;
+- `recusada_dado_pessoal`, `limite_minuto`, `limite_dia`: como acima;
+- `erro`: exceção depois do passo 3 (a linha é gravada no `catch`, só com `papel`, `usuario_id`, `tamanho_consulta` e `duracao_ms`).
+
+**O que NUNCA é gravado, nem em tabela, nem em log:** o texto da consulta, o texto retirado ou sinalizado, trechos de dado pessoal, nomes, os termos expandidos, os valores dos filtros inferidos, os ids ou títulos dos resultados, qualquer hash da consulta, IP, agente de navegador e a instituição. O log de requisição continua gravando só `requestId` e `status`; `busca`, `consulta` e `texto` entram na lista `redact` do `logger` como salvaguarda. Um teste de integração lê o esquema (colunas, sem coluna de texto livre) e o conteúdo gravado depois de uma consulta com texto reconhecível.
+
+**Auditoria depois da resposta.** A gravação roda depois de `res.json(...)`, para não somar latência. O risco é perder uma linha se o processo cair entre a resposta e a gravação; para a trilha de uso isso é aceitável, mas é uma decisão sua (seção 10).
+
+## 3. Filtro de dados pessoais
+
+Só na rota nova. Roda em memória sobre o texto recebido, sem gravá-lo. Reaproveita a mesma família de padrões que a publicação já usa em `biblioteca.routes.ts` (linha 144), para que o que é barrado ao publicar também seja barrado ao buscar.
+
+**Recusa (padrões rígidos).** Ordem de verificação: e-mail, UUID, CPF, telefone. A resposta é `recusada`, com a categoria e uma orientação, sem repetir o trecho.
+
+```text
+e-mail    /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i
+UUID      /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i
+CPF       /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/   ou   11 dígitos seguidos com os dois dígitos verificadores válidos
+telefone  /\b(?:\(\d{2}\)\s*|\d{2}[ -])\d{4,5}[- ]\d{4}\b/
+```
+
+| Categoria | Exemplos que **falham** (recusados) | Exemplos que **passam** |
+|---|---|---|
+| e-mail | `contato maria@escola.exemplo` | `atividade com arroba @ no texto` |
+| UUID | `aluno 123e4567-e89b-12d3-a456-426614174000` | `atividade 123e4567` |
+| CPF | `529.982.247-25` e `52998224725` (CPF de exemplo com dígitos válidos) | `12345678901` (11 dígitos com dígitos verificadores inválidos), `11111111111` |
+| telefone | `ligar (11) 91234-5678`, `11 3456-7890`, `+55 11 91234-5678` | `plano 2026-2027`, `oficina 11 de março`, `1234-5678` sem DDD |
+
+O telefone exige DDD e separadores, como na publicação, justamente para não recusar anos letivos como `2026-2027`. Ficam **fora** da recusa o telefone sem DDD e o digitado sem separadores (`11912345678`, que só é recusado se for um CPF válido); incluí-los é uma pergunta sua (seção 10).
+
+**Nome próprio provável: só aviso.** A heurística (palavras com inicial maiúscula fora do início da frase, com 3 letras ou mais, que não sejam sigla em maiúsculas nem disciplina publicada) **não altera nem remove** o texto. A busca roda normalmente e a resposta traz `avisoNomeProvavel: true`, que a tela mostra como orientação para não digitar nomes de pessoas. O aviso não repete o trecho.
+
+| Consulta | Aviso? |
+|---|---|
+| `atividades de frações para o João` | sim |
+| `leitura com Maria Souza` | sim |
+| `Atividades de Matemática` | não (início da frase e disciplina publicada) |
+| `BNCC e OBMEP` | não (siglas) |
+| `passeio ao Brasil` | sim (falso positivo; inofensivo, só avisa) |
+
+**Termos de saúde ficam para a Fatia 2.** Nesta fatia nenhum termo de saúde é detectado, removido ou recusado: o usuário pode digitá-los e eles entram na busca. O risco (exposição em tela e em logs de terceiros, já que a consulta não é gravada) é o da proposta e precisa ser fechado antes de qualquer chamada externa.
+
+**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
+
+**Medição obrigatória (E2):** 100% de detecção das quatro categorias num conjunto sintético, e taxa de recusa indevida medida num conjunto de consultas legítimas que parecem dados pessoais (números longos, anos, intervalos).
+
+## 4. Expansão por sinônimos
+
+### 4.1 Disciplina e nível (passo 4, antes da expansão)
+
+- Os valores de disciplina e nível **já publicados** são lidos do banco (valores distintos das publicações ativas, com cache de 60 s por processo). Não existe vocabulário fixo.
+- A comparação usa `public.biblioteca_dobrar_pt` no SQL, a fonte única da normalização: nada é reimplementado em JavaScript.
+- Disciplina: se um valor publicado aparece na frase como palavra inteira, vira filtro. Nível: o padrão numérico (`6º ano`, `6 ano`, `sexto ano`) é mapeado para os níveis publicados cuja forma normalizada contém o mesmo número; se mais de um combinar, nenhum filtro é aplicado.
+- O trecho reconhecido é **retirado** do texto de busca (o SQL devolve as posições das palavras reconhecidas), para não ser exigido duas vezes na cobertura. Se não sobrar tema (por exemplo, só `matemática 6º ano`), o estado é `reformular`, com os filtros inferidos visíveis.
+- O filtro inferido sempre aparece na tela como item removível; filtros explícitos do corpo têm precedência; `semFiltrosInferidos` desliga a inferência.
+
+### 4.2 Unidades de cobertura e sinônimos
+
+Hoje a cobertura conta **lexemas**: `consulta()` gera os lexemas da frase e `cobertura()` divide quantos o vetor da publicação contém pelo total. Com sinônimos, a unidade de cobertura passa a ser o **termo digitado** (uma palavra ou, quando a frase coincide com um termo composto de um grupo, a frase inteira). Cada unidade tem uma lista de alternativas: o próprio lexema e os termos do mesmo grupo. A cobertura de uma publicação é o número de unidades com **pelo menos uma alternativa presente**, dividido pelo total de unidades. Assim, um termo e todos os seus sinônimos valem **uma** unidade: sinônimo não infla a cobertura nem o ranking.
+
+Esboço da lógica (não é o SQL final; o SQL é escrito e medido na etapa E6):
+
+```text
+1. Ler a versão publicada (1 linha) e os termos dela (cache por id da versão, que é imutável).
+2. Tokenizar a frase como hoje; normalizar cada token e cada janela de 1 a 4 palavras com biblioteca_dobrar_pt (no SQL).
+3. Ligar cada token ou janela ao termo de grupo igual a ele (termos de 1 palavra por token; compostos por janela).
+4. Montar as unidades: [{ lexema(s) digitados, alternativas: lexemas e frases (phraseto_tsquery) dos termos do grupo }].
+5. ts = OU de todas as alternativas de todas as unidades; cobertura = unidades satisfeitas / unidades.
+6. Usar p.vetor_busca @@ ts (índice GIN existente) e ts_rank_cd como hoje.
+```
+
+Termo composto vira frase (`phraseto_tsquery('pg_catalog.portuguese', termo)`, operador de adjacência) dentro do mesmo OU. O limiar de cobertura continua 0,5; a perda conhecida em A10, S02, S10 e S35 (registrada na 5.16) segue como limitação.
+
+**Tetos.** `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` (termos por grupo) e `ASSISTENTE_EXPANSAO_MAX_TERMOS` (termos acrescentados por consulta). Passou do teto, usam-se os primeiros por ordem de aparição na consulta e `sinonimos.truncado` vem `true`. A expansão é de **um nível**: sinônimo de sinônimo não entra.
+
+**Sem versão publicada (lista vazia).** A rota funciona igual à busca atual: `sinonimos.versao` é `null`, `versao_sinonimos_id` fica nulo na auditoria e nenhuma alternativa é acrescentada. Este é o estado inicial da Fatia 1 enquanto os professores não entregarem a lista real.
+
+**Custo e latência.** A expansão não acrescenta ida ao banco: as unidades entram na mesma consulta da busca. O custo extra é montar a `tsquery` (até 1 + 12 alternativas) e o OU mais largo no GIN. O que é lido a cada requisição: uma linha (versão publicada), mais os termos só quando a versão muda (cache por id), mais os valores distintos de disciplina e nível (cache de 60 s). O orçamento é p95 abaixo de 300 ms com 1.000 publicações, **com a expansão no teto**. Referências medidas na 5.17: p95 do código novo de 76 ms com 1.000 publicações e carga normal (185 a 256 ms em máquina carregada, na 5.20). Se a expansão no teto passar de 300 ms, o teto é reduzido antes de qualquer outra mudança.
+
+## 5. Limite de uso
+
+**Janelas.** Duas, na tabela `assistente_uso`: `minuto` e `dia`. Incremento atômico, em uma instrução por janela, sem ler antes de gravar:
+
+```sql
+INSERT INTO public.assistente_uso (usuario_id, janela, inicio, contagem)
+VALUES ($1, $2, <início da janela>, 1)
+ON CONFLICT (usuario_id, janela, inicio) DO UPDATE SET contagem = assistente_uso.contagem + 1
+RETURNING contagem;
+```
+
+**Ordem.** Primeiro o minuto; se estourar, 429 `minuto` **sem** tocar no dia (para o atrito do minuto não consumir a cota diária). Passando, incrementa o dia; se estourar, 429 `dia`. Como a instrução não tem condição de limite, a contagem registra também as tentativas acima do limite; o aplicativo compara com o limite.
+
+**Início da janela e fuso.** Calculado na própria instrução, com o relógio do banco (um só relógio para todas as instâncias do servidor): início do minuto = `date_trunc('minute', now())`; início do dia = meia-noite no fuso `America/Sao_Paulo`, para o dia de uso coincidir com o dia vivido pelo usuário. O fuso é uma constante do código, não uma variável de ambiente. Você pediu o cálculo "pelo aplicativo": aqui o aplicativo escreve a expressão, mas quem avalia `now()` é o banco, e isso evita divergência de relógio entre instâncias; a confirmação está na seção 10.
+
+**Resposta no limite.** 429 com `Retry-After` em segundos inteiros (até o próximo minuto, ou até a próxima meia-noite local), corpo `{ success: false, code: "RATE_LIMITED", message: "…", janela, retryAfter }` e a mensagem em português do projeto. O cabeçalho `Retry-After` já é exposto pelo CORS.
+
+**Variáveis (padrão do `anexos-config.ts`: esquema Zod, variável vazia vale ausente, padrões numa constante `PADROES_ASSISTENTE`, `superRefine` para regras cruzadas).**
+
+| Variável | Papel | Valor provisório |
+|---|---|---|
+| `ASSISTENTE_ATIVO` | Liga só a rota nova (desligada devolve 404 nela) | `false` |
+| `ASSISTENTE_LIMITE_POR_MINUTO` | Consultas por usuário e minuto | `20` |
+| `ASSISTENTE_LIMITE_POR_DIA` | Consultas por usuário e dia | `300` |
+| `ASSISTENTE_CONSULTA_MAX_CARACTERES` | Tamanho máximo da consulta | `200` |
+| `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` | Termos por grupo | `8` (proposta minha) |
+| `ASSISTENTE_EXPANSAO_MAX_TERMOS` | Termos acrescentados por consulta | `12` (proposta minha) |
+
+Regras cruzadas: o limite por minuto não pode passar do limite por dia; todos os valores têm piso e teto validados. A retenção da auditoria **não** é variável: são 180 dias fixos no gatilho. Os padrões numéricos são provisórios e serão revistos depois da primeira medição de uso. No cliente, `VITE_ASSISTENTE_UI` (interruptor de compilação, como `VITE_ANEXOS_UI`).
+
+## 6. Versões de sinônimos: criar, carregar, publicar
+
+Sem rota HTTP e sem tela nesta fatia. O conteúdo real (as listas) vem dos professores e **não** faz parte deste plano. O procedimento é um script de operador, no padrão de `server/scripts/provisionar-instituicao.ts`, sobre um módulo testável (`server/src/modules/assistente/sinonimos.ts`; o script é uma casca fina).
+
+Comandos (`npm run assistente:sinonimos -- <comando>`):
+
+| Comando | O que faz |
+|---|---|
+| `validar <arquivo.json>` | Só valida o arquivo e imprime contagens (grupos, termos); não grava. |
+| `carregar <arquivo.json> --criada-por <e-mail de um admin>` | Cria uma versão em **rascunho**, com o próximo número, e insere os termos, tudo numa transação. |
+| `listar` | Versões, estado, datas e quantidade de grupos e termos. |
+| `publicar <número>` | Arquiva a versão publicada atual (se houver) e publica a indicada, **na mesma transação**, nessa ordem. |
+| `arquivar <número>` | Arquiva sem substituir (a busca volta a funcionar sem sinônimos). |
+| `copiar <número>` | Cria um rascunho novo com o conteúdo de uma versão (é assim que se faz um retorno: uma versão arquivada não volta a ser publicada). |
+
+Formato do arquivo (marcadores, sem conteúdo real):
+
+```json
+{ "grupos": [ { "termos": ["<termo A>", "<termo B>"] }, { "termos": ["<termo C>", "<termo D>", "<termo E>"] } ] }
+```
+
+Validações antes de gravar: cada grupo com 2 a `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` termos; um termo em um só grupo; cada termo normalizado pelo banco (`SELECT public.biblioteca_dobrar_pt($1)`, para o texto gravado ser exatamente o que a restrição `CHECK` exige), com 2 a 60 caracteres e até 4 palavras; ao menos um grupo. A publicação confere que a versão tem grupos e termos, executa `UPDATE … SET estado='arquivada', arquivada_em=now() WHERE estado='publicada'` e depois `UPDATE … SET estado='publicada', publicada_em=now() WHERE id=$1 AND estado='rascunho'`, exigindo exatamente uma linha afetada em cada um (se não, desfaz tudo). O banco continua sendo a barreira final: os gatilhos da 13ª migração recusam termos fora de rascunho e versões criadas fora de rascunho, e o índice único parcial recusa duas publicadas. Quem executa: o operador com acesso ao banco, nunca a aplicação em execução.
+
+## 7. Expurgo
+
+Duas regras: auditoria com mais de **180 dias** (o gatilho só permite apagar exatamente isso) e uso com mais de **7 dias** (constante `USO_RETENCAO_DIAS = 7`; a tabela de uso não tem gatilho).
+
+- **Onde roda:** script separado, `npm run assistente:expurgo`, agendado pelo operador uma vez por dia (agendador do servidor ou da hospedagem). Não roda no processo HTTP nem no worker de anexos.
+- **Como roda:** módulo `expurgarAssistente()` com apagamento em lotes (5.000 linhas por instrução, `FOR UPDATE SKIP LOCKED`, `lock_timeout` curto), idempotente e seguro com duas execuções simultâneas. Imprime só contagens; nunca lê nem imprime conteúdo.
+- **Como é testado (integração):** insere linhas de auditoria antigas (o `INSERT` aceita qualquer data) e recentes, e linhas de uso antigas e recentes; roda a função; confere que só as antigas sumiram e que as recentes continuam protegidas contra `DELETE` direto; repete a execução (idempotência) e roda duas ao mesmo tempo; confere o código de saída com configuração inválida. Fica de fora da suíte o agendamento em si.
+
+## 8. Tela `/biblioteca/assistente`
+
+**Rotas.** Registro explícito de `/biblioteca/assistente` em `AppRoutes.tsx`, ao lado de `/biblioteca`. O `ProtectedRoute` já trata a área `biblioteca`: professor e aluno entram sem exigir instituição; psicólogo e administrador são redirecionados ao próprio painel. `/recomendacoes` passa a redirecionar para `/biblioteca/assistente` **para professor e aluno**; para psicólogo e administrador a página reservada atual continua como está (não é uma rota de busca). Com `VITE_ASSISTENTE_UI` desligada, a rota nova não é registrada e `/recomendacoes` não redireciona.
+
+**Estados e textos** (provisórios, para revisão de linguagem):
+
+| Estado | O que a pessoa vê |
+|---|---|
+| Inicial | Campo "Descreva o tema da atividade", instruções ("Digite o tema, a disciplina e a série. Não digite nomes de pessoas nem dados pessoais."), botão "Pesquisar". |
+| Carregando | Botão desabilitado com "Pesquisando…", anunciado em região viva. |
+| Resultados | Faixa "Como entendi sua busca", grupo "Materiais validados do Omnia" e grupo "Referências externas do catálogo local" (com o aviso "Sem aprovação pela curadoria do Omnia" e link `no-referrer`), nunca misturados. Anúncio: "3 materiais validados, 1 referência externa." |
+| Sem resultados | "Nenhum material encontrado." e, se houver, "Estas palavras não apareceram em nenhum material: …" com a sugestão de reformular. |
+| Reformular | "Informe um tema educacional mais específico." |
+| Recusada | "Sua busca parece conter um dado pessoal (e-mail). Por segurança, não digite dados pessoais. Descreva só o tema da atividade." (a categoria, nunca o trecho). |
+| Limite | "Você chegou ao limite de buscas por minuto. Tente de novo em N segundos." (ou "por dia"). Sem contagem regressiva animada. |
+| Indisponível | Rota devolveu 404: "O assistente de pesquisa ainda não está disponível." |
+| Erro | "Não foi possível pesquisar agora. Tente de novo." com botão "Tentar novamente". |
+
+A faixa "Como entendi sua busca" mostra o texto usado, os filtros inferidos como botões **"Remover filtro de disciplina: …"** / **"Remover filtro de nível: …"** (que repetem a busca com `semFiltrosInferidos`) e o aviso de nome provável, quando houver.
+
+**Acessibilidade (critérios de pronto, não desejos):**
+- Campo com `<label>` visível; região `role="search"`; instruções ligadas por `aria-describedby`.
+- Página com `<main>`, um `<h1>`, grupos com `<h2>` e cada resultado como `<article>` com `<h3>`, como em `BibliotecaPage`; título da página por `useTituloPagina`.
+- **Foco:** ao entrar na página o foco vai ao `<h1>`; depois da busca o foco **não é roubado**. Um botão "Ir para os resultados" move o foco ao primeiro título de grupo. Em erro, recusa ou limite que bloqueiam a ação, o foco vai à mensagem.
+- **Leitores de tela:** resultado e carregamento em `role="status"` (`aria-live="polite"`) com a contagem por grupo; recusa, limite e erro em `role="alert"` só quando bloqueiam a ação.
+- **Teclado:** tudo operável por Tab, Enter e Espaço; ordem de foco lógica; sem armadilha de foco; botões de filtro com nome acessível completo.
+- **Contraste e tema:** conferido nos temas claro, escuro e daltônico e na fonte "muito grande" (`data-omnia-theme` e `data-omnia-font-size`); nada transmitido só por cor.
+- 320 px sem rolagem horizontal e com espaçamento de texto ampliado; `prefers-reduced-motion` respeitado; leitura em voz continua pelas funções do contexto de acessibilidade.
+- Meta: zero violações automáticas do axe nos temas claro e daltônico e nenhuma violação nova no escuro além da limitação já declarada de contraste de componentes antigos.
+
+## 9. Arquivos, testes e medição
+
+### 9.1 Arquivos novos e alterados
+
+**Servidor, novos**
+- `server/src/shared/assistente-config.ts` (variáveis `ASSISTENTE_*`).
+- `server/src/modules/assistente/assistente.routes.ts`, `assistente.service.ts` (orquestrador do pipeline), `filtro-dados-pessoais.ts`, `regras-disciplina-nivel.ts`, `sinonimos.ts` (carga, validação, publicação e expansão), `limite.ts`, `auditoria.ts`, `expurgo.ts`, `tipos.ts`.
+- `server/scripts/assistente-sinonimos.ts`, `server/scripts/assistente-expurgo.ts`.
+
+**Servidor, alterados**
+- `server/src/modules/biblioteca/pesquisa.ts`: núcleo parametrizado por unidades e `pesquisarPorUnidades()`; `pesquisar()` sem mudança de comportamento.
+- `server/src/modules/biblioteca/biblioteca.routes.ts`: uma linha para montar o roteador do assistente.
+- `server/src/shared/logger.ts`: `busca`, `consulta` e `texto` na lista `redact`.
+- `server/.env.example`, `server/package.json` (scripts `assistente:sinonimos` e `assistente:expurgo`; testes novos nas listas `test` e `test:integration`), `docs/api-contract.md`.
+
+**Cliente, novos:** `client/src/pages/comum/AssistentePesquisaPage.tsx`, `client/src/services/assistenteService.ts`, `client/src/config/assistenteUi.ts` (o interruptor `VITE_ASSISTENTE_UI`, no padrão de `anexosUi.ts`), `client/src/components/assistente/` (faixa de entendimento, grupos de resultado, mensagens de estado).
+**Cliente, alterados:** `client/src/routes/AppRoutes.tsx` (rota nova e redirecionamento), `client/.env.example` (`VITE_ASSISTENTE_UI`) e um link para o assistente em `BibliotecaPage.tsx` quando a interface estiver ligada. `BibliotecaPage` não é refatorada; os componentes de resultado são novos, e a duplicação mínima é aceita para não arriscar a tela que já está certificada.
+
+**Não alterados:** nenhuma migração, `schema.prisma`, curadoria, publicação ou anexos.
+
+### 9.2 Plano de testes
+
+- **Unitários** (`server/tests/*.test.ts`, estilo `anexos-config.test.ts`): configuração `ASSISTENTE_*` (padrões, faixas, regras cruzadas); filtro de dados pessoais (positivos e negativos de cada categoria, CPF com dígitos válidos e inválidos, nome provável sem alterar o texto); validação da carga de sinônimos (grupos, duplicados, tamanho, normalização esperada); cálculo de `Retry-After`; formato da auditoria (nenhum campo de texto).
+- **Integração com PostgreSQL** (estilo `biblioteca.integration.test.ts`, **isolados por dados do próprio arquivo**, como na etapa 5.23, e rodando em série): perfis (professor e aluno passam; psicólogo e administrador 403); `ASSISTENTE_ATIVO` desligado devolve 404 e `/pesquisa` segue igual; validação 400; recusa por categoria com a mensagem sem eco; limite do minuto (429 com `Retry-After`) e do dia; incremento atômico sob concorrência (10 conexões × 20 incrementos dão 200; várias requisições simultâneas não passam do limite); recusa que conta no limite; auditoria (uma linha por consulta, colunas e conteúdo, sem texto); lista vazia equivalente a `pesquisar()`; expansão com versão publicada (termo e sinônimo contam uma unidade; termo composto; tetos); visibilidade (retirada e suspensão continuam bloqueando); isolamento entre usuários; carga e publicação de versão; expurgo; psicólogo e administrador sem acesso.
+- **Navegador e acessibilidade** (Playwright com axe, no padrão de `auditarAxe` e `auditarTemas`): todos os estados da seção 8; teclado e foco; região viva; 320 px; três temas; fonte "muito grande"; espaçamento ampliado; nenhum erro de console; redirecionamento de `/recomendacoes`; psicólogo e administrador redirecionados. Banco novo e API reiniciada por spec, e o spec novo rodado várias vezes seguidas antes de entrar na suíte.
+- **Regressão:** `biblioteca.integration`, `busca-v2` e as 90 consultas do corpus atual idênticas à tabela da 5.12; guarda do `prisma migrate diff` com as 15 linhas.
+
+### 9.3 Plano de medição
+
+Reaproveita `server/scripts/medir-busca.mts`, que chama a função real com UUIDs fixos e compara com o baseline certificado, e o corpus de 14 materiais, 15 consultas de calibração e 30 de avaliação (`server/tests/fixtures/recuperacao-pt.json`), com um modo novo para `pesquisarPorUnidades()` e uma lista de sinônimos de teste.
+
+- **Qualidade:** Precision@3, Recall@3, nDCG@3, MRR@3, Hit@3, externo indevido e adequado, cobertura. Critério: nenhuma queda frente ao resultado certificado da busca atual (nDCG@3 0,889 e Hit@3 1 nas 30 consultas de avaliação; 0,914 e 9 de 9 nas 15 de calibração, medidos na 5.16) e, com lista vazia, **90 de 90 consultas idênticas**.
+- **Sinônimos, à parte:** conjunto próprio de consultas e metas fornecidas pelos professores, comparando a busca com e sem a versão da lista; mede ganho de recuperação e perda de precisão por grupo, e um grupo que reduz a precisão é revisto antes de publicar a versão.
+- **Filtro:** detecção de 100% das quatro categorias no conjunto sintético; recusa indevida medida e relatada.
+- **Latência:** p95 com 500, 1.000 e 4.000 publicações (`ANALYZE` feito), com e sem expansão no teto, em carga normal e anotando a carga da máquina; o critério é **p95 abaixo de 300 ms com 1.000 publicações**.
+- **Limitação declarada:** o corpus atual é sintético e pequeno (14 materiais, 131 palavras); colisões e desempenho em material real só são conhecidos depois que os professores fornecerem materiais e consultas reais.
+
+## 10. Etapas, riscos e decisões
+
+### 10.1 Etapas pequenas (um commit por etapa, no ramo da migração, sem push)
+
+| Etapa | Entrega | Critério de pronto |
+|---|---|---|
+| E1 | Configuração `ASSISTENTE_*`, `logger.redact`, `.env.example` | Testes unitários de configuração passam; valor inválido derruba a inicialização; `typecheck` limpo. |
+| E2 | Filtro de dados pessoais (módulo puro) | 100% de detecção das 4 categorias no conjunto sintético; recusa indevida medida e relatada; nome provável não altera o texto. |
+| E3 | Regras de disciplina e nível | Testes com valores publicados fictícios; filtro explícito vence o inferido; nível ambíguo não filtra; trecho retirado do texto. |
+| E4 | Limite de uso (SQL, cálculo de janela e `Retry-After`) | Integração: 429 correto nas duas janelas; 10×20 incrementos dão 200; recusa conta; fuso conferido na virada do dia. |
+| E5 | Sinônimos: módulo, script e validação | Carga, publicação (arquivar + publicar na mesma transação) e erros cobertos; integração com os gatilhos da 13ª migração. |
+| E6 | `pesquisarPorUnidades()` e expansão | Lista vazia: 90 de 90 consultas idênticas a `pesquisar()`; expansão com cobertura por unidade; p95 abaixo de 300 ms com 1.000 publicações com a expansão no teto. |
+| E7 | Rota, orquestrador, auditoria e 404 por flag | Integração completa da seção 9.2; auditoria sem texto verificada por esquema e conteúdo; `/pesquisa` intacta. |
+| E8 | Expurgo | Testes da seção 7 passam, inclusive duas execuções simultâneas. |
+| E9 | Cliente: serviço, página, rotas e redirecionamento | Spec Playwright com axe passa nos três temas, 320 px e fonte grande, em várias rodadas seguidas; demais specs inalterados. |
+| E10 | Medição final, `docs/api-contract.md`, certificação em clone independente e publicação | Medições da seção 9.3 registradas; suíte completa verde em clone; só então publicar a 13ª migração e o código, juntos, com a sua autorização. |
+
+### 10.2 Riscos
+
+- **A 13ª migração só entra junto com o código.** Se o código atrasar, o ramo fica longe de `main`; mantê-lo atualizado por `merge` de `main` (sem rebase) e rodar a guarda a cada atualização.
+- **Corpus pequeno e sintético:** as medições de colisão, cobertura e latência não representam material real; os critérios são declarados com essa limitação.
+- **Falsos positivos do filtro:** consultas legítimas com números podem ser recusadas; por isso a recusa indevida é medida e o telefone exige DDD.
+- **Sinônimo mal escolhido amplia resultados irrelevantes:** lista versionada, de um nível, testada à parte antes de publicar.
+- **Auditoria depois da resposta pode perder uma linha** se o processo cair nesse intervalo.
+- **Limite por usuário não é proteção contra abuso distribuído:** vários usuários continuam sendo limitados individualmente.
+- **Testes de integração dependem de carga da máquina:** os novos seguem as regras da etapa 5.23 (dados do próprio arquivo, execução em série, prazos medidos).
+- **A tela de busca do assistente herda a limitação de contraste do tema escuro em componentes antigos** (declarada nas certificações anteriores).
+- **O assistente expõe aos alunos** uma caixa de texto livre: a decisão 15 abaixo é, na prática, uma decisão de risco.
+
+### 10.3 Perguntas que precisam da sua decisão
+
+1. **Caminho da rota:** `POST /api/biblioteca/assistente/pesquisa` (recomendado: herda o controle de perfil) ou `/api/assistente/pesquisa`?
+2. **`recusada` como 200** com `estado: "recusada"` (recomendado) ou como erro 422?
+3. **Ordem limite e recusa:** a recusa conta no limite e o 429 tem precedência sobre ela (como descrito). Confirma?
+4. **Início da janela:** calculado na própria instrução com o relógio do banco, fuso `America/Sao_Paulo` fixo no código (recomendado), ou calculado em JavaScript pelo aplicativo?
+5. **Valores provisórios:** 20 por minuto e 300 por dia (os seus), 200 caracteres de consulta, 8 termos por grupo e 12 termos acrescentados por consulta (estes dois são propostas minhas). Confirma?
+6. **Quem carrega os sinônimos:** script de operador com acesso ao banco (recomendado nesta fatia) ou uma rota administrativa no futuro?
+7. **Telefone sem DDD:** manter fora da recusa (recomendado, para não recusar `2026-2027`) ou recusar o formato `9xxxx-xxxx`, que não colide com anos?
+8. **Nome provável:** só aviso, sem recusar nem remover (como na proposta). Confirma?
+9. **Componentes da tela:** criar os de resultado novos sem refatorar `BibliotecaPage` (recomendado) ou extrair os existentes agora?
+10. **`/recomendacoes`** redireciona só para professor e aluno, e a página reservada continua para psicólogo e administrador. Confirma?
+11. **Auditoria depois da resposta** (recomendado, sem custo de latência) ou antes (mais segura, soma uma gravação à latência)?
+12. **Paginação:** manter 20 por página e o parâmetro `pagina` como em `/pesquisa`?
+13. **Quem agenda o expurgo diário** e em qual ambiente (e a retenção de 7 dias do uso)?
+14. **`semFiltrosInferidos`** como parâmetro da rota para remover filtros deduzidos. Confirma o desenho?
+15. **Quem usa:** o assistente fica aberto a professor **e** aluno desde o início, ou só a professor na primeira publicação? Aluno digitando em texto livre aumenta o risco de dado pessoal.
+16. **Materiais e consultas reais:** quem os fornece e revisa (item 14 da proposta) e como o consentimento será registrado, antes da medição final da etapa E10?
