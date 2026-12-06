@@ -37,7 +37,9 @@ const pesquisar = async (busca: string, extra: object = {}) =>
     internos: { id: string; titulo: string }[];
     externos: { titulo: string; url: string; fonte: string; condicoes: string }[];
   };
-const achados = async (busca: string) => (await pesquisar(busca)).internos.map((p) => p.id);
+// Só as publicações desta suíte (o título leva a marca): a pesquisa varre a tabela inteira e outros arquivos publicam no mesmo banco.
+const achados = async (busca: string) =>
+  (await pesquisar(busca)).internos.filter((p) => p.titulo.includes(marca)).map((p) => p.id);
 
 // Cria, envia, designa, aprova e publica uma atividade; devolve o id da publicação.
 async function publicarMaterial(rotulo: string, titulo: string, descricao: string) {
