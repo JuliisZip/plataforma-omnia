@@ -2,21 +2,29 @@ import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
 import catalogo from './catalogo-externo.json' with { type: 'json' };
 
-const vetor = Prisma.sql`public.biblioteca_vetor_pt(p.titulo,p.objetivos,p.disciplina,p.nivel,p.descricao,p.instrucoes)`;
+// Vetor das publicações: coluna gerada e armazenada (12ª migração), indexada por biblioteca_busca_pt2_gin. O catálogo externo, que não está em tabela, continua usando a função.
+const vetor = Prisma.sql`p.vetor_busca`;
 export const coberturaMinima = 0.5;
 export const consulta = (texto: string) => Prisma.sql`
   WITH termos AS (
-    SELECT tsvector_to_array(to_tsvector('pg_catalog.portuguese', ${texto})) AS palavras
+    SELECT tsvector_to_array(public.biblioteca_tsvector_pt(${texto})) AS palavras
   ), q AS (
     SELECT palavras, (SELECT string_agg(quote_literal(p), ' | ')::tsquery FROM unnest(palavras) p) AS ts FROM termos
   )`;
 export function cobertura(v: Prisma.Sql) {
   return Prisma.sql`(SELECT count(*)::float8 FROM unnest(q.palavras) t WHERE ${v} @@ quote_literal(t)::tsquery) / nullif(cardinality(q.palavras),0)`;
 }
+const genericas = ['atividade','atividades','material','materiais','exercício','exercícios'];
+async function soGenericas(palavras: string[]) {
+  const [r] = await db.$queryRaw<{generica:boolean}[]>`SELECT NOT EXISTS (SELECT 1 FROM unnest(${palavras}::text[]) w
+    WHERE public.biblioteca_dobrar_pt(w) <> ALL (ARRAY(SELECT public.biblioteca_dobrar_pt(g) FROM unnest(${genericas}::text[]) g))) AS generica`;
+  return r?.generica === true;
+}
 export async function pesquisar(texto:string, disciplina:string|undefined, nivel:string|undefined,
   pagina:number, favoritos:boolean, usuario:string, escola:string, campos:Prisma.Sql, ativo:Prisma.Sql) {
   const palavras = texto.normalize('NFC').toLocaleLowerCase('pt-BR').match(/[\p{L}\p{N}]+/gu) ?? [];
-  if (!palavras.length || palavras.every(p => ['atividade','atividades','material','materiais','exercício','exercícios'].includes(p))) {
+  // Consulta só com palavras genéricas: a comparação usa biblioteca_dobrar_pt nos dois lados (exercicio = exercício = EXERCÍCIOS).
+  if (!palavras.length || await soGenericas(palavras)) {
     return {estado:'reformular', internos:[], externos:[]};
   }
   const q = consulta(palavras.join(' '));
@@ -35,10 +43,12 @@ export async function pesquisar(texto:string, disciplina:string|undefined, nivel
       EXISTS(SELECT 1 ${filtro}) AS adequado, EXISTS(SELECT FROM q WHERE ts IS NOT NULL) AS informativo`;
   if (!resultado?.informativo) return {estado:'reformular',internos:[],externos:[]};
   if (resultado.adequado || favoritos) return {estado:resultado.adequado?'interno':'vazio',internos:resultado.internos,externos:[]};
-  const fontes = catalogo.filter(f => f.estado === 'disponivel' && (!disciplina || f.disciplina === disciplina) && (!nivel || f.nivel === nivel));
+  const fontes = catalogo.filter(f => f.estado === 'disponivel');
   const externos = await db.$queryRaw<unknown[]>`${q}, fichas AS (
-    SELECT item, public.biblioteca_vetor_pt(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
-    item->>'disciplina',item->>'nivel',item->>'descricao','{}') AS v FROM jsonb_array_elements(${JSON.stringify(fontes)}::jsonb) item)
+    SELECT item, public.biblioteca_vetor_pt_v2(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
+    item->>'disciplina',item->>'nivel',item->>'descricao','{}') AS v FROM jsonb_array_elements(${JSON.stringify(fontes)}::jsonb) item
+    WHERE (${disciplina||null}::text IS NULL OR public.biblioteca_dobrar_pt(item->>'disciplina')=public.biblioteca_dobrar_pt(${disciplina||null}::text))
+    AND (${nivel||null}::text IS NULL OR public.biblioteca_dobrar_pt(item->>'nivel')=public.biblioteca_dobrar_pt(${nivel||null}::text)))
     SELECT item FROM fichas CROSS JOIN q WHERE v @@ q.ts AND ${cobertura(Prisma.sql`v`)} >= ${coberturaMinima}
     ORDER BY ts_rank_cd(v,q.ts) DESC,item->>'url' LIMIT 20 OFFSET ${(pagina-1)*20}`;
   return {estado:externos.length?'externo':'vazio',internos:[],externos:externos.map(e=>(e as {item:unknown}).item)};

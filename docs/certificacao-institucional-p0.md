@@ -23,6 +23,19 @@ As migrações PostgreSQL são a referência para colunas geradas, predicados, F
 
 **Manutenção do schema.** O Prisma 7.10.1 validou e gerou o cliente com `partialIndexes` e dois `@@unique(..., where: raw(...))`. O diff banco → schema não propôs alterações nos índices parciais. Ele propôs quatro alterações de default em colunas de papel geradas pelo PostgreSQL. Essas colunas usam `GENERATED ALWAYS` no SQL e `dbgenerated()` no cliente. Revisar o SQL gerado e conservar essas expressões e as exclusões GiST em migrações futuras. A verificação em `server/tests/integridade-institucional.sql` compara nome, validade, predicado e ordem exata das colunas dos índices contra o catálogo após o deploy.
 
+**Divergências conhecidas do `prisma migrate diff` (atualizado na 12ª migração).** Depois de todas as migrações, `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` propõe exatamente seis alterações, e nenhuma deve ser aplicada:
+
+1. `ALTER TABLE "atividades" ALTER COLUMN "papel_autor" DROP DEFAULT;`
+2. `ALTER TABLE "designacoes_curadoria" ALTER COLUMN "papel" DROP DEFAULT;`
+3. `ALTER TABLE "periodos_matricula" ALTER COLUMN "papel" DROP DEFAULT;`
+4. `ALTER TABLE "responsabilidades_docentes" ALTER COLUMN "papel" DROP DEFAULT;`
+5. `ALTER TABLE "biblioteca_publicacoes" DROP COLUMN "vetor_busca";`
+6. `DROP INDEX "biblioteca_busca_pt2_gin";`
+
+As quatro primeiras são as colunas de papel geradas pelo PostgreSQL, descritas acima. As duas últimas vêm da 12ª migração (`202612060001_normalizacao_busca`): `vetor_busca` é uma coluna `tsvector` gerada e armazenada, deixada fora do `schema.prisma` de propósito, porque o cliente Prisma nunca a lê nem a grava (só o SQL cru da busca a usa); `biblioteca_busca_pt2_gin` é o índice GIN parcial sobre essa coluna, que o Prisma enxerga por ser um índice sobre coluna simples (ao contrário dos índices por expressão, como `biblioteca_busca_pt_gin`, que não aparecem no diff). A guarda `server/tests/prisma-diff.integration.test.ts`, incluída em `npm run test:integration`, compara a saída com essas seis linhas e falha se aparecer outra ou se faltar uma.
+
+**Nunca executar `prisma migrate dev` neste projeto; usar `prisma migrate deploy` (`npm run db:migrate`).** Motivo, medido na etapa 5.18 em bancos descartáveis: por causa dessas divergências o `migrate dev` propõe uma migração nova (pede o nome em terminal; em modo não interativo, como `CI=1`, escolhe um nome sozinho) e a aplica; ela falha com `P3018` (`column "papel_autor" of relation "atividades" is a generated column`) no primeiro `DROP DEFAULT`. O resultado é um registro de migração falho em `_prisma_migrations`, que só `prisma migrate resolve --rolled-back <nome>` limpa e que bloqueia novas migrações até lá. O script gerado não é atômico: com a 12ª migração ele começa por `DROP INDEX "biblioteca_busca_pt2_gin"`, que chegou a ser executado antes da falha e apagou o índice (a coluna `vetor_busca` ficou; recria-se com o `CREATE INDEX` da própria 12ª migração). O comando também reescreve `server/prisma/migrations/migration_lock.toml` (acrescenta dois comentários). O problema já existia só com as 11 migrações (os quatro `DROP DEFAULT`); a 12ª acrescenta o risco ao índice. O script `db:dev` (que chamava `migrate dev`) foi removido de `server/package.json`. Diferença apenas de fim de linha (LF contra CRLF) numa migração já aplicada não é acusada por nenhum comando do Prisma.
+
 ## Permissões e inventário HTTP
 
 Cada rota abaixo usa o prefixo `/api`. As 49 operações anteriores estão enumeradas no inventário de `diagnostico-autorizacao-p0.md`. A tabela atualiza seu escopo e inclui as dez novas operações.
