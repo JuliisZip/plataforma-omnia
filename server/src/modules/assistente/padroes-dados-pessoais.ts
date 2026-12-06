@@ -1,24 +1,38 @@
 // Padrões rígidos de dados pessoais do assistente de pesquisa (fase 5, fatia 1). Funções puras, sem acesso a banco e sem gravar nada.
 //
-// Estes padrões decidem a RECUSA de uma consulta. A família é a mesma que a publicação usa em biblioteca.routes.ts (e-mail, UUID e
-// telefone), com duas diferenças medidas na etapa 5.29:
+// Estes padrões decidem a RECUSA de uma consulta e devem receber o texto já normalizado por normalizarParaDeteccao()
+// (normalizacao-deteccao.ts); o filtro faz isso. A família é a mesma que a publicação usa em biblioteca.routes.ts (e-mail, UUID e
+// telefone), mas os padrões de telefone e CPF daqui são MAIS amplos e independentes dela:
 //  - o padrão de telefone da publicação começa por \b antes do parêntese, e \b nunca casa entre um espaço e "(": a publicação
-//    NÃO detecta "(11) 91234-5678" nem "tel:(11) 91234-5678" (só "11 91234-5678"). Aqui o limite à esquerda é (?<!\d), que vale
-//    para os dois formatos. A publicação não foi alterada (fora do escopo desta etapa);
-//  - CPF não existe na publicação: com pontuação (000.000.000-00) a recusa é direta; só com 11 dígitos exige dígitos verificadores
-//    válidos, para não recusar um número qualquer de 11 dígitos.
+//    NÃO detecta "(11) 91234-5678" nem "tel:(11) 91234-5678". Aqui o limite à esquerda é (?<!\d). A publicação NÃO foi alterada
+//    (fica para etapa própria);
+//  - CPF não existe na publicação: com a pontuação exata (000.000.000-00) a recusa é direta; com separadores irregulares ou sem
+//    separador (11 dígitos, com "." "-" ou espaço opcionais entre os grupos 3-3-3-2) exige dígitos verificadores válidos.
 //
-// O telefone exige DDD e separadores, para não recusar anos letivos como "2026-2027". Ficam FORA da recusa: telefone sem DDD,
-// telefone só com dígitos (11912345678, salvo se for um CPF válido), CEP e endereço. Nada aqui reconhece nome de pessoa: isso é só
-// um aviso (filtro-dados-pessoais.ts). Termos de saúde ficam para a fatia 2.
+// Telefone: DDD [1-9][1-9], com ou sem parênteses; número de 8 ou 9 dígitos com separador (hífen ou espaço) e nono dígito
+// opcionalmente separado ("(11) 9 1234-5678"); "+55" seguido de 10 ou 11 dígitos corridos também conta.
+// EXCEÇÃO DE INTERVALO DE ANOS: sem parênteses e sem "+55", dois grupos de 4 dígitos que formem um intervalo de anos (1000 a 2099, o
+// segundo maior ou igual ao primeiro, separados por espaço ou hífen) NÃO contam como telefone ("12 2023-2024"). RISCO RESIDUAL: um
+// telefone fixo sem parênteses cuja forma coincida com um intervalo de anos (por exemplo "11 2023-2024") não é detectado.
+// Ficam FORA da recusa: telefone sem DDD, telefone só com dígitos sem "+55" (11912345678, salvo se for um CPF válido), CEP, endereço,
+// RG, data de nascimento e matrícula. Nada aqui reconhece nome de pessoa: isso é só um aviso (filtro-dados-pessoais.ts). Termos de
+// saúde ficam para a fatia 2.
 
 export type CategoriaDadoPessoal = 'email' | 'uuid' | 'cpf' | 'telefone';
 
 export const PADRAO_EMAIL = /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
 export const PADRAO_UUID = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i;
 export const PADRAO_CPF_PONTUADO = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/;
-export const PADRAO_ONZE_DIGITOS = /(?<!\d)\d{11}(?!\d)/g;
-export const PADRAO_TELEFONE = /(?<!\d)(?:\+?55[ -]?)?(?:\(\d{2}\)\s*|\d{2}[ -])\d{4,5}[- ]\d{4}(?!\d)/;
+// 11 dígitos em grupos 3-3-3-2 com "." "-" ou espaço opcionais entre eles (inclui os 11 dígitos corridos).
+export const PADRAO_CPF_IRREGULAR = /(?<!\d)(\d{3})[. -]?(\d{3})[. -]?(\d{3})[. -]?(\d{2})(?!\d)/g;
+// "+55" seguido de 10 ou 11 dígitos corridos (separador opcional depois do +55).
+export const PADRAO_MAIS55_CORRIDO = /(?<!\d)\+55[ -]?\d{10,11}(?!\d)/;
+// Forma do telefone com DDD. Grupos: prefixo (+55 ou 55), ddd (com parênteses ou seguido de espaço/hífen), nono (nono dígito
+// separado), g1 e g2 (os dois últimos blocos do número). Esta expressão sozinha NÃO aplica a exceção de intervalo de anos:
+// use temTelefone().
+export const PADRAO_TELEFONE =
+  /(?<!\d)(?<prefixo>\+?55[ -]?)?(?<ddd>\([1-9][1-9]\)\s*|[1-9][1-9][ -])(?<nono>9[ -])?(?<g1>\d{4,5})[- ](?<g2>\d{4})(?!\d)/;
+const PADRAO_TELEFONE_GLOBAL = new RegExp(PADRAO_TELEFONE.source, 'g');
 
 // Dígitos verificadores do CPF (módulo 11). Recusa sequências de um só dígito (000.000.000-00, 111.111.111-11, ...).
 export function cpfValido(digitos: string): boolean {
@@ -34,14 +48,38 @@ export function cpfValido(digitos: string): boolean {
   return true;
 }
 
-const temCpfSoComDigitos = (texto: string): boolean => (texto.match(PADRAO_ONZE_DIGITOS) ?? []).some(cpfValido);
+const temCpfComSeparadores = (texto: string): boolean =>
+  [...texto.matchAll(PADRAO_CPF_IRREGULAR)].some((m) => cpfValido(m[1]! + m[2]! + m[3]! + m[4]!));
+
+const ehAno = (n: number): boolean => n >= 1000 && n <= 2099;
+
+// Intervalo de anos: dois grupos de 4 dígitos, cada um entre 1000 e 2099, o segundo maior ou igual ao primeiro.
+export function formaIntervaloDeAnos(g1: string, g2: string): boolean {
+  if (g1.length !== 4 || g2.length !== 4) return false;
+  const a = Number(g1);
+  const b = Number(g2);
+  return ehAno(a) && ehAno(b) && b >= a;
+}
+
+export function temTelefone(texto: string): boolean {
+  if (PADRAO_MAIS55_CORRIDO.test(texto)) return true;
+  for (const m of texto.matchAll(PADRAO_TELEFONE_GLOBAL)) {
+    const g = m.groups!;
+    const comParenteses = g.ddd!.startsWith('(');
+    const comMais55 = (g.prefixo ?? '').startsWith('+');
+    // A exceção vale só sem parênteses, sem "+55" e sem nono dígito separado.
+    if (!comParenteses && !comMais55 && g.nono === undefined && formaIntervaloDeAnos(g.g1!, g.g2!)) continue;
+    return true;
+  }
+  return false;
+}
 
 // Ordem de verificação: se mais de uma categoria aparece, vale a primeira desta lista.
 export const PADROES_RECUSA: ReadonlyArray<{ categoria: CategoriaDadoPessoal; rotulo: string; detectar: (texto: string) => boolean }> = [
   { categoria: 'email', rotulo: 'um e-mail', detectar: (t) => PADRAO_EMAIL.test(t) },
   { categoria: 'uuid', rotulo: 'um identificador (UUID)', detectar: (t) => PADRAO_UUID.test(t) },
-  { categoria: 'cpf', rotulo: 'um CPF', detectar: (t) => PADRAO_CPF_PONTUADO.test(t) || temCpfSoComDigitos(t) },
-  { categoria: 'telefone', rotulo: 'um telefone', detectar: (t) => PADRAO_TELEFONE.test(t) },
+  { categoria: 'cpf', rotulo: 'um CPF', detectar: (t) => PADRAO_CPF_PONTUADO.test(t) || temCpfComSeparadores(t) },
+  { categoria: 'telefone', rotulo: 'um telefone', detectar: temTelefone },
 ];
 
 // Orientação mostrada ao usuário: cita só a categoria, nunca o trecho.

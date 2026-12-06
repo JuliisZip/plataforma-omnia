@@ -92,11 +92,111 @@
     "interpretação de texto com poemas"
   ],
 
-  "legitimasAmbiguas": [
-    { "texto": "exercícios 12 2023-2024", "motivo": "número de lista seguido de ano letivo: tem a forma de DDD + telefone" },
-    { "texto": "lista 15 1990-2000", "motivo": "número de lista seguido de intervalo de anos: tem a forma de DDD + telefone" },
-    { "texto": "capítulo 21 1500-1600", "motivo": "número de capítulo seguido de intervalo de anos: tem a forma de DDD + telefone" },
-    { "texto": "tabela 10 2020 2021", "motivo": "dois números e um ano separados por espaço: têm a forma de DDD + telefone" }
+  "legitimasAmbiguasAntigas": [
+    { "texto": "exercícios 12 2023-2024", "motivo": "número de lista seguido de ano letivo: tinha a forma de DDD + telefone (era recusada antes da exceção de intervalo de anos)" },
+    { "texto": "lista 15 1990-2000", "motivo": "número de lista seguido de intervalo de anos (era recusada antes da exceção)" },
+    { "texto": "capítulo 21 1500-1600", "motivo": "número de capítulo seguido de intervalo de anos (era recusada antes da exceção)" },
+    { "texto": "tabela 10 2020 2021", "motivo": "dois números e um ano separados por espaço (era recusada antes da exceção)" }
+  ],
+
+  "legitimasNovas": [
+    "páginas 120 a 135 do livro",
+    "pp. 12-18 do capítulo 3",
+    "versão 2.1.3 do aplicativo",
+    "python 3.12 e 3.13",
+    "valor R$ 1.234,56",
+    "preço R$ 12.345.678,90",
+    "anos 1500-1600 e 1700-1800",
+    "entre 2019 e 2023",
+    "período 2020-2024",
+    "sequência 1 2 3 4 5 6 7 8 9 10 11",
+    "séculos 15 16 17",
+    "capítulos 3-5 e 8-10",
+    "1000 1001 1002 1003",
+    "frequência 44100 Hz",
+    "ISBN 978-85-359-0277-5",
+    "data 15-12-2026",
+    "mapa na escala 1:50000",
+    "notas 8,5 e 9,0",
+    "copa 1958 1962 1970",
+    "revolução de 1789-1799",
+    "idade média 476-1453",
+    "placar 12 a 10 no jogo",
+    "tabela 12 2020 2021 2022",
+    "ano letivo 2024 2025 2026",
+    "unidade 31 2026-2027 de matemática",
+    "lista 42 1000-2099",
+    "números 529 982 247 26 em sequência",
+    "(2 + 3) 5678 1234",
+    "ligação 12 de março de 2023-2024"
+  ],
+
+  "legitimasAmbiguas": [],
+
+  "naoDetectadosConhecidos": [
+    { "texto": "ligar 11 2023-2024", "motivo": "risco residual declarado: telefone fixo sem parênteses e sem +55 com a forma de intervalo de anos" },
+    { "texto": "ligar 12 1990-2000", "motivo": "mesmo risco residual" },
+    { "texto": "ligar (00) 91234-5678", "motivo": "DDD fora de [1-9][1-9]" },
+    { "texto": "ligar 10 91234-5678", "motivo": "DDD fora de [1-9][1-9]" }
+  ],
+
+  "lacunas": [
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234-5678", "nota": "espaço sem quebra U+00A0" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar 11 91234-5678", "nota": "espaço fino sem quebra U+202F" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar 11 91234-5678", "nota": "espaço de largura de dígito U+2007" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar 11　91234-5678", "nota": "espaço ideográfico U+3000" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar （１１）９１２３４－５６７８", "nota": "dígitos, parênteses e hífen de largura total" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar １１ ９１２３４-５６７８", "nota": "dígitos de largura total" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 9​1234-5678", "nota": "largura zero U+200B no meio dos dígitos" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91‌23‍4-5678", "nota": "U+200C e U+200D no meio dos dígitos" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 912⁠34-5678", "nota": "U+2060 no meio dos dígitos" },
+    { "grupo": "a", "categoria": "telefone", "texto": "﻿(11) 91234-5678", "nota": "U+FEFF no início" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234­-5678", "nota": "hífen suave U+00AD" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234‑5678", "nota": "hífen sem quebra U+2011" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234‐5678", "nota": "hífen U+2010" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234‒5678", "nota": "hífen numérico U+2012" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234–5678", "nota": "travessão curto U+2013" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234—5678", "nota": "travessão longo U+2014" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234―5678", "nota": "barra horizontal U+2015" },
+    { "grupo": "a", "categoria": "telefone", "texto": "ligar (11) 91234−5678", "nota": "sinal de menos U+2212" },
+    { "grupo": "a", "categoria": "cpf", "texto": "CPF 529 982 247 25", "nota": "CPF com espaços sem quebra" },
+    { "grupo": "a", "categoria": "cpf", "texto": "CPF 529.982.247‑25", "nota": "CPF com hífen sem quebra" },
+    { "grupo": "a", "categoria": "cpf", "texto": "CPF ５２９．９８２．２４７－２５", "nota": "CPF com dígitos, pontos e hífen de largura total" },
+    { "grupo": "a", "categoria": "cpf", "texto": "CPF 529.982.247-2​5", "nota": "largura zero no meio do CPF" },
+    { "grupo": "a", "categoria": "email", "texto": "escreva para ana.souza＠escola.exemplo", "nota": "arroba de largura total" },
+    { "grupo": "a", "categoria": "email", "texto": "escreva para ana.souza@esco​la.exemplo", "nota": "largura zero no domínio" },
+
+    { "grupo": "b", "categoria": "telefone", "texto": "ligar (99) 91234-5678", "nota": "DDD 99 com parênteses" },
+    { "grupo": "b", "categoria": "telefone", "texto": "ligar 99 91234-5678", "nota": "DDD 99 sem parênteses" },
+    { "grupo": "b", "categoria": "telefone", "texto": "ligar (19) 3456-7890", "nota": "DDD 19 com parênteses" },
+    { "grupo": "b", "categoria": "telefone", "texto": "ligar 19-3456-7890", "nota": "DDD 19 sem parênteses" },
+
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar (11) 9 1234-5678", "nota": "nono dígito separado, com parênteses" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar (11) 9 1234 5678", "nota": "nono dígito separado, só espaços" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11 9 1234 5678", "nota": "nono dígito separado, sem parênteses" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11 9 1234-5678", "nota": "nono dígito separado, hífen no fim" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11 9-1234-5678", "nota": "nono dígito separado por hífen" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar (11) 9-1234-5678", "nota": "nono dígito por hífen, com parênteses" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11-9-1234-5678", "nota": "tudo com hífen" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar +55 11 9 1234-5678", "nota": "com +55" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11 9 1234 5678", "nota": "nono dígito separado com espaços sem quebra" },
+    { "grupo": "c", "categoria": "telefone", "texto": "ligar 11 9 1999 2000", "nota": "nono dígito separado: a exceção de anos não vale" },
+
+    { "grupo": "d", "categoria": "telefone", "texto": "whatsapp +5511912345678", "nota": "+55 com 11 dígitos corridos" },
+    { "grupo": "d", "categoria": "telefone", "texto": "whatsapp +55 11912345678", "nota": "+55, espaço e 11 dígitos" },
+    { "grupo": "d", "categoria": "telefone", "texto": "whatsapp +55-11912345678", "nota": "+55, hífen e 11 dígitos" },
+    { "grupo": "d", "categoria": "telefone", "texto": "ligar +55 1134567890", "nota": "+55 com 10 dígitos corridos" },
+    { "grupo": "d", "categoria": "telefone", "texto": "ligar +551134567890", "nota": "+55 colado com 10 dígitos" },
+    { "grupo": "d", "categoria": "telefone", "texto": "ligar +55 11912345678", "nota": "+55 e espaço sem quebra" },
+
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529 982 247 25", "nota": "espaços entre os grupos" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529.982.247 25", "nota": "pontos e espaço" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529-982-247-25", "nota": "só hífens" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529 982.247-25", "nota": "separadores diferentes" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529.982 247-25", "nota": "separadores diferentes" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 52998224725", "nota": "sem separador" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 529982.247-25", "nota": "primeiros grupos colados" },
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 111 444 777 35", "nota": "outro CPF válido com espaços" }
   ],
 
   "aviso": {

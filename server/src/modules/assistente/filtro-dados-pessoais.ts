@@ -1,3 +1,4 @@
+import { normalizarParaDeteccao } from './normalizacao-deteccao.js';
 import { orientacaoDaRecusa, PADROES_RECUSA, type CategoriaDadoPessoal } from './padroes-dados-pessoais.js';
 
 // Filtro de dados pessoais do assistente de pesquisa (fase 5, fatia 1). Módulo PURO: recebe o texto, devolve só um veredito e
@@ -6,7 +7,8 @@ import { orientacaoDaRecusa, PADROES_RECUSA, type CategoriaDadoPessoal } from '.
 //  - recusa: padrão rígido (e-mail, UUID, CPF, telefone). A orientação cita a categoria, não o trecho;
 //  - avisoNomeProvavel: heurística de nome próprio. NÃO recusa e NÃO altera o texto: a busca segue com o texto original.
 //
-// Não garante: nomes comuns em minúsculas, apelidos, descrições indiretas, CEP e endereço, dados em outros idiomas ou ofuscados.
+// Não garante: nomes comuns em minúsculas, apelidos, descrições indiretas, CEP e endereço, data de nascimento, RG, matrícula, nome da
+// escola ou da turma, dados em outros idiomas ou ofuscados.
 // É redução de risco, não anonimização.
 
 export interface ResultadoFiltroDadosPessoais {
@@ -39,10 +41,12 @@ export function avisoNomeProvavel(texto: string, palavrasIgnoradas: ReadonlySet<
 }
 
 export function analisarDadosPessoais(texto: string, opcoes: OpcoesFiltroDadosPessoais = {}): ResultadoFiltroDadosPessoais {
-  const t = texto.normalize('NFC');
-  const achado = PADROES_RECUSA.find((p) => p.detectar(t));
+  // A recusa olha o texto normalizado para detecção (NFKC, sem largura zero, espaços e hífens comuns); o aviso de nome olha o texto
+  // original em NFC. Nenhum dos dois devolve texto: o que segue para a busca é sempre o texto original do chamador.
+  const detectavel = normalizarParaDeteccao(texto);
+  const achado = PADROES_RECUSA.find((p) => p.detectar(detectavel));
   return {
     recusa: achado ? { categoria: achado.categoria, orientacao: orientacaoDaRecusa(achado.rotulo) } : null,
-    avisoNomeProvavel: avisoNomeProvavel(t, new Set(opcoes.palavrasIgnoradas ?? [])),
+    avisoNomeProvavel: avisoNomeProvavel(texto.normalize('NFC'), new Set(opcoes.palavrasIgnoradas ?? [])),
   };
 }
