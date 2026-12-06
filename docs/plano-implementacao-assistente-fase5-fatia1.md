@@ -1,8 +1,10 @@
 # Plano de implementação da Fatia 1 do assistente de pesquisa (Fase 5)
 
-**Estado: plano para aprovação. Nenhum código de aplicação foi escrito.** Este documento parte da proposta corrigida (`docs/proposta-assistente-pesquisa-fase5-fatia1.md`, ramo `fase5-proposta`, commit `743ff0c`) e do código do ramo `fase5-migracao13`. Tudo o que está marcado como **proposta** ou **provisório** precisa da sua decisão (seção 10) antes da etapa correspondente.
+**Estado: plano aprovado em 2026-12-06 com emendas** (as emendas e as respostas às perguntas estão incorporadas abaixo; a seção 10.3 registra as decisões). Este documento parte da proposta corrigida (`docs/proposta-assistente-pesquisa-fase5-fatia1.md`, ramo `fase5-proposta`, commit `743ff0c`) e do código do ramo `fase5-migracao13`. O que ainda estiver marcado como **provisório** continua sujeito a revisão depois da primeira medição.
 
 ## 0. Estado de partida e premissas
+
+**Plano aprovado em 2026-12-06 com emendas.** A rota libera **professor e aluno** (`requireRole` dos dois papéis); os testes de rota e de limite cobrem os dois papéis, e a tela e o redirecionamento de `/recomendacoes` valem para os dois.
 
 | Item | Situação |
 |---|---|
@@ -107,7 +109,7 @@ Ordem fixa. A coluna da direita diz o que cada passo grava; o resultado da audit
 
 **O que NUNCA é gravado, nem em tabela, nem em log:** o texto da consulta, o texto retirado ou sinalizado, trechos de dado pessoal, nomes, os termos expandidos, os valores dos filtros inferidos, os ids ou títulos dos resultados, qualquer hash da consulta, IP, agente de navegador e a instituição. O log de requisição continua gravando só `requestId` e `status`; `busca`, `consulta` e `texto` entram na lista `redact` do `logger` como salvaguarda. Um teste de integração lê o esquema (colunas, sem coluna de texto livre) e o conteúdo gravado depois de uma consulta com texto reconhecível.
 
-**Auditoria depois da resposta.** A gravação roda depois de `res.json(...)`, para não somar latência. O risco é perder uma linha se o processo cair entre a resposta e a gravação; para a trilha de uso isso é aceitável, mas é uma decisão sua (seção 10).
+**Auditoria depois da resposta.** A gravação roda depois de `res.json(...)`, para não somar latência. O risco é perder uma linha se o processo cair entre a resposta e a gravação; para a trilha de uso isso é aceitável (decisão confirmada na seção 10.3). Como a linha só existe depois da resposta, **o teste de integração da auditoria espera a linha aparecer, com prazo** (consulta repetida em intervalos curtos até um limite de alguns segundos), em vez de lê-la logo após a resposta.
 
 ## 3. Filtro de dados pessoais
 
@@ -143,7 +145,7 @@ O telefone exige DDD e separadores, como na publicação, justamente para não r
 
 **Termos de saúde ficam para a Fatia 2.** Nesta fatia nenhum termo de saúde é detectado, removido ou recusado: o usuário pode digitá-los e eles entram na busca. O risco (exposição em tela e em logs de terceiros, já que a consulta não é gravada) é o da proposta e precisa ser fechado antes de qualquer chamada externa.
 
-**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
+**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), **CEP e endereço** (rua, número, bairro: nenhum padrão rígido os cobre nesta fatia), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
 
 **Medição obrigatória (E2):** 100% de detecção das quatro categorias num conjunto sintético, e taxa de recusa indevida medida num conjunto de consultas legítimas que parecem dados pessoais (números longos, anos, intervalos).
 
@@ -167,12 +169,23 @@ Esboço da lógica (não é o SQL final; o SQL é escrito e medido na etapa E6):
 1. Ler a versão publicada (1 linha) e os termos dela (cache por id da versão, que é imutável).
 2. Tokenizar a frase como hoje; normalizar cada token e cada janela de 1 a 4 palavras com biblioteca_dobrar_pt (no SQL).
 3. Ligar cada token ou janela ao termo de grupo igual a ele (termos de 1 palavra por token; compostos por janela).
-4. Montar as unidades: [{ lexema(s) digitados, alternativas: lexemas e frases (phraseto_tsquery) dos termos do grupo }].
+4. Montar as unidades: [{ lexema(s) digitados, alternativas: tsquery de cada termo do grupo, montada como descrito abaixo }].
 5. ts = OU de todas as alternativas de todas as unidades; cobertura = unidades satisfeitas / unidades.
 6. Usar p.vetor_busca @@ ts (índice GIN existente) e ts_rank_cd como hoje.
 ```
 
-Termo composto vira frase (`phraseto_tsquery('pg_catalog.portuguese', termo)`, operador de adjacência) dentro do mesmo OU. O limiar de cobertura continua 0,5; a perda conhecida em A10, S02, S10 e S35 (registrada na 5.16) segue como limitação.
+**Caminho da `tsquery` de cada alternativa (termo de sinônimo ou frase).** Tem de ser o **mesmo caminho** que o vetor guardado percorre em `public.biblioteca_tsvector_pt`, senão o lexema da consulta não casa com o do índice. Em ordem:
+
+1. o texto do termo passa por `public.biblioteca_preparar_pt` (restaura til e cedilha antes do stemmer);
+2. `phraseto_tsquery('pg_catalog.portuguese', <texto preparado>)` (para um termo de uma palavra é equivalente a `plainto_tsquery`; para um termo composto, o operador de adjacência liga as palavras), ou `to_tsquery` onde for preciso montar o OU;
+3. a dobra dos acentos dos **lexemas**, com `translate` sobre o texto da `tsquery` e os mesmos 24 caracteres de `biblioteca_tsvector_pt` (`áàâãäéèêëíìîïóòôõöúùûüçñ` para `aaaaaeeeeiiiiooooouuuucn`);
+4. a conversão de volta para `tsquery`.
+
+**Não** se usa `phraseto_tsquery` direto sobre o termo já normalizado por `biblioteca_dobrar_pt`: o stemmer só reconhece `-ção`, `-ções` e `-ão` com o acento, e um termo sem acento perderia a ligação com as formas acentuadas e com o plural.
+
+**Teste obrigatório (E6):** um termo de sinônimo casa com as publicações que o contêm **com ou sem acento e no plural**. Use os pares já verificados na 12ª migração, por exemplo `fração` / `fracoes` / `frações` e `comparar` / `comparação` / `comparacao`: para cada par, o termo cadastrado em uma forma deve encontrar a publicação escrita na outra, em ambos os sentidos. O teste cobre também um termo composto.
+
+O limiar de cobertura continua 0,5; a perda conhecida em A10, S02, S10 e S35 (registrada na 5.16) segue como limitação.
 
 **Tetos.** `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` (termos por grupo) e `ASSISTENTE_EXPANSAO_MAX_TERMOS` (termos acrescentados por consulta). Passou do teto, usam-se os primeiros por ordem de aparição na consulta e `sinonimos.truncado` vem `true`. A expansão é de **um nível**: sinônimo de sinônimo não entra.
 
@@ -231,13 +244,13 @@ Formato do arquivo (marcadores, sem conteúdo real):
 { "grupos": [ { "termos": ["<termo A>", "<termo B>"] }, { "termos": ["<termo C>", "<termo D>", "<termo E>"] } ] }
 ```
 
-Validações antes de gravar: cada grupo com 2 a `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` termos; um termo em um só grupo; cada termo normalizado pelo banco (`SELECT public.biblioteca_dobrar_pt($1)`, para o texto gravado ser exatamente o que a restrição `CHECK` exige), com 2 a 60 caracteres e até 4 palavras; ao menos um grupo. A publicação confere que a versão tem grupos e termos, executa `UPDATE … SET estado='arquivada', arquivada_em=now() WHERE estado='publicada'` e depois `UPDATE … SET estado='publicada', publicada_em=now() WHERE id=$1 AND estado='rascunho'`, exigindo exatamente uma linha afetada em cada um (se não, desfaz tudo). O banco continua sendo a barreira final: os gatilhos da 13ª migração recusam termos fora de rascunho e versões criadas fora de rascunho, e o índice único parcial recusa duas publicadas. Quem executa: o operador com acesso ao banco, nunca a aplicação em execução.
+Validações antes de gravar: cada grupo com 2 a `ASSISTENTE_SINONIMOS_MAX_POR_GRUPO` termos; um termo em um só grupo; cada termo normalizado pelo banco (`SELECT public.biblioteca_dobrar_pt($1)`, para o texto gravado ser exatamente o que a restrição `CHECK` exige), com 2 a 60 caracteres e até 4 palavras; ao menos um grupo. A publicação confere que a versão tem grupos e termos, executa `UPDATE … SET estado='arquivada', arquivada_em=now() WHERE estado='publicada'` e depois `UPDATE … SET estado='publicada', publicada_em=now() WHERE id=$1 AND estado='rascunho'`. O arquivamento da publicada anterior afeta **no máximo uma** linha (**zero na primeira publicação**, quando não há versão publicada) e a publicação da nova afeta **exatamente uma**; qualquer outro número de linhas desfaz toda a transação. O banco continua sendo a barreira final: os gatilhos da 13ª migração recusam termos fora de rascunho e versões criadas fora de rascunho, e o índice único parcial recusa duas publicadas. Quem executa: o operador com acesso ao banco, nunca a aplicação em execução.
 
 ## 7. Expurgo
 
 Duas regras: auditoria com mais de **180 dias** (o gatilho só permite apagar exatamente isso) e uso com mais de **7 dias** (constante `USO_RETENCAO_DIAS = 7`; a tabela de uso não tem gatilho).
 
-- **Onde roda:** script separado, `npm run assistente:expurgo`, agendado pelo operador uma vez por dia (agendador do servidor ou da hospedagem). Não roda no processo HTTP nem no worker de anexos.
+- **Onde roda:** script separado, `npm run assistente:expurgo`, que não roda no processo HTTP nem no worker de anexos. **Nesta fatia o expurgo é manual**: o procedimento (comando, frequência recomendada de uma vez por dia, saída esperada, o que fazer em caso de erro) é documentado na etapa E8. O **agendamento** (agendador do servidor ou da hospedagem) fica para quando houver hospedagem.
 - **Como roda:** módulo `expurgarAssistente()` com apagamento em lotes (5.000 linhas por instrução, `FOR UPDATE SKIP LOCKED`, `lock_timeout` curto), idempotente e seguro com duas execuções simultâneas. Imprime só contagens; nunca lê nem imprime conteúdo.
 - **Como é testado (integração):** insere linhas de auditoria antigas (o `INSERT` aceita qualquer data) e recentes, e linhas de uso antigas e recentes; roda a função; confere que só as antigas sumiram e que as recentes continuam protegidas contra `DELETE` direto; repete a execução (idempotência) e roda duas ao mesmo tempo; confere o código de saída com configuração inválida. Fica de fora da suíte o agendamento em si.
 
@@ -294,7 +307,7 @@ A faixa "Como entendi sua busca" mostra o texto usado, os filtros inferidos como
 ### 9.2 Plano de testes
 
 - **Unitários** (`server/tests/*.test.ts`, estilo `anexos-config.test.ts`): configuração `ASSISTENTE_*` (padrões, faixas, regras cruzadas); filtro de dados pessoais (positivos e negativos de cada categoria, CPF com dígitos válidos e inválidos, nome provável sem alterar o texto); validação da carga de sinônimos (grupos, duplicados, tamanho, normalização esperada); cálculo de `Retry-After`; formato da auditoria (nenhum campo de texto).
-- **Integração com PostgreSQL** (estilo `biblioteca.integration.test.ts`, **isolados por dados do próprio arquivo**, como na etapa 5.23, e rodando em série): perfis (professor e aluno passam; psicólogo e administrador 403); `ASSISTENTE_ATIVO` desligado devolve 404 e `/pesquisa` segue igual; validação 400; recusa por categoria com a mensagem sem eco; limite do minuto (429 com `Retry-After`) e do dia; incremento atômico sob concorrência (10 conexões × 20 incrementos dão 200; várias requisições simultâneas não passam do limite); recusa que conta no limite; auditoria (uma linha por consulta, colunas e conteúdo, sem texto); lista vazia equivalente a `pesquisar()`; expansão com versão publicada (termo e sinônimo contam uma unidade; termo composto; tetos); visibilidade (retirada e suspensão continuam bloqueando); isolamento entre usuários; carga e publicação de versão; expurgo; psicólogo e administrador sem acesso.
+- **Integração com PostgreSQL** (estilo `biblioteca.integration.test.ts`, **isolados por dados do próprio arquivo**, como na etapa 5.23, e rodando em série): perfis (professor e aluno passam, **e os testes de rota e de limite rodam para os dois papéis**; psicólogo e administrador 403); `ASSISTENTE_ATIVO` desligado devolve 404 e `/pesquisa` segue igual; validação 400; recusa por categoria com a mensagem sem eco; limite do minuto (429 com `Retry-After`) e do dia; incremento atômico sob concorrência (10 conexões × 20 incrementos dão 200; várias requisições simultâneas não passam do limite); recusa que conta no limite; auditoria (uma linha por consulta, colunas e conteúdo, sem texto; **o teste espera a linha aparecer, com prazo**, porque ela é gravada depois da resposta); lista vazia equivalente a `pesquisar()`; expansão com versão publicada (termo e sinônimo contam uma unidade; termo composto; tetos; **o termo casa com publicações que o contêm com ou sem acento e no plural**, com os pares da 12ª migração); visibilidade (retirada e suspensão continuam bloqueando); isolamento entre usuários; carga e publicação de versão (**inclusive a primeira publicação**, em que não há versão publicada para arquivar); expurgo; psicólogo e administrador sem acesso.
 - **Navegador e acessibilidade** (Playwright com axe, no padrão de `auditarAxe` e `auditarTemas`): todos os estados da seção 8; teclado e foco; região viva; 320 px; três temas; fonte "muito grande"; espaçamento ampliado; nenhum erro de console; redirecionamento de `/recomendacoes`; psicólogo e administrador redirecionados. Banco novo e API reiniciada por spec, e o spec novo rodado várias vezes seguidas antes de entrar na suíte.
 - **Regressão:** `biblioteca.integration`, `busca-v2` e as 90 consultas do corpus atual idênticas à tabela da 5.12; guarda do `prisma migrate diff` com as 15 linhas.
 
@@ -303,6 +316,7 @@ A faixa "Como entendi sua busca" mostra o texto usado, os filtros inferidos como
 Reaproveita `server/scripts/medir-busca.mts`, que chama a função real com UUIDs fixos e compara com o baseline certificado, e o corpus de 14 materiais, 15 consultas de calibração e 30 de avaliação (`server/tests/fixtures/recuperacao-pt.json`), com um modo novo para `pesquisarPorUnidades()` e uma lista de sinônimos de teste.
 
 - **Qualidade:** Precision@3, Recall@3, nDCG@3, MRR@3, Hit@3, externo indevido e adequado, cobertura. Critério: nenhuma queda frente ao resultado certificado da busca atual (nDCG@3 0,889 e Hit@3 1 nas 30 consultas de avaliação; 0,914 e 9 de 9 nas 15 de calibração, medidos na 5.16) e, com lista vazia, **90 de 90 consultas idênticas**.
+- **Rota completa do assistente, à parte (critério declarado ANTES de medir):** as mesmas 45 consultas passam pela rota inteira, **com a inferência de disciplina e nível ligada**, e o resultado é comparado, consulta a consulta, com o resultado certificado da busca atual. Fixado agora, antes de qualquer medição: (a) **externo indevido tem de ser 0**; (b) **nenhuma consulta com alvo interno pode perder todos os resultados relevantes** por causa do filtro inferido; (c) qualquer outra diferença é **listada consulta a consulta**, com o ranking dos três primeiros nos dois métodos, **sem tolerância automática**: cada diferença é explicada e decidida por você.
 - **Sinônimos, à parte:** conjunto próprio de consultas e metas fornecidas pelos professores, comparando a busca com e sem a versão da lista; mede ganho de recuperação e perda de precisão por grupo, e um grupo que reduz a precisão é revisto antes de publicar a versão.
 - **Filtro:** detecção de 100% das quatro categorias no conjunto sintético; recusa indevida medida e relatada.
 - **Latência:** p95 com 500, 1.000 e 4.000 publicações (`ANALYZE` feito), com e sem expansão no teto, em carga normal e anotando a carga da máquina; o critério é **p95 abaixo de 300 ms com 1.000 publicações**.
@@ -318,7 +332,7 @@ Reaproveita `server/scripts/medir-busca.mts`, que chama a função real com UUID
 | E2 | Filtro de dados pessoais (módulo puro) | 100% de detecção das 4 categorias no conjunto sintético; recusa indevida medida e relatada; nome provável não altera o texto. |
 | E3 | Regras de disciplina e nível | Testes com valores publicados fictícios; filtro explícito vence o inferido; nível ambíguo não filtra; trecho retirado do texto. |
 | E4 | Limite de uso (SQL, cálculo de janela e `Retry-After`) | Integração: 429 correto nas duas janelas; 10×20 incrementos dão 200; recusa conta; fuso conferido na virada do dia. |
-| E5 | Sinônimos: módulo, script e validação | Carga, publicação (arquivar + publicar na mesma transação) e erros cobertos; integração com os gatilhos da 13ª migração. |
+| E5 | Sinônimos: módulo, script e validação | Carga, publicação (arquivar + publicar na mesma transação) e erros cobertos, **inclusive a primeira publicação** (arquivar afeta zero linha, publicar afeta uma); integração com os gatilhos da 13ª migração. |
 | E6 | `pesquisarPorUnidades()` e expansão | Lista vazia: 90 de 90 consultas idênticas a `pesquisar()`; expansão com cobertura por unidade; p95 abaixo de 300 ms com 1.000 publicações com a expansão no teto. |
 | E7 | Rota, orquestrador, auditoria e 404 por flag | Integração completa da seção 9.2; auditoria sem texto verificada por esquema e conteúdo; `/pesquisa` intacta. |
 | E8 | Expurgo | Testes da seção 7 passam, inclusive duas execuções simultâneas. |
@@ -335,9 +349,27 @@ Reaproveita `server/scripts/medir-busca.mts`, que chama a função real com UUID
 - **Limite por usuário não é proteção contra abuso distribuído:** vários usuários continuam sendo limitados individualmente.
 - **Testes de integração dependem de carga da máquina:** os novos seguem as regras da etapa 5.23 (dados do próprio arquivo, execução em série, prazos medidos).
 - **A tela de busca do assistente herda a limitação de contraste do tema escuro em componentes antigos** (declarada nas certificações anteriores).
-- **O assistente expõe aos alunos** uma caixa de texto livre: a decisão 15 abaixo é, na prática, uma decisão de risco.
+- **O assistente expõe aos alunos** uma caixa de texto livre (decisão 15: professor e aluno). Por isso o filtro de dados pessoais tem frases típicas de aluno (escola, turma, colega) no conjunto de teste, e a revisão de LGPD para dados de menores é pendência antes da publicação (seção 10.4).
 
-### 10.3 Perguntas que precisam da sua decisão
+### 10.3 Decisões do usuário (2026-12-06)
+
+Respostas às 16 perguntas originais (reproduzidas em 10.5, com a mesma numeração):
+
+- **1 a 12 e 14: as recomendadas**, ou seja: rota `POST /api/biblioteca/assistente/pesquisa`; `recusada` como 200; recusa conta no limite e o 429 tem precedência; início da janela calculado na própria instrução com o relógio do banco e fuso `America/Sao_Paulo` fixo no código; valores provisórios (20 por minuto, 300 por dia, 200 caracteres, 8 termos por grupo, 12 termos acrescentados por consulta); sinônimos carregados por script de operador; telefone sem DDD fora da recusa; nome provável só como aviso; componentes de resultado novos, sem refatorar `BibliotecaPage`; `/recomendacoes` redireciona, mantendo a página reservada para psicólogo e administrador; auditoria depois da resposta; 20 resultados por página com `pagina`; `semFiltrosInferidos` como parâmetro da rota.
+- **13: SIM.** O expurgo manual é documentado agora (etapa E8); o agendamento fica para quando houver hospedagem.
+- **15: professor E aluno.** A rota libera os dois papéis; os testes de rota e de limite cobrem os dois.
+- **16:** as consultas usadas para medir devem vir de **fontes confiáveis e reais**. A necessidade de **avaliação ética e de consentimento** para coletar consultas de pessoas **segue aguardando o orientador**.
+
+### 10.4 Pendências antes da publicação
+
+Nada do que segue bloqueia o desenvolvimento das etapas E1 a E9, mas **tudo precisa estar resolvido antes da publicação (E10)**:
+
+1. **Revisão de LGPD** do tratamento de dados de **menores** (alunos usam a caixa de texto livre, mesmo sem o texto ser gravado): bases, aviso ao usuário e o que a auditoria registra.
+2. **Resposta do orientador** sobre a necessidade de avaliação ética e de consentimento para coletar consultas reais de pessoas, e a forma de registrar o consentimento, se for exigido.
+3. **Conteúdo real da lista de sinônimos**, fornecido e revisado pelos professores (o plano trata só do mecanismo).
+4. Valores definitivos dos limites, depois da primeira medição de uso.
+
+### 10.5 Perguntas originais (respondidas em 10.3)
 
 1. **Caminho da rota:** `POST /api/biblioteca/assistente/pesquisa` (recomendado: herda o controle de perfil) ou `/api/assistente/pesquisa`?
 2. **`recusada` como 200** com `estado: "recusada"` (recomendado) ou como erro 422?
