@@ -37,7 +37,9 @@ const pesquisar = async (busca: string, extra: object = {}) =>
     internos: { id: string; titulo: string }[];
     externos: { titulo: string; url: string; fonte: string; condicoes: string }[];
   };
-const achados = async (busca: string) => (await pesquisar(busca)).internos.map((p) => p.id);
+// Só as publicações desta suíte (o título leva a marca): a pesquisa varre a tabela inteira e outros arquivos publicam no mesmo banco.
+const achados = async (busca: string) =>
+  (await pesquisar(busca)).internos.filter((p) => p.titulo.includes(marca)).map((p) => p.id);
 
 // Cria, envia, designa, aprova e publica uma atividade; devolve o id da publicação.
 async function publicarMaterial(rotulo: string, titulo: string, descricao: string) {
@@ -159,7 +161,8 @@ it('(vii) o plano da consulta sobre a coluna vetor_busca usa o índice bibliotec
        FROM generate_series(1,4000) g`,
       A,
     );
-  }, TX);
+    // Prazo próprio: a inserção das 4000 linhas levou 10,7 s em carga normal e 35,6 s com a CPU a 100% (passou dos 30 s do TX compartilhado).
+  }, { ...TX, timeout: 120000 });
   await db.$executeRawUnsafe('ANALYZE biblioteca_publicacoes');
   const expr = 'p.vetor_busca';
   // A tsquery é calculada antes e entra como parâmetro: com o valor conhecido, o planejador estima a seletividade pelo lexema e a escolha
