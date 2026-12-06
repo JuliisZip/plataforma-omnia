@@ -139,7 +139,7 @@ export function inferirDisciplinaNivel(
   restante = restante
     .replace(/\s+/g, ' ')
     .replace(/(?:\s*[,;:])+(?=\s*[,;:])/g, '')
-    .replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '')
+    .replace(/^[\s,;:.\-\u2013]+|[\s,;:\-\u2013]+$/g, '')
     .trim();
 
   const ignoradas = opcoes.palavrasSemTema ?? PALAVRAS_SEM_TEMA_PADRAO;

@@ -189,7 +189,7 @@ describe('regras de disciplina e nível: precedência, desligamento e tema', () 
   });
 
   it('texto decomposto (NFD) é tratado como o composto, inclusive o valor de disciplina', () => {
-    expect(rodar('frações de matemática').filtrosInferidos.disciplina).toBe('Matemática');
+    expect(rodar('frações de matema\u0301tica').filtrosInferidos.disciplina).toBe('Matemática');
   });
 
   it('a lista padrão de palavras sem tema está dobrada (sem acento, minúsculas)', () => {

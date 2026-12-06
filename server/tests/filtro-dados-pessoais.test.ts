@@ -125,7 +125,7 @@ describe('filtro de dados pessoais: ordem das categorias e independência do avi
   });
 
   it('texto decomposto (NFD) é tratado como o composto', () => {
-    expect(analisarDadosPessoais('atividades para o João').avisoNomeProvavel).toBe(true);
+    expect(analisarDadosPessoais('atividades para o Joa\u0303o').avisoNomeProvavel).toBe(true);
   });
 
   it('o padrão de telefone usa (?<!\\d), e não \\b, antes do parêntese (a publicação não detecta "(11) 91234-5678")', () => {
@@ -178,7 +178,7 @@ describe('filtro de dados pessoais: desempenho e entradas extremas', () => {
   });
 });
 
-describe('filtro de dados pessoais: endurecimento (lacunas a–e)', () => {
+describe('filtro de dados pessoais: endurecimento (lacunas a\u2013e)', () => {
   const nomes = { a: 'normalização Unicode', b: 'DDD [1-9][1-9]', c: 'nono dígito separado', d: '+55 com dígitos corridos', e: 'CPF com separadores irregulares' } as const;
   for (const grupo of ['a', 'b', 'c', 'd', 'e'] as const) {
     const casos = fx.lacunas.filter((c) => c.grupo === grupo);
@@ -205,7 +205,7 @@ describe('filtro de dados pessoais: endurecimento (lacunas a–e)', () => {
   });
 
   it('o texto de entrada não é alterado pelo filtro (a normalização vale só para a detecção)', () => {
-    const entrada = 'ligar (11) 9​1234‑5678 １';
+    const entrada = 'ligar (11)\u00A09\u200B1234\u20115678 \uFF11';
     const copia = String(entrada);
     analisarDadosPessoais(entrada);
     expect(entrada).toBe(copia);
@@ -249,21 +249,21 @@ describe('filtro de dados pessoais: endurecimento (lacunas a–e)', () => {
 
 describe('normalizarParaDeteccao', () => {
   it('NFKC: dígitos, parênteses, arroba e ponto de largura total viram os comuns', () => {
-    expect(normalizarParaDeteccao('（１１）９ ＠．')).toBe('(11)9 @.');
+    expect(normalizarParaDeteccao('\uFF08\uFF11\uFF11\uFF09\uFF19 \uFF20\uFF0E')).toBe('(11)9 @.');
   });
-  it('remove largura zero (U+200B–U+200D, U+2060, U+FEFF) e o hífen suave (U+00AD)', () => {
-    expect(normalizarParaDeteccao('1​2‌3‍4⁠5﻿6­7')).toBe('1234567');
+  it('remove largura zero (U+200B\u2013U+200D, U+2060, U+FEFF) e o hífen suave (U+00AD)', () => {
+    expect(normalizarParaDeteccao('1\u200B2\u200C3\u200D4\u20605\uFEFF6\u00AD7')).toBe('1234567');
   });
   it('espaços Unicode (U+00A0, U+2007, U+202F, U+3000, U+2003) viram espaço comum', () => {
-    expect(normalizarParaDeteccao('a b c d　e f')).toBe('a b c d e f');
+    expect(normalizarParaDeteccao('a\u00A0b\u2007c\u202Fd\u3000e\u2003f')).toBe('a b c d e f');
   });
-  it('hífens e travessões (U+2010–U+2015, U+2212) viram "-"', () => {
-    expect(normalizarParaDeteccao('1‐2‑3‒4–5—6―7−8')).toBe('1-2-3-4-5-6-7-8');
+  it('hífens e travessões (U+2010\u2013U+2015, U+2212) viram "-"', () => {
+    expect(normalizarParaDeteccao('1\u20102\u20113\u20124\u20135\u20146\u20157\u22128')).toBe('1-2-3-4-5-6-7-8');
   });
   it('texto comum não muda, e a função é idempotente', () => {
     const t = 'frações equivalentes, 6º ano - 2026-2027';
     expect(normalizarParaDeteccao(t)).toBe(t.normalize('NFKC'));
-    const x = normalizarParaDeteccao('(11) 9​1234‑5678');
+    const x = normalizarParaDeteccao('(11)\u00A09\u200B1234\u20115678');
     expect(normalizarParaDeteccao(x)).toBe(x);
   });
 });
@@ -281,7 +281,7 @@ describe('filtro de dados pessoais: desempenho com entradas adversariais de 200 
     'arroba no meio': 'a.'.repeat(50) + '@' + 'a.'.repeat(49),
     '+55 repetido': '+55 '.repeat(50),
     '99 9 repetido': '99 9 '.repeat(40),
-    'dígitos com largura zero': '1​'.repeat(100),
+    'dígitos com largura zero': '1\u200B'.repeat(100),
     'a-b repetido': '1a-'.repeat(66) + '1a',
   };
   const padroes: [string, (t: string) => unknown][] = [
