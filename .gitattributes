@@ -1,3 +1,6 @@
 # Migrações SQL do Prisma: sempre LF, no índice e no disco (inclusive no Windows com core.autocrlf=true).
-# O conteúdo de uma migração aplicada é conferido por hash; o checkout não pode trocar LF por CRLF.
+# O Prisma grava o SHA-256 dos bytes do arquivo ao aplicar a migração; com LF fixo, o hash do arquivo no disco é o do blob do git.
+# Diferença só de fim de linha (LF x CRLF) não é acusada pelo Prisma (verificado na etapa 5.18: migrate status, deploy e dev toleram).
+# Uma troca de ramo comum não regrava os arquivos que não mudaram: o LF vale para checkouts novos.
+# Alteração de CONTEÚDO de migração já aplicada só é acusada por prisma migrate dev; migrate status e migrate deploy não conferem.
 server/prisma/migrations/**/*.sql text eol=lf
