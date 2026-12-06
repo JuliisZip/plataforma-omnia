@@ -15,7 +15,7 @@
 --   assistente_auditoria         uma linha por consulta ao assistente: só números, resultado e papel; sem consulta, sem termos, sem hash.
 --
 -- GATILHOS (função única public.impedir_mutacao_assistente, mensagens de erro em português, como impedir_mutacao_biblioteca):
---   Versões:   DELETE só de rascunho. UPDATE só rascunho -> publicada (preenchendo publicada_em) ou publicada -> arquivada
+--   Versões:   INSERT só em rascunho. DELETE só de rascunho. UPDATE só rascunho -> publicada (preenchendo publicada_em) ou publicada -> arquivada
 --              (preenchendo arquivada_em), com todas as outras colunas iguais; ou a troca de criada_por de preenchido para NULL
 --              (efeito do ON DELETE SET NULL). Qualquer outra mudança é recusada.
 --   Termos:    INSERT, UPDATE e DELETE só quando a versão pai está em rascunho (lida com FOR SHARE, sem corrida com a publicação).
@@ -53,8 +53,7 @@
 --     Hoje o aplicativo não apaga usuários e, nas demais tabelas, as chaves para usuários são ON DELETE RESTRICT.
 --   * Os gatilhos são por linha e não impedem TRUNCATE, DROP TABLE, o superusuário nem session_replication_role = replica
 --     (recurso usado só nas limpezas de teste).
---   * Os gatilhos de versões e de auditoria não cobrem INSERT: uma versão pode ser inserida já como publicada e uma linha de
---     auditoria pode ser inserida com qualquer data. O código futuro deve criar versões sempre em rascunho.
+--   * O gatilho de auditoria não cobre INSERT: uma linha de auditoria pode ser inserida com qualquer data.
 --   * O banco não exige que uma versão tenha termos, nem que cada grupo tenha 2 ou mais termos, nem que arquivada_em seja
 --     posterior a publicada_em; isso é tarefa do passo de publicação do código futuro.
 --   * A restrição de termo normalizado depende de public.biblioteca_dobrar_pt, cujo lower() depende do agrupamento (collation)
@@ -161,6 +160,12 @@ DECLARE
   estado_pai text;
 BEGIN
   IF TG_TABLE_NAME = 'assistente_sinonimo_versoes' THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.estado = 'rascunho' THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'Uma versão de sinônimos só pode ser criada em rascunho';
+    END IF;
     IF TG_OP = 'DELETE' THEN
       IF OLD.estado = 'rascunho' THEN
         RETURN OLD;
@@ -227,7 +232,7 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER proteger_assistente_versao BEFORE UPDATE OR DELETE ON public.assistente_sinonimo_versoes
+CREATE TRIGGER proteger_assistente_versao BEFORE INSERT OR UPDATE OR DELETE ON public.assistente_sinonimo_versoes
   FOR EACH ROW EXECUTE FUNCTION public.impedir_mutacao_assistente();
 CREATE TRIGGER proteger_assistente_termo BEFORE INSERT OR UPDATE OR DELETE ON public.assistente_sinonimo_termos
   FOR EACH ROW EXECUTE FUNCTION public.impedir_mutacao_assistente();
