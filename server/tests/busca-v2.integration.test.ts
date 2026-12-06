@@ -161,7 +161,8 @@ it('(vii) o plano da consulta sobre a coluna vetor_busca usa o índice bibliotec
        FROM generate_series(1,4000) g`,
       A,
     );
-  }, TX);
+    // Prazo próprio: a inserção das 4000 linhas levou 10,7 s em carga normal e 35,6 s com a CPU a 100% (passou dos 30 s do TX compartilhado).
+  }, { ...TX, timeout: 120000 });
   await db.$executeRawUnsafe('ANALYZE biblioteca_publicacoes');
   const expr = 'p.vetor_busca';
   // A tsquery é calculada antes e entra como parâmetro: com o valor conhecido, o planejador estima a seletividade pelo lexema e a escolha
