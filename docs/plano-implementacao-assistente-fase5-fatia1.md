@@ -117,12 +117,19 @@ Só na rota nova. Roda em memória sobre o texto recebido, sem gravá-lo. Reapro
 
 **Recusa (padrões rígidos).** Ordem de verificação: e-mail, UUID, CPF, telefone. A resposta é `recusada`, com a categoria e uma orientação, sem repetir o trecho.
 
+**Normalização só para detectar** (`normalizacao-deteccao.ts`): os padrões abaixo olham o texto depois de NFKC, sem caracteres de largura zero (U+200B a U+200D, U+2060, U+FEFF) nem hífen suave (U+00AD), com os espaços Unicode (U+00A0, U+2007, U+202F etc.) trocados por espaço comum e os hífens e travessões Unicode (U+2010 a U+2015, U+2212) trocados por `-`. **O texto enviado à busca não muda.**
+
 ```text
 e-mail    /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i
 UUID      /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i
-CPF       /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/   ou   11 dígitos seguidos com os dois dígitos verificadores válidos
-telefone  /\b(?:\(\d{2}\)\s*|\d{2}[ -])\d{4,5}[- ]\d{4}\b/
+CPF       /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/   direto;   ou 11 dígitos em grupos 3-3-3-2 com "." "-" ou espaço
+          opcionais entre os grupos (inclui os 11 corridos), recusados SÓ com os dois dígitos verificadores válidos
+telefone  DDD [1-9][1-9], com parênteses ou seguido de espaço/hífen; número de 8 ou 9 dígitos com separador; nono dígito
+          pode vir separado ("(11) 9 1234-5678", "11 9 1234 5678"); "+55" seguido de 10 ou 11 dígitos corridos também conta
+          limite à esquerda (?<!\d), no lugar do \b da publicação
 ```
+
+**Exceção de intervalo de anos.** Sem parênteses, sem `+55` e sem nono dígito separado, dois grupos de 4 dígitos que formem um intervalo de anos (cada um entre 1000 e 2099, o segundo maior ou igual ao primeiro, separados por espaço ou hífen) **não** contam como telefone: `12 2023-2024`, `lista 15 1990-2000` e `capítulo 21 1500-1600` passam. `(12) 2023-2024` e `+55 12 2023-2024` continuam recusados. **Risco residual:** um telefone fixo digitado sem parênteses e sem `+55` com a forma de um intervalo de anos (por exemplo `11 2023-2024`) **não é detectado**; é o preço de não recusar anos letivos.
 
 | Categoria | Exemplos que **falham** (recusados) | Exemplos que **passam** |
 |---|---|---|
@@ -131,7 +138,7 @@ telefone  /\b(?:\(\d{2}\)\s*|\d{2}[ -])\d{4,5}[- ]\d{4}\b/
 | CPF | `529.982.247-25` e `52998224725` (CPF de exemplo com dígitos válidos) | `12345678901` (11 dígitos com dígitos verificadores inválidos), `11111111111` |
 | telefone | `ligar (11) 91234-5678`, `11 3456-7890`, `+55 11 91234-5678` | `plano 2026-2027`, `oficina 11 de março`, `1234-5678` sem DDD |
 
-O telefone exige DDD e separadores, como na publicação, justamente para não recusar anos letivos como `2026-2027`. Ficam **fora** da recusa o telefone sem DDD e o digitado sem separadores (`11912345678`, que só é recusado se for um CPF válido); incluí-los é uma pergunta sua (seção 10).
+O telefone exige DDD e separadores, justamente para não recusar anos letivos como `2026-2027`. **Os padrões de telefone e CPF do assistente são independentes dos da publicação e mais amplos:** o da publicação (`biblioteca.routes.ts`) usa `\b` antes do parêntese e por isso não detecta `(11) 91234-5678`; corrigi-lo fica para etapa própria, fora do assistente. Ficam **fora** da recusa o telefone sem DDD e o digitado sem separadores (`11912345678`, que só é recusado se for um CPF válido); incluí-los é uma pergunta sua (seção 10).
 
 **Nome próprio provável: só aviso.** A heurística (palavras com inicial maiúscula fora do início da frase, com 3 letras ou mais, que não sejam sigla em maiúsculas nem disciplina publicada) **não altera nem remove** o texto. A busca roda normalmente e a resposta traz `avisoNomeProvavel: true`, que a tela mostra como orientação para não digitar nomes de pessoas. O aviso não repete o trecho.
 
@@ -145,7 +152,7 @@ O telefone exige DDD e separadores, como na publicação, justamente para não r
 
 **Termos de saúde ficam para a Fatia 2.** Nesta fatia nenhum termo de saúde é detectado, removido ou recusado: o usuário pode digitá-los e eles entram na busca. O risco (exposição em tela e em logs de terceiros, já que a consulta não é gravada) é o da proposta e precisa ser fechado antes de qualquer chamada externa.
 
-**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), **CEP e endereço** (rua, número, bairro: nenhum padrão rígido os cobre nesta fatia), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
+**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), **CEP e endereço** (rua, número, bairro: nenhum padrão rígido os cobre nesta fatia), **data de nascimento, RG, matrícula, nome da escola ou da turma**, telefone fixo com a forma de intervalo de anos (risco residual acima), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
 
 **Medição obrigatória (E2):** 100% de detecção das quatro categorias num conjunto sintético, e taxa de recusa indevida medida num conjunto de consultas legítimas que parecem dados pessoais (números longos, anos, intervalos).
 
@@ -334,7 +341,7 @@ Reaproveita `server/scripts/medir-busca.mts`, que chama a função real com UUID
 | E4 | Limite de uso (SQL, cálculo de janela e `Retry-After`) | Integração: 429 correto nas duas janelas; 10×20 incrementos dão 200; recusa conta; fuso conferido na virada do dia. |
 | E5 | Sinônimos: módulo, script e validação | Carga, publicação (arquivar + publicar na mesma transação) e erros cobertos, **inclusive a primeira publicação** (arquivar afeta zero linha, publicar afeta uma); integração com os gatilhos da 13ª migração. |
 | E6 | `pesquisarPorUnidades()` e expansão | Lista vazia: 90 de 90 consultas idênticas a `pesquisar()`; expansão com cobertura por unidade; p95 abaixo de 300 ms com 1.000 publicações com a expansão no teto. |
-| E7 | Rota, orquestrador, auditoria e 404 por flag | Integração completa da seção 9.2; auditoria sem texto verificada por esquema e conteúdo; `/pesquisa` intacta. |
+| E7 | Rota, orquestrador, auditoria e 404 por flag | Integração completa da seção 9.2; auditoria sem texto verificada por esquema e conteúdo; `/pesquisa` intacta. **O tamanho máximo da consulta é validado (400) ANTES do filtro de dados pessoais. A lista de palavras ignoradas do aviso de nome próprio recebe as disciplinas e as palavras de nível publicadas.** |
 | E8 | Expurgo | Testes da seção 7 passam, inclusive duas execuções simultâneas. |
 | E9 | Cliente: serviço, página, rotas e redirecionamento | Spec Playwright com axe passa nos três temas, 320 px e fonte grande, em várias rodadas seguidas; demais specs inalterados. |
 | E10 | Medição final, `docs/api-contract.md`, certificação em clone independente e publicação | Medições da seção 9.3 registradas; suíte completa verde em clone; só então publicar a 13ª migração e o código, juntos, com a sua autorização. |
