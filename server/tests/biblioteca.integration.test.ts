@@ -113,12 +113,13 @@ it('exige parecer, consentimento e direito de adaptação', async () => {
   pub = (await publicar(true).expect(201)).body.id;
 });
 it('leitura e favoritos pessoais sem vínculo com a origem ou gravação acadêmica', async () => {
+  // Conta só as linhas dos participantes deste arquivo: os outros arquivos gravam aplicações e respostas no mesmo banco.
   const medir = () =>
     Promise.all([
-      db.aplicacao.count(),
-      db.respostaAtividade.count(),
-      db.progressoAtividade.count(),
-      db.feedbackAtividade.count(),
+      db.aplicacao.count({ where: { professorId: { in: [profA, profB] } } }),
+      db.respostaAtividade.count({ where: { alunoId: aluno } }),
+      db.progressoAtividade.count({ where: { alunoId: aluno } }),
+      db.feedbackAtividade.count({ where: { alunoId: aluno } }),
     ]);
   const antes = await medir();
   const fichas = (await como(aluno, get(biblioteca)).query({ busca: nome }).expect(200)).body;
