@@ -417,10 +417,12 @@ export function ExecutarAtividadePage() {
     };
   }, []);
 
-  /* Carrega atividade, progresso, aplicação e resposta já existente. */
+  /* Carrega atividade, progresso, aplicação e resposta já existente.
+     `vigente` informa se esta carga ainda é a atual: uma carga substituída (efeito repetido pelo
+     StrictMode ou troca de id) não grava estado, para não apagar o que o aluno já digitou. */
   const carregarAtividade =
     useCallback(
-      async () => {
+      async (vigente: () => boolean) => {
         if (!id) {
           setMensagemErro(
             "A atividade informada não é válida.",
@@ -459,6 +461,8 @@ export function ExecutarAtividadePage() {
               ),
             ]);
 
+          if (!vigente()) return;
+
           const aplicacaoEncontrada =
             painelResultado
               .atividades
@@ -488,6 +492,8 @@ export function ExecutarAtividadePage() {
 
           const progressoResultado =
             await iniciarOuObterProgressoAtividadeAluno(id);
+
+          if (!vigente()) return;
 
           setAtividade(
             atividadeResultado,
@@ -547,13 +553,17 @@ export function ExecutarAtividadePage() {
             );
           }
         } catch {
-          setMensagemErro(
-            "Não foi possível carregar esta atividade.",
-          );
+          if (vigente()) {
+            setMensagemErro(
+              "Não foi possível carregar esta atividade.",
+            );
+          }
         } finally {
-          setIsLoading(
-            false,
-          );
+          if (vigente()) {
+            setIsLoading(
+              false,
+            );
+          }
         }
       },
       [
@@ -562,7 +572,11 @@ export function ExecutarAtividadePage() {
     );
 
   useEffect(() => {
-    void carregarAtividade();
+    let vigente = true;
+    void carregarAtividade(() => vigente);
+    return () => {
+      vigente = false;
+    };
   }, [
     carregarAtividade,
   ]);
