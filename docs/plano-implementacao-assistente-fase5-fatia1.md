@@ -125,7 +125,9 @@ UUID      /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i
 CPF       /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/   direto;   ou 11 dígitos em grupos 3-3-3-2 com "." "-" ou espaço
           opcionais entre os grupos (inclui os 11 corridos), recusados SÓ com os dois dígitos verificadores válidos
 telefone  DDD [1-9][1-9], com parênteses ou seguido de espaço/hífen; número de 8 ou 9 dígitos com separador; nono dígito
-          pode vir separado ("(11) 9 1234-5678", "11 9 1234 5678"); "+55" seguido de 10 ou 11 dígitos corridos também conta
+          pode vir separado ("(11) 9 1234-5678", "11 9 1234 5678"); DDD entre parênteses e número CORRIDO de 8 ou 9 dígitos também
+          conta ("(11) 912345678", "(11)12345678"); "+55" seguido de 10 ou 11 dígitos corridos, ou de DDD e número corrido ou com
+          espaços ("+55 11 912345678", "+55 11 9 1234 5678"), também conta
           limite à esquerda (?<!\d), no lugar do \b da publicação
 ```
 
@@ -152,7 +154,7 @@ O telefone exige DDD e separadores, justamente para não recusar anos letivos co
 
 **Termos de saúde ficam para a Fatia 2.** Nesta fatia nenhum termo de saúde é detectado, removido ou recusado: o usuário pode digitá-los e eles entram na busca. O risco (exposição em tela e em logs de terceiros, já que a consulta não é gravada) é o da proposta e precisa ser fechado antes de qualquer chamada externa.
 
-**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), **CEP e endereço** (rua, número, bairro: nenhum padrão rígido os cobre nesta fatia), **data de nascimento, RG, matrícula, nome da escola ou da turma**, telefone fixo com a forma de intervalo de anos (risco residual acima), dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
+**O que o filtro não garante:** nomes comuns em minúsculas, apelidos, descrições indiretas ("o aluno da cadeira de rodas"), **CEP e endereço** (rua, número, bairro: nenhum padrão rígido os cobre nesta fatia), **data de nascimento, RG, matrícula, nome da escola ou da turma**, telefone fixo com a forma de intervalo de anos (risco residual acima), **telefone só com dígitos corridos, sem parênteses e sem `+55`** (`11912345678`: só é recusado se for um CPF válido), **DDD com zero** (`(10)`, `(00)`), telefone sem DDD, dados em outros idiomas ou ofuscados. Ele é redução de risco, não anonimização, e a tela nunca declara conformidade com a LGPD.
 
 **Medição obrigatória (E2):** 100% de detecção das quatro categorias num conjunto sintético, e taxa de recusa indevida medida num conjunto de consultas legítimas que parecem dados pessoais (números longos, anos, intervalos).
 
