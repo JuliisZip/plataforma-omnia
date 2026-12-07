@@ -325,6 +325,67 @@ describe.each(['professor', 'aluno'] as const)('assistente: papel %s', (papel) =
   });
 });
 
+describe.each(['professor', 'aluno'] as const)('assistente: contorno do filtro inferido, papel %s', (papel) => {
+  it('filtro inferido ERRADO esvazia a busca interna: repete sem ele, devolve interno com filtrosRelaxados e conta UMA consulta e UMA auditoria', async () => {
+    const u = await usuario(papel);
+    // "6º ano" é inferido, mas o poema é do 7º ano: com o filtro a busca interna dá zero.
+    const r = await pesquisarComAssistente(entrada(u, papel, 'poemas rimados do 6º ano'), contexto);
+    expect(r.resposta.estado).toBe('interno');
+    expect(r.resposta.assistente.filtrosRelaxados).toBe(true);
+    expect(r.resposta.assistente.filtrosInferidos).toEqual({ disciplina: null, nivel: '6º ano' }); // o que foi deduzido continua visível
+    expect(meus(r.resposta.internos)).toEqual(['Leitura de poemas rimados']);
+    expect(r.resposta.externos).toEqual([]);
+    expect(await usoDo(u)).toBe(2); // um incremento no minuto e um no dia: o contorno não conta de novo
+    expect(r.auditoria).toMatchObject({ resultado: 'atendida', nInternos: 1, nExternos: 0, papel, usuarioId: u });
+    void registrarAuditoria(r.auditoria);
+    expect(await esperarAuditoria(u, 1)).toHaveLength(1);
+    await pausa(300);
+    expect(await linhasDeAuditoria(u)).toHaveLength(1); // uma linha só
+  });
+
+  it('filtro inferido que acha resultado NÃO é relaxado; sem filtro inferido nada muda', async () => {
+    const u = await usuario(papel);
+    const a = await pesquisarComAssistente(entrada(u, papel, 'frações do 6º ano'), contexto);
+    expect(a.resposta.assistente.filtrosRelaxados).toBe(false);
+    expect(meus(a.resposta.internos)).not.toContain('Ordem de frações negativas'); // o filtro do 6º ano continua valendo
+    const b = await pesquisarComAssistente(entrada(u, papel, 'frações equivalentes'), contexto);
+    expect(b.resposta.assistente.filtrosRelaxados).toBe(false);
+    expect(b.resposta.assistente.filtrosInferidos).toEqual({ disciplina: null, nivel: null });
+    const velho = await pesquisar('frações equivalentes', undefined, undefined, 1, false, u, ESCOLA, campos, ativo);
+    expect(assinatura(b.resposta)).toBe(assinatura(velho));
+  });
+
+  it('filtro EXPLÍCITO nunca é relaxado: com o nível explícito errado o resultado continua vazio e filtrosRelaxados é falso', async () => {
+    const u = await usuario(papel);
+    const r = await pesquisarComAssistente(entrada(u, papel, 'poemas rimados', { nivel: '6º ano' }), contexto);
+    expect(r.resposta.assistente.filtrosRelaxados).toBe(false);
+    expect(meus(r.resposta.internos)).toEqual([]);
+    expect(r.resposta.estado === 'vazio' || r.resposta.estado === 'externo').toBe(true);
+  });
+
+  it('com filtro explícito E inferido: só o inferido é relaxado; o explícito continua aplicado', async () => {
+    const u = await usuario(papel);
+    // disciplina inferida (Matemática) está errada; o nível explícito (7º ano) está certo: relaxar o inferido acha o poema do 7º ano
+    const certo = await pesquisarComAssistente(entrada(u, papel, 'poemas rimados de matemática', { nivel: '7º ano' }), contexto);
+    expect(certo.resposta.assistente).toMatchObject({ filtrosRelaxados: true, filtrosInferidos: { disciplina: 'Matemática', nivel: null } });
+    expect(meus(certo.resposta.internos)).toEqual(['Leitura de poemas rimados']);
+    // nível explícito errado (6º ano): mesmo relaxando o inferido, o explícito esvazia: nada de relaxar, nada de poema
+    const errado = await pesquisarComAssistente(entrada(u, papel, 'poemas rimados de língua portuguesa', { nivel: '6º ano' }), contexto);
+    expect(errado.resposta.assistente.filtrosRelaxados).toBe(false);
+    expect(errado.resposta.assistente.filtrosInferidos.disciplina).toBe('Língua Portuguesa');
+    expect(meus(errado.resposta.internos)).toEqual([]);
+  });
+
+  it('se a busca sem os filtros inferidos também esvazia, segue o fluxo normal (catálogo externo ou vazio) e não marca relaxado', async () => {
+    const u = await usuario(papel);
+    const r = await pesquisarComAssistente(entrada(u, papel, 'zzqqxx do 6º ano'), contexto);
+    expect(r.resposta.assistente.filtrosRelaxados).toBe(false);
+    expect(['vazio', 'externo']).toContain(r.resposta.estado);
+    expect(r.resposta.internos).toEqual([]);
+    expect(await usoDo(u)).toBe(2);
+  });
+});
+
 describe('assistente: isolamento entre usuários', () => {
   it('o limite e a auditoria são por usuário: esgotar o limite do professor não afeta o aluno', async () => {
     substituirConfiguracaoAssistenteParaTeste({ limitePorMinuto: 2, limitePorDia: 100 });

@@ -66,6 +66,9 @@ export interface RespostaDoAssistente {
   assistente: {
     textoUsado: string;
     filtrosInferidos: { disciplina: string | null; nivel: string | null };
+    // true quando os filtros INFERIDOS esvaziaram a busca interna e ela foi repetida SEM eles (os explícitos continuam valendo):
+    // `filtrosInferidos` mostra o que o assistente deduziu, mas esses filtros NÃO foram aplicados ao resultado.
+    filtrosRelaxados: boolean;
     termosNaoEncontrados: string[];
     dadosPessoais: { recusa: { categoria: string; orientacao: string } | null; avisoNomeProvavel: boolean };
     sinonimos: { versao: number | null; termosAcrescentados: number; truncado: boolean };
@@ -146,7 +149,7 @@ export async function pesquisarComAssistente(
         resposta: {
           estado: 'recusada', internos: [], externos: [],
           assistente: {
-            textoUsado: '', filtrosInferidos: { disciplina: null, nivel: null }, termosNaoEncontrados: [],
+            textoUsado: '', filtrosInferidos: { disciplina: null, nivel: null }, filtrosRelaxados: false, termosNaoEncontrados: [],
             dadosPessoais: { recusa: veredito.recusa, avisoNomeProvavel: false },
             sinonimos: { versao: null, termosAcrescentados: 0, truncado: false }, limite,
           },
@@ -168,10 +171,10 @@ export async function pesquisarComAssistente(
       palavrasDoAviso(p.busca), // o aviso sai cedo ao achar um nome: pede-se a forma dobrada de todas as palavras de uma vez
     );
     const filtrosInferidos = inferido.filtrosInferidos;
-    const montar = (r: Omit<RespostaDoAssistente, 'assistente'> & { assistente: Pick<RespostaDoAssistente['assistente'], 'termosNaoEncontrados' | 'sinonimos'> }): RespostaDoAssistente => ({
+    const montar = (r: Omit<RespostaDoAssistente, 'assistente'> & { assistente: Pick<RespostaDoAssistente['assistente'], 'termosNaoEncontrados' | 'sinonimos'> & { filtrosRelaxados?: boolean } }): RespostaDoAssistente => ({
       estado: r.estado, internos: r.internos, externos: r.externos,
       assistente: {
-        textoUsado: inferido.texto, filtrosInferidos, termosNaoEncontrados: r.assistente.termosNaoEncontrados,
+        textoUsado: inferido.texto, filtrosInferidos, filtrosRelaxados: r.assistente.filtrosRelaxados ?? false, termosNaoEncontrados: r.assistente.termosNaoEncontrados,
         dadosPessoais: { recusa: null, avisoNomeProvavel: aviso }, sinonimos: r.assistente.sinonimos, limite,
       },
     });
@@ -185,17 +188,37 @@ export async function pesquisarComAssistente(
     }
 
     // 5 e 6) Expansão por sinônimos e busca por unidades. Filtro explícito vence o inferido.
-    const r = await pesquisarPorUnidades(
-      inferido.texto, p.disciplina ?? filtrosInferidos.disciplina ?? undefined, p.nivel ?? filtrosInferidos.nivel ?? undefined,
-      p.pagina, false, entrada.usuarioId, entrada.escola, contexto.campos, contexto.ativo, { expansaoMax: config.expansaoMaxTermos },
-    );
+    const buscar = (disciplina: string | undefined, nivel: string | undefined, semExterno: boolean) =>
+      pesquisarPorUnidades(inferido.texto, disciplina, nivel, p.pagina, false, entrada.usuarioId, entrada.escola, contexto.campos, contexto.ativo, {
+        expansaoMax: config.expansaoMaxTermos, semExterno,
+      });
+    const comInferidos = { disciplina: p.disciplina ?? filtrosInferidos.disciplina ?? undefined, nivel: p.nivel ?? filtrosInferidos.nivel ?? undefined };
+    let filtrosRelaxados = false;
+    let r;
+    if (filtrosInferidos.disciplina === null && filtrosInferidos.nivel === null) {
+      r = await buscar(comInferidos.disciplina, comInferidos.nivel, false); // sem filtro inferido: nada muda
+    } else {
+      // Contorno do filtro inferido: se a busca INTERNA com o filtro deduzido devolve zero, repete-se a interna SEM os filtros inferidos
+      // (os explícitos continuam valendo) ANTES de consultar o catálogo externo. Uma consulta do usuário continua sendo UM incremento do
+      // limite e UMA linha de auditoria: o contorno é interno ao serviço.
+      r = await buscar(comInferidos.disciplina, comInferidos.nivel, true);
+      if (r.estado === 'vazio') {
+        const relaxada = await buscar(p.disciplina, p.nivel, true);
+        if (relaxada.estado === 'interno') {
+          r = relaxada;
+          filtrosRelaxados = true;
+        } else {
+          r = await buscar(comInferidos.disciplina, comInferidos.nivel, false); // fluxo normal: catálogo externo com os filtros inferidos
+        }
+      }
+    }
 
     // 7) Montagem da resposta.
     const naoEncontrados = r.estado === 'reformular' ? [] : await termosNaoEncontrados(r.detalhes, contexto.ativo, 12);
     const resposta = montar({
       estado: r.estado as RespostaDoAssistente['estado'], internos: r.internos, externos: r.externos,
       assistente: {
-        termosNaoEncontrados: naoEncontrados,
+        termosNaoEncontrados: naoEncontrados, filtrosRelaxados,
         sinonimos: { versao: r.sinonimos?.numero ?? null, termosAcrescentados: r.sinonimos?.acrescentados ?? 0, truncado: r.sinonimos?.truncado ?? false },
       },
     });

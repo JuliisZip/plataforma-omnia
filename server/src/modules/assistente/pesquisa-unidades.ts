@@ -120,6 +120,8 @@ export interface OpcoesDaPesquisaPorUnidades {
   expansaoMax?: number;
   // false ignora a versão publicada (equivale a uma lista vazia). Padrão: true.
   sinonimos?: boolean;
+  // true devolve só o resultado INTERNO (estado `interno` ou `vazio`), sem consultar o catálogo externo. Usado pelo contorno do filtro inferido.
+  semExterno?: boolean;
   // true acrescenta a coluna `cobertura` (0 a 1) a cada publicação interna devolvida. Só para medição e testes; o padrão não a devolve.
   incluirCobertura?: boolean;
 }
@@ -166,7 +168,7 @@ export async function pesquisarPorUnidades(
       EXISTS(SELECT 1 ${filtro}) AS adequado, EXISTS(SELECT FROM q WHERE ts IS NOT NULL) AS informativo,
       (SELECT total::int FROM q) AS unidades`;
   if (!resultado?.informativo) return { estado: 'reformular', internos: [] as unknown[], externos: [] as unknown[], unidades: resultado?.unidades ?? 0, sinonimos, detalhes };
-  if (resultado.adequado || favoritos)
+  if (resultado.adequado || favoritos || opcoes.semExterno)
     return { estado: resultado.adequado ? 'interno' : 'vazio', internos: resultado.internos, externos: [] as unknown[], unidades: resultado.unidades, sinonimos, detalhes };
   const fontes = catalogo.filter((f) => f.estado === 'disponivel');
   const externos = await db.$queryRaw<unknown[]>`${q}, fichas AS (
