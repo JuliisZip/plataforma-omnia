@@ -48,6 +48,10 @@ Sem nada a apagar: `auditoria 0 ... uso 0 ... 2 lote(s)`.
 | 1 | `Falha durante o expurgo (<tipo do erro>). ... repita o comando (é idempotente).` | A mensagem traz só o **nome do tipo** do erro, sem SQL, parâmetros nem credenciais. Confira se o PostgreSQL está acessível e repita o comando: os lotes já confirmados não são desfeitos e o restante é apagado na nova execução. Se a falha se repetir (por exemplo, `lock_timeout` por outra operação longa na tabela), rode em outro horário e avise a equipe do projeto. |
 | 2 | `Configuração do banco inválida (variáveis de ambiente: DATABASE_URL). Nada foi apagado.` | A mensagem lista só os **nomes** das variáveis inválidas (por exemplo `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`), nunca os valores nem a URL. Corrija essas variáveis (veja `server/.env.example`) e repita. Variáveis `ASSISTENTE_*` inválidas **não** geram este código: o expurgo roda normalmente. |
 
+## Desempenho (medido na 5.36)
+
+Os índices existem (`ocorrida_em` na auditoria e `inicio` no uso) e são usados. Em um banco descartável sintético com 600.000 linhas por tabela, um lote de 5.000 linhas levou cerca de 19 ms no uso e cerca de 136 ms na auditoria; sem nada antigo, menos de 1 ms. O lote da auditoria lê a tabela inteira a cada instrução (o custo cresce com o tamanho da tabela); com a rotina diária recomendada o volume antigo é pequeno e isso não pesa. Se o volume antigo acumular, rode o comando mais vezes e avise a equipe do projeto. A proposta de ajuste do SQL está no plano (seção 4, "Decisões da 5.36") e aguarda decisão.
+
 ## O que o comando não faz
 
 - Não agenda nada, não roda dentro do processo HTTP nem do worker de anexos.
