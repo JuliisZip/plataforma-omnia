@@ -127,7 +127,7 @@ function limparPontas(texto: string, dobrar: (t: string) => string): string {
     if (PALAVRAS_DE_LIGACAO.has(primeiro.norma)) atual = atual.slice(primeiro.fim);
     else if (PALAVRAS_DE_LIGACAO.has(ultimo.norma)) atual = atual.slice(0, ultimo.inicio);
     else return atual;
-    atual = atual.replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '').trim();
+    atual = atual.replace(/^[\s,;:.\-\u2013]+|[\s,;:\-\u2013]+$/g, '').trim(); // \u2013: travessão, escrito como escape (guarda de caracteres invisíveis)
   }
 }
 
