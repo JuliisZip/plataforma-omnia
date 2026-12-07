@@ -16,7 +16,7 @@
     "worker": "tsx src/worker/main.ts",
     "worker:start": "node dist/worker/main.js",
     "assistente:sinonimos": "tsx scripts/assistente-sinonimos.ts",
-    "test:integration:assistente": "vitest run --config vitest.integration.config.ts tests/assistente-limite.integration.test.ts tests/assistente-sinonimos.integration.test.ts tests/assistente-pesquisa-unidades.integration.test.ts tests/assistente-servico.integration.test.ts",
+    "test:integration:assistente": "vitest run --config vitest.integration.config.ts tests/assistente-limite.integration.test.ts tests/assistente-sinonimos.integration.test.ts tests/assistente-pesquisa-unidades.integration.test.ts tests/assistente-servico.integration.test.ts tests/assistente-rota.integration.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",

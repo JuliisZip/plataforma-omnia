@@ -109,6 +109,10 @@ const esquemaDaEntrada = (maxCaracteres: number) =>
     })
     .strict();
 
+// Validação do CORPO da requisição (estrito: campo extra, tipo errado, busca vazia ou acima do tamanho viram 400, sem auditoria). A rota chama
+// esta função; pesquisarComAssistente() valida de novo o que recebe.
+export const validarCorpoDoAssistente = (corpo: unknown) => esquemaDaEntrada(configuracaoAssistente().consultaMaxCaracteres).parse(corpo);
+
 const publica = (j: EstadoDaJanela): JanelaPublica => ({ limite: j.limite, restante: j.restante, reiniciaEmSegundos: j.reiniciaEmSegundos });
 const palavrasDoAviso = (texto: string): string[] =>
   (texto.normalize('NFC').match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu) ?? []).map((p) => p.toLocaleLowerCase('pt-BR'));

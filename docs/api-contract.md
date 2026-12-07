@@ -108,6 +108,16 @@ Painel e endpoints verificam destinatário e período ativo. A flag de feedback 
 
 O módulo exige professor. `GET /favoritos` lista os IDs favoritos próprios; `PUT /favoritos/:atividadeId` salva idempotentemente atividade própria; `DELETE /favoritos/:atividadeId` remove o favorito autenticado (204).
 
+## Biblioteca: assistente de pesquisa
+
+Este documento não lista as demais rotas de `/biblioteca` (incluída `POST /biblioteca/pesquisa`, que não mudou); aqui consta só a rota nova.
+
+| Método | Rota | Perfis | Entrada | Saída |
+|---|---|---|---|---|
+| POST | `/biblioteca/assistente/pesquisa` | professor, aluno | `{ busca, disciplina?, nivel?, pagina?, semFiltrosInferidos? }` (estrito: campo extra é 400; `busca` de 1 a `ASSISTENTE_CONSULTA_MAX_CARACTERES` caracteres, padrão 200). Cabeçalho opcional `X-Instituicao-Id` | `{ estado, internos, externos, assistente }`, com `estado` em `interno`, `externo`, `vazio`, `reformular` ou `recusada` (200). `assistente`: `textoUsado`, `filtrosInferidos`, `filtrosRelaxados`, `termosNaoEncontrados`, `dadosPessoais { recusa, avisoNomeProvavel }`, `sinonimos { versao, termosAcrescentados, truncado }`, `limite { minuto, dia }` |
+
+Erros desta rota: 400 `VALIDATION_ERROR` (não é auditado); 401 e 403 como nas demais rotas da biblioteca (psicólogo e administrador recebem 403); **404 `NOT_FOUND` quando `ASSISTENTE_ATIVO` está desligada**, idêntico ao de uma rota inexistente; 429 `RATE_LIMITED` com o cabeçalho `Retry-After` (segundos inteiros) e, no corpo, `janela` (`minuto` ou `dia`) e `retryAfter`; 500 `INTERNAL_ERROR` genérico. Todas as respostas levam `Cache-Control: no-store`.
+
 ## Administração institucional
 
 Rotas em `/gestao`, exclusivas do perfil administrador com vínculo confirmado e vigente na escola indicada em `X-Instituicao-Id`. O cabeçalho é contexto, não autorização: cada chamada revalida o vínculo.

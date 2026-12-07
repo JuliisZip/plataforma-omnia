@@ -1,4 +1,9 @@
 import { pesquisar } from './pesquisa.js';
+import { configuracaoAssistente } from '../../shared/assistente-config.js';
+import { logger } from '../../shared/logger.js';
+import {
+  ErroDeLimiteDoAssistente, FalhaDoAssistente, pesquisarComAssistente, registrarAuditoria, validarCorpoDoAssistente, type DadosDeAuditoria, type PapelDoAssistente,
+} from '../assistente/assistente.service.js';
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
@@ -35,6 +40,37 @@ bibliotecaRouter.get(
     res.json({ id: item?.id ?? null });
   }),
 );
+// Assistente de pesquisa (fase 5). Herda requireAuth e requireRole('professor','aluno') do bibliotecaRouter (psicólogo e administrador: 403).
+// Com ASSISTENTE_ATIVO desligada a rota "não existe": segue para o 404 padrão de rota desconhecida, sem corpo nem cabeçalho próprios.
+// O serviço recebe os MESMOS fragmentos de campos e de visibilidade que /pesquisa usa. A auditoria é gravada DEPOIS de responder, sem esperar.
+const depoisDeResponder = (res: import('express').Response, auditoria: DadosDeAuditoria) => {
+  res.once('finish', () => void registrarAuditoria(auditoria));
+};
+bibliotecaRouter.post('/assistente/pesquisa', async (req, res, next) => {
+  if (!configuracaoAssistente().ativo) return next();
+  res.set('Cache-Control', 'no-store');
+  const corpo = validarCorpoDoAssistente(req.body); // 400 sem auditoria
+  const usuario = res.locals.auth.usuario;
+  try {
+    const { resposta, auditoria } = await pesquisarComAssistente(
+      { usuarioId: usuario.id, papel: usuario.perfil as PapelDoAssistente, escola: req.get('X-Instituicao-Id') ?? '', ...corpo },
+      { campos, ativo },
+    );
+    res.json(resposta);
+    void registrarAuditoria(auditoria);
+  } catch (erro) {
+    if (erro instanceof ErroDeLimiteDoAssistente) {
+      res.set('Retry-After', String(erro.retryAfter));
+      depoisDeResponder(res, erro.auditoria);
+    } else if (erro instanceof FalhaDoAssistente) {
+      // Só o NOME e o CÓDIGO do erro: nunca a mensagem (pode trazer trecho do SQL ou da consulta) nem os parâmetros.
+      const causa = erro.causa as { name?: unknown; code?: unknown } | null;
+      logger.error({ erro: typeof causa?.name === 'string' ? causa.name : 'desconhecido', codigo: typeof causa?.code === 'string' ? causa.code : null }, 'Falha no assistente de pesquisa');
+      depoisDeResponder(res, erro.auditoria);
+    }
+    throw erro;
+  }
+});
 bibliotecaRouter.post('/pesquisa', async (req,res) => {
   const p = z.object({busca:z.string().trim().min(1).max(200), disciplina:z.string().max(100).optional(),
     nivel:z.string().max(80).optional(), pagina:z.number().int().min(1).max(10000).default(1),
