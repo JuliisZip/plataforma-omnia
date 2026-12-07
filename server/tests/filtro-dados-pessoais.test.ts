@@ -337,3 +337,21 @@ describe('filtro de dados pessoais: desempenho com entradas adversariais de 200 
     console.info(`MAXIMO_ADVERSARIAL_MS=${maximo.toFixed(3)} em ${onde}`);
   });
 });
+
+describe('aviso de nome próprio: comparação pela forma dobrada (E7a)', () => {
+  // Réplica mínima da dobra do banco só para o teste: minúsculas e sem acento.
+  const dobrar = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const ignoradas = new Set(['matematica', 'lingua', 'portuguesa']);
+  it('sem a função de dobra, "Matematica" (sem acento) não bate com a ignorada "matematica" só em minúsculas acentuadas; com ela, bate', () => {
+    const acentuadas = new Set(['matemática']);
+    expect(avisoNomeProvavel('atividade de Matematica', acentuadas)).toBe(true);
+    expect(avisoNomeProvavel('atividade de Matematica', ignoradas, dobrar)).toBe(false);
+    expect(avisoNomeProvavel('atividade de Matemática', ignoradas, dobrar)).toBe(false);
+    expect(avisoNomeProvavel('poemas de Língua Portuguesa', ignoradas, dobrar)).toBe(false);
+  });
+  it('um nome continua avisando, e analisarDadosPessoais repassa a função de dobra', () => {
+    expect(avisoNomeProvavel('atividade para o Pedro', ignoradas, dobrar)).toBe(true);
+    expect(analisarDadosPessoais('atividade de Matematica', { palavrasIgnoradas: ignoradas, dobrar }).avisoNomeProvavel).toBe(false);
+    expect(analisarDadosPessoais('atividade de Matemática', { palavrasIgnoradas: ignoradas }).avisoNomeProvavel).toBe(true); // sem a dobra, a forma acentuada não bate
+  });
+});

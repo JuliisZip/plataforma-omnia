@@ -3,6 +3,7 @@ import { db } from '../../shared/database.js';
 import { configuracaoAssistente } from '../../shared/assistente-config.js';
 import catalogo from '../biblioteca/catalogo-externo.json' with { type: 'json' };
 import { coberturaMinima, soGenericas } from '../biblioteca/pesquisa.js';
+import { genericas } from '../biblioteca/palavras-genericas.js';
 import { ACENTOS, CARACTERES_DA_DOBRA, dobrarLexemas, SEM_ACENTOS, tsqueryDoTexto } from './chave-radical.js';
 import { carregarTermosDaVersao } from './sinonimos.js';
 import { agruparAchados, montarUnidades, type LinhaDeAchado } from './unidades-cobertura.js';
@@ -108,6 +109,12 @@ export interface ResumoDosSinonimos {
   truncado: boolean;
 }
 
+// O que a busca entendeu da consulta, para a resposta do assistente (termos não encontrados) e nada mais.
+export interface DetalhesDaBusca {
+  palavras: string[]; // as palavras digitadas, em minúsculas
+  unidadesDeSinonimo: { inicio: number; tamanho: number; alternativas: string[] }[]; // inicio a partir de 1
+}
+
 export interface OpcoesDaPesquisaPorUnidades {
   // Teto de termos acrescentados por consulta. Padrão: ASSISTENTE_EXPANSAO_MAX_TERMOS.
   expansaoMax?: number;
@@ -123,7 +130,7 @@ export async function pesquisarPorUnidades(
 ) {
   const palavras = texto.normalize('NFC').toLocaleLowerCase('pt-BR').match(/[\p{L}\p{N}]+/gu) ?? [];
   if (!palavras.length || (await soGenericas(palavras))) {
-    return { estado: 'reformular', internos: [] as unknown[], externos: [] as unknown[], unidades: 0, sinonimos: null as ResumoDosSinonimos | null };
+    return { estado: 'reformular', internos: [] as unknown[], externos: [] as unknown[], unidades: 0, sinonimos: null as ResumoDosSinonimos | null, detalhes: { palavras, unidadesDeSinonimo: [] } as DetalhesDaBusca };
   }
   const resolucao = opcoes.sinonimos === false ? null : await resolverSinonimos(palavras);
   const montadas = resolucao
@@ -134,6 +141,10 @@ export async function pesquisarPorUnidades(
       ? { versaoId: resolucao.versaoId, numero: resolucao.numero, unidadesDeSinonimo: montadas.sinonimos.length, acrescentados: montadas.acrescentados, truncado: montadas.truncado }
       : null;
 
+  const detalhes: DetalhesDaBusca = {
+    palavras,
+    unidadesDeSinonimo: (montadas?.sinonimos ?? []).map((u) => ({ inicio: u.inicio, tamanho: u.tamanho, alternativas: u.alternativas })),
+  };
   const unidades: number[] = [];
   const termos: string[] = [];
   montadas?.sinonimos.forEach((s, i) => s.alternativas.forEach((t) => { unidades.push(i + 1); termos.push(t); }));
@@ -154,9 +165,9 @@ export async function pesquisarPorUnidades(
     SELECT coalesce((SELECT jsonb_agg(to_jsonb(pagina) ORDER BY relevancia DESC,id) FROM pagina),'[]') AS internos,
       EXISTS(SELECT 1 ${filtro}) AS adequado, EXISTS(SELECT FROM q WHERE ts IS NOT NULL) AS informativo,
       (SELECT total::int FROM q) AS unidades`;
-  if (!resultado?.informativo) return { estado: 'reformular', internos: [] as unknown[], externos: [] as unknown[], unidades: resultado?.unidades ?? 0, sinonimos };
+  if (!resultado?.informativo) return { estado: 'reformular', internos: [] as unknown[], externos: [] as unknown[], unidades: resultado?.unidades ?? 0, sinonimos, detalhes };
   if (resultado.adequado || favoritos)
-    return { estado: resultado.adequado ? 'interno' : 'vazio', internos: resultado.internos, externos: [] as unknown[], unidades: resultado.unidades, sinonimos };
+    return { estado: resultado.adequado ? 'interno' : 'vazio', internos: resultado.internos, externos: [] as unknown[], unidades: resultado.unidades, sinonimos, detalhes };
   const fontes = catalogo.filter((f) => f.estado === 'disponivel');
   const externos = await db.$queryRaw<unknown[]>`${q}, fichas AS (
     SELECT item, public.biblioteca_vetor_pt_v2(item->>'titulo',ARRAY(SELECT jsonb_array_elements_text(item->'palavrasChave')),
@@ -171,5 +182,44 @@ export async function pesquisarPorUnidades(
     externos: externos.map((e) => (e as { item: unknown }).item),
     unidades: resultado.unidades,
     sinonimos,
+    detalhes,
   };
 }
+
+// Termos da consulta que NENHUMA publicação ativa contém (no máximo `limite`, na ordem em que foram digitados). Cada palavra livre é um
+// item (os lexemas dela, como em pesquisar()); cada unidade de sinônimo é um item com todas as alternativas: só conta como não encontrada
+// se nenhuma alternativa aparece em publicação ativa. Palavras sem lexema (de ligação) e as genéricas não entram. O rótulo é o que o
+// próprio usuário digitou (palavras em minúsculas); nenhum termo de sinônimo é devolvido.
+export async function termosNaoEncontrados(detalhes: DetalhesDaBusca, ativo: Prisma.Sql, limite = 12): Promise<string[]> {
+  const tomadas = new Set<number>();
+  for (const u of detalhes.unidadesDeSinonimo) for (let k = 0; k < u.tamanho; k++) tomadas.add(u.inicio + k);
+  const itens: { posicao: number; rotulo: string; tipo: 'l' | 's'; valores: string[] }[] = [];
+  detalhes.palavras.forEach((p, i) => { if (!tomadas.has(i + 1)) itens.push({ posicao: i + 1, rotulo: p, tipo: 'l', valores: [p] }); });
+  for (const u of detalhes.unidadesDeSinonimo)
+    itens.push({ posicao: u.inicio, rotulo: detalhes.palavras.slice(u.inicio - 1, u.inicio - 1 + u.tamanho).join(' '), tipo: 's', valores: u.alternativas });
+  itens.sort((a, b) => a.posicao - b.posicao);
+  const indice: number[] = [], tipo: string[] = [], valor: string[] = [];
+  itens.forEach((it, i) => it.valores.forEach((v) => { indice.push(i); tipo.push(it.tipo); valor.push(v); }));
+  if (!indice.length) return [];
+  const linhas = await db.$queryRaw<{ i: number }[]>`
+    WITH alt AS (
+      SELECT u.i,
+             CASE WHEN u.tipo = 'l' THEN (SELECT string_agg(quote_literal(l), ' | ') FROM unnest(tsvector_to_array(public.biblioteca_tsvector_pt(u.valor))) l)::tsquery
+                  ELSE (${dobrarLexemas(tsqueryDoTexto(Prisma.sql`u.valor`))})::tsquery END AS tq
+        FROM unnest(${indice}::int[], ${tipo}::text[], ${valor}::text[]) AS u(i, tipo, valor)
+       WHERE NOT (u.tipo = 'l' AND public.biblioteca_dobrar_pt(u.valor) = ANY(ARRAY(SELECT public.biblioteca_dobrar_pt(g) FROM unnest(${genericas as string[]}::text[]) g)))
+    ), alt2 AS (SELECT i, tq FROM alt WHERE tq IS NOT NULL AND numnode(tq) > 0)
+    SELECT it.i FROM (SELECT DISTINCT i FROM alt2) it
+     WHERE NOT EXISTS (SELECT 1 FROM alt2 a WHERE a.i = it.i
+                         AND EXISTS (SELECT 1 FROM biblioteca_publicacoes p WHERE ${ativo} AND p.vetor_busca @@ a.tq))
+     ORDER BY it.i`;
+  const vistos = new Set<string>();
+  const saida: string[] = [];
+  for (const l of linhas) {
+    const rotulo = itens[l.i]!.rotulo;
+    if (!vistos.has(rotulo)) { vistos.add(rotulo); saida.push(rotulo); }
+    if (saida.length >= limite) break;
+  }
+  return saida;
+}
+

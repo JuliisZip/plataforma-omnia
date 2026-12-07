@@ -19,6 +19,9 @@ export interface ResultadoFiltroDadosPessoais {
 export interface OpcoesFiltroDadosPessoais {
   // Palavras que não contam como nome próprio mesmo com inicial maiúscula (as disciplinas publicadas, por exemplo), em minúsculas.
   palavrasIgnoradas?: Iterable<string>;
+  // Normalização do banco (public.biblioteca_dobrar_pt) para comparar a palavra com as ignoradas já dobradas: "Matematica" e "Matemática"
+  // são a mesma palavra ignorada. Sem ela, a comparação é só pela forma em minúsculas.
+  dobrar?: (palavra: string) => string;
 }
 
 const PALAVRA = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
@@ -26,14 +29,15 @@ const FRASES = /[.!?;:\n]+/;
 
 // Palavra com inicial maiúscula, 3 letras ou mais e ao menos uma minúscula (siglas em maiúsculas ficam de fora), fora do início da
 // frase e fora da lista de palavras ignoradas. O primeiro termo de cada frase nunca conta: "Atividades de Matemática" não avisa.
-export function avisoNomeProvavel(texto: string, palavrasIgnoradas: ReadonlySet<string> = new Set()): boolean {
+export function avisoNomeProvavel(texto: string, palavrasIgnoradas: ReadonlySet<string> = new Set(), dobrar?: (palavra: string) => string): boolean {
   for (const frase of texto.normalize('NFC').split(FRASES)) {
     const palavras = frase.match(PALAVRA) ?? [];
     for (let i = 1; i < palavras.length; i++) {
       const p = palavras[i]!;
       if ([...p].length < 3) continue;
       if (!/^\p{Lu}/u.test(p) || !/\p{Ll}/u.test(p.slice(1))) continue;
-      if (palavrasIgnoradas.has(p.toLocaleLowerCase('pt-BR'))) continue;
+      const minuscula = p.toLocaleLowerCase('pt-BR');
+      if (palavrasIgnoradas.has(minuscula) || (dobrar && palavrasIgnoradas.has(dobrar(minuscula)))) continue;
       return true;
     }
   }
@@ -47,6 +51,6 @@ export function analisarDadosPessoais(texto: string, opcoes: OpcoesFiltroDadosPe
   const achado = PADROES_RECUSA.find((p) => p.detectar(detectavel));
   return {
     recusa: achado ? { categoria: achado.categoria, orientacao: orientacaoDaRecusa(achado.rotulo) } : null,
-    avisoNomeProvavel: avisoNomeProvavel(texto.normalize('NFC'), new Set(opcoes.palavrasIgnoradas ?? [])),
+    avisoNomeProvavel: avisoNomeProvavel(texto.normalize('NFC'), new Set(opcoes.palavrasIgnoradas ?? []), opcoes.dobrar),
   };
 }
