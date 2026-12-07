@@ -12,6 +12,7 @@ import { aplicacoesRouter, alunoRouter } from './modules/aplicacoes/aplicacoes.r
 import { notificacoesRouter } from './modules/notificacoes/notificacoes.routes.js';
 import { favoritosRouter } from './modules/favoritos/favoritos.routes.js';
 import { minhasAplicacoesRouter, versoesAnexosRouter } from './modules/anexos/anexos.routes.js';
+import { montarCliente } from './shared/cliente-estatico.js';
 import { errorHandler } from './shared/errors.js';
 import { logger } from './shared/logger.js';
 
@@ -49,6 +50,8 @@ export function createApp() {
   app.use('/api/favoritos', favoritosRouter);
   app.use('/api/versoes', versoesAnexosRouter);
   app.use('/api/minhas-aplicacoes', minhasAplicacoesRouter);
+  // Só com CLIENTE_DIST (demonstração em nuvem): entrega o build do cliente depois de todas as rotas da API.
+  if (env.CLIENTE_DIST) montarCliente(app, env.CLIENTE_DIST);
   app.use((_req, res) =>
     res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Rota não encontrada.' }),
   );

@@ -16,6 +16,8 @@ export const env = z.object({
   // ignora X-Forwarded-For e usa o IP da conexão, como sempre. Nunca use um valor maior que o número real de proxies: o cliente poderia
   // forjar o IP e escapar do limite de tentativas.
   TRUST_PROXY: opcional(z.coerce.number().int().min(1).max(5).optional()),
+  // Pasta do build do cliente (client/dist). Ausente (padrão): o servidor só atende a API. Definida: também entrega as telas (mesma origem).
+  CLIENTE_DIST: opcional(z.string().min(1).optional()),
   // Tentativas de cadastro, login e renovação por IP em 15 minutos (um contador só, por processo). Padrão 20, o valor de sempre.
   AUTH_LIMITE_TENTATIVAS: opcional(z.coerce.number().int().min(1).max(1000).default(20)),
 }).parse(process.env);
