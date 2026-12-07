@@ -9,7 +9,7 @@
 //     C) pesquisarPorUnidades() com a versão, consultas SEM termo de sinônimo (custo da resolução);
 //     D) pesquisarPorUnidades() com a versão, consultas com a expansão NO TETO (12 termos acrescentados).
 //   Anota a carga da máquina (uso médio de CPU antes e durante a medição). Critério do plano: p95 < 300 ms com 1.000 publicações.
-// demonstracao: usa os 14 materiais do fixture do avaliador e uma lista SINTÉTICA de sinônimos para mostrar publicações que a expansão
+// demonstracao: usa os 14 materiais do fixture do avaliador e uma lista SINTÉTICA de sinônimos. Roda cada consulta na literal (L), com a lista mas sem acrescentar
 //   recupera e que a consulta literal não encontra, e que a cobertura do termo original não é diluída.
 // Usa session_replication_role=replica só neste banco _test e remove tudo o que insere ao final.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -112,10 +112,20 @@ try {
     // 40 grupos de 8 termos (320 palavras do vocabulário, sem repetição); os termos dos grupos aparecem nos textos.
     const grupos = Array.from({ length: 40 }, (_, g) => V.slice(g * 8, g * 8 + 8));
     await db.$executeRawUnsafe('ANALYZE biblioteca_publicacoes');
-    const consultasSemSinonimo = Array.from({ length: 40 }, () => frase(2 + Math.floor(aleatorio() * 3)).split(' ').map((w) => (V.indexOf(w) < 320 ? V[320 + Math.floor(aleatorio() * 280)] : w)).join(' '));
+    // Consultas SEM termo de sinônimo: só entram as que, depois de publicada a versão, NÃO acionam nenhum grupo (o reconhecimento é por radical:
+    // uma palavra com o mesmo radical de um termo, por exemplo o plural, aciona o grupo; essas são descartadas e contadas).
+    let consultasSemSinonimo: string[] = [];
+    let descartadas = 0;
     const consultasNoTeto = Array.from({ length: 40 }, (_, i) => `${grupos[i]![0]} ${grupos[(i + 7) % 40]![0]} ${V[320 + Math.floor(aleatorio() * 280)]}`);
     const idle = cpu(); await new Promise((r) => setTimeout(r, 3000)); const cargaAntes = usoDeCpu(idle, cpu());
     const versao = await publicarSinteticos(grupos);
+    const U0 = (t: string, o = {}) => pesquisarPorUnidades(t, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, o);
+    while (consultasSemSinonimo.length < 40) {
+      const c = frase(2 + Math.floor(aleatorio() * 3)).split(' ').map((w) => (V.indexOf(w) < 320 ? V[320 + Math.floor(aleatorio() * 280)] : w)).join(' ');
+      const r = await U0(c);
+      if (r.sinonimos && r.sinonimos.unidadesDeSinonimo > 0) { descartadas++; continue; }
+      consultasSemSinonimo.push(c);
+    }
     const exec = async (rotulo: string, consultas: string[], f: (t: string) => Promise<unknown>) => {
       for (const c of consultas) await f(c); // aquecimento
       const tempos: number[] = [];
@@ -135,7 +145,7 @@ try {
     resumos.push(D);
     const amostra = await U(consultasNoTeto[0]!);
     const carga = { cpuAntesPct: cargaAntes, cpuDuranteMedicaoPct: usoDeCpu(inicio, cpu()), nucleos: os.cpus().length, memoriaLivreMB: Math.round(os.freemem() / 1048576), memoriaTotalMB: Math.round(os.totalmem() / 1048576) };
-    const saida = { publicacoes: n, repeticoes, versaoSintetica: versao, gruposDeSinonimos: 40, termosPorGrupo: 8, amostraDoTeto: { unidades: amostra.unidades, sinonimos: amostra.sinonimos }, carga, resultados: resumos, criterio: { p95MaxMs: 300, p95Teto: (D as { p95: number }).p95, atendido: (D as { p95: number }).p95 < 300 } };
+    const saida = { publicacoes: n, repeticoes, versaoSintetica: versao, gruposDeSinonimos: 40, termosPorGrupo: 8, consultasSemSinonimoDescartadasPorAcionarGrupo: descartadas, amostraDoTeto: { unidades: amostra.unidades, sinonimos: amostra.sinonimos }, carga, resultados: resumos, criterio: { p95MaxMs: 300, p95Teto: (D as { p95: number }).p95, atendido: (D as { p95: number }).p95 < 300 } };
     const texto = JSON.stringify(saida, null, 1);
     console.log(texto);
     if (arg('--saida')) writeFileSync(arg('--saida')!, texto);
@@ -146,32 +156,43 @@ try {
     const idDe = new Map(f.corpus.map(([id], i) => [id, uuid(1000 + i)]));
     const tituloDe = new Map(f.corpus.map(([id, t]) => [idDe.get(id)!, `${id} ${t}`]));
     await inserir(f.corpus.map((c) => c[1]), f.corpus.map((c) => c[2]), f.corpus.map(([id]) => idDe.get(id)!));
-    // Lista SINTÉTICA, só para a demonstração (nenhum conteúdo real). Os termos de cada grupo estão escritos com e sem acento de propósito.
+    // Lista SINTÉTICA, só para a demonstração (nenhum conteúdo real). O reconhecimento do termo digitado é por radical (E6b).
     const grupos = [['fração', 'porção'], ['lista de verificação', 'checklist'], ['contorno', 'perímetro'], ['poema', 'poesia'], ['revisar', 'revisão'], ['sequência', 'ordem']];
     const versao = await publicarSinteticos(grupos);
-    const consultas = ['fração', 'frações equivalentes', 'lista de verificação', 'lista de verificação de estudo', 'contorno de figuras', 'poesia', 'revisar o conteúdo', 'ordem de acontecimentos', 'reta numérica'];
+    const consultas = ['fração', 'frações equivalentes', 'lista de verificação', 'listas de verificações de estudo', 'lista de verificação de estudo', 'contorno de figuras', 'poesia', 'revisar o conteúdo', 'ordem de acontecimentos', 'reta numérica'];
     type Linha = { id: string; cobertura?: number };
-    const rotulos = (l: Linha[]) => l.map((x) => `${tituloDe.get(x.id) ?? '?'}${x.cobertura !== undefined ? ` [cob ${x.cobertura.toFixed(2)}]` : ''}`);
-    const linhas: string[] = [`DEMONSTRAÇÃO com lista SINTÉTICA de sinônimos (versão ${versao}): ${JSON.stringify(grupos)}`, `Corpus: os 14 materiais do fixture do avaliador. "cob" = cobertura (unidades satisfeitas / unidades), limiar 0,5.`, ''];
-    let recuperadas = 0;
+    const rotulo = (x: Linha) => `${tituloDe.get(x.id) ?? '?'} [cob ${(x.cobertura ?? 0).toFixed(2)}]`;
+    const lista = (l: Linha[]) => (l.length ? l.map(rotulo).join(' | ') : '-');
+    const linhas: string[] = [
+      `DEMONSTRAÇÃO com lista SINTÉTICA de sinônimos (versão ${versao}): ${JSON.stringify(grupos)}`,
+      'Corpus: os 14 materiais do fixture do avaliador. "cob" = cobertura (unidades satisfeitas / unidades), limiar 0,5.',
+      'Cada consulta roda em TRÊS configurações:',
+      '  L  = literal (sinonimos:false): um lexema por unidade, como pesquisar();',
+      '  U0 = unidades com a lista, mas SEM acrescentar nenhum sinônimo (teto 0): só o termo composto reagrupa palavras em uma unidade e muda o denominador;',
+      '  E  = expandida (teto padrão de 12 termos).',
+      'Leitura: o que E acha a mais que U0 foi recuperado POR SINÔNIMO; o que U0 acha a mais ou a menos que L mudou só porque o número de unidades (denominador) mudou.', '',
+    ];
+    let porSinonimo = 0, soDenominadorGanhou = 0, soDenominadorPerdeu = 0;
     for (const c of consultas) {
-      const lit = await pesquisarPorUnidades(c, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, { sinonimos: false, incluirCobertura: true });
-      const exp = await pesquisarPorUnidades(c, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, { incluirCobertura: true });
-      const L = lit.internos as Linha[], E = exp.internos as Linha[];
-      const novas = E.filter((x) => !L.some((y) => y.id === x.id));
-      const perdidas = L.filter((x) => !E.some((y) => y.id === x.id));
-      const diluidas = L.filter((x) => E.some((y) => y.id === x.id && (y.cobertura ?? 0) < (x.cobertura ?? 0) - 1e-9));
-      const reforcadas = E.filter((y) => L.some((x) => x.id === y.id && (y.cobertura ?? 0) > (x.cobertura ?? 0) + 1e-9));
-      recuperadas += novas.length;
-      linhas.push(`Consulta: "${c}"  (unidades: literal ${lit.unidades}, com sinônimos ${exp.unidades}; acrescentados: ${exp.sinonimos?.acrescentados ?? 0})`,
-        `  literal   [${lit.estado}]: ${rotulos(L).join(' | ') || '(nenhum interno)'}`,
-        `  expandida [${exp.estado}]: ${rotulos(E).join(' | ') || '(nenhum interno)'}`,
-        `  recuperadas só pela expansão: ${rotulos(novas).join(' | ') || '-'}`,
-        `  perdidas pela expansão (achadas só pela literal): ${perdidas.length ? rotulos(perdidas).join(' | ') : 'nenhuma'}`,
-        `  cobertura DILUÍDA (menor que na literal) em publicação já achada: ${diluidas.length ? rotulos(diluidas).join(' | ') : 'nenhuma'}; cobertura REFORÇADA por sinônimo (maior): ${reforcadas.length ? rotulos(reforcadas).join(' | ') : 'nenhuma'}`, '');
+      const opc = { incluirCobertura: true };
+      const L = (await pesquisarPorUnidades(c, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, { ...opc, sinonimos: false })) as { internos: Linha[]; unidades: number; estado: string };
+      const U0 = (await pesquisarPorUnidades(c, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, { ...opc, expansaoMax: 0 })) as { internos: Linha[]; unidades: number; estado: string };
+      const E = (await pesquisarPorUnidades(c, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo, opc)) as { internos: Linha[]; unidades: number; estado: string; sinonimos: { unidadesDeSinonimo: number; acrescentados: number } | null };
+      const tem = (l: Linha[], x: Linha) => l.some((y) => y.id === x.id);
+      const recSin = E.internos.filter((x) => !tem(U0.internos, x));
+      const ganhouDen = U0.internos.filter((x) => !tem(L.internos, x));
+      const perdeuDen = L.internos.filter((x) => !tem(U0.internos, x));
+      const dilu = L.internos.filter((x) => E.internos.some((y) => y.id === x.id && (y.cobertura ?? 0) < (x.cobertura ?? 0) - 1e-9));
+      porSinonimo += recSin.length; soDenominadorGanhou += ganhouDen.length; soDenominadorPerdeu += perdeuDen.length;
+      linhas.push(`Consulta: "${c}"  (unidades: L ${L.unidades}, U0 ${U0.unidades}, E ${E.unidades}; unidades de sinônimo ${E.sinonimos?.unidadesDeSinonimo ?? 0}, termos acrescentados ${E.sinonimos?.acrescentados ?? 0})`,
+        `  L  [${L.estado}]: ${lista(L.internos)}`,
+        `  U0 [${U0.estado}]: ${lista(U0.internos)}`,
+        `  E  [${E.estado}]: ${lista(E.internos)}`,
+        `  recuperado POR SINÔNIMO (E menos U0): ${lista(recSin)}`,
+        `  mudou só pelo DENOMINADOR (U0 contra L): ganhou ${lista(ganhouDen)}; perdeu ${lista(perdeuDen)}`,
+        `  cobertura diluída pela expansão em publicação que a literal já achava: ${dilu.length ? lista(dilu) : 'nenhuma'}`, '');
     }
-    linhas.push(`Total de publicações recuperadas só pela expansão nas ${consultas.length} consultas: ${recuperadas}`);
-    linhas.push('Atenção: um termo COMPOSTO do grupo (aqui, "lista de verificação") vira uma unidade só; uma publicação que casava com uma das palavras soltas ("lista") deixa de passar do limiar quando a frase inteira é o termo digitado. É a definição do plano (seção 4.2).');
+    linhas.push(`Totais nas ${consultas.length} consultas: recuperadas POR SINÔNIMO ${porSinonimo}; ganhas só pelo denominador ${soDenominadorGanhou}; perdidas só pelo denominador ${soDenominadorPerdeu}.`);
     console.log(linhas.join('\n'));
     if (arg('--saida')) writeFileSync(arg('--saida')!, linhas.join('\n') + '\n');
   }

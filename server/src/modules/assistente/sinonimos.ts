@@ -1,6 +1,8 @@
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from '../../shared/database.js';
 import { configuracaoAssistente } from '../../shared/assistente-config.js';
+import { dobrarLexemas, tsqueryDoTexto } from './chave-radical.js';
 
 // Versões de sinônimos do assistente de pesquisa (fase 5, fatia 1, plano seção 6). Sem rota HTTP e sem tela: quem usa este módulo é o
 // script de operador (scripts/assistente-sinonimos.ts, via sinonimos-cli.ts) e, para LER a versão publicada, a busca (E6).
@@ -229,34 +231,60 @@ export async function arquivarVersao(numero: number): Promise<{ arquivada: numbe
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// Leitura da versão publicada (usada pela busca, E6)
+// Leitura da versão publicada (usada pela busca, E6b)
+
+export interface TermoDaVersao {
+  grupo: number; // número do grupo como foi carregado (1, 2, ...)
+  termo: string; // normalizado (biblioteca_dobrar_pt)
+}
 
 export interface SinonimosPublicados {
   versaoId: string;
   numero: number;
-  // grupos[i] = termos (normalizados) do grupo i; indice: termo normalizado -> posição do grupo
+  // grupos[i] = termos (normalizados) do i-ésimo grupo, em ordem de número; indice: termo normalizado -> posição do grupo em `grupos`
   grupos: readonly (readonly string[])[];
   indice: ReadonlyMap<string, number>;
+  // Termos por NÚMERO de grupo (ordenados) e termos por CHAVE DE RADICAL (E6b): a chave é a mesma da tsquery das alternativas
+  // (chave-radical.ts), calculada pelo banco uma vez por versão. Termo sem chave (só palavras ignoradas) não entra em porChave.
+  termosDoGrupo: ReadonlyMap<number, readonly string[]>;
+  porChave: ReadonlyMap<string, readonly TermoDaVersao[]>;
 }
 
+// Cache por id da versão: os termos de uma versão publicada ou arquivada não mudam. Guarda poucas versões (a publicada e algumas recentes).
 const cachePorVersao = new Map<string, SinonimosPublicados>();
+const CACHE_MAXIMO = 8;
 export const limparCacheDeSinonimosParaTeste = (): void => cachePorVersao.clear();
 
-// Uma consulta leve decide qual é a versão publicada (ou nenhuma); os termos de uma versão são imutáveis, então ficam em cache por id.
+// Carrega (ou devolve do cache) os termos de uma versão com as chaves de radical. Uma instrução, só na primeira vez de cada versão;
+// o cálculo das chaves (phraseto_tsquery de cada termo) é o custo medido na E6b e por isso fica fora do caminho de cada busca.
+export async function carregarTermosDaVersao(versaoId: string, numero: number, cliente: Cliente = db): Promise<SinonimosPublicados> {
+  const guardado = cachePorVersao.get(versaoId);
+  if (guardado) return guardado;
+  const linhas = await cliente.$queryRaw<{ grupo: number; termo: string; chave: string }[]>`
+    SELECT t.grupo, t.termo, CASE WHEN numnode(x.tq) > 0 THEN ${dobrarLexemas(Prisma.sql`x.tq`)} ELSE '' END AS chave
+      FROM public.assistente_sinonimo_termos t
+      CROSS JOIN LATERAL (SELECT ${tsqueryDoTexto(Prisma.sql`t.termo`)} AS tq) x
+     WHERE t.versao_id = ${versaoId}::uuid
+     ORDER BY t.grupo, t.termo`;
+  const termosDoGrupo = new Map<number, string[]>();
+  const porChave = new Map<string, TermoDaVersao[]>();
+  for (const l of linhas) {
+    (termosDoGrupo.get(l.grupo) ?? termosDoGrupo.set(l.grupo, []).get(l.grupo)!).push(l.termo);
+    if (l.chave) (porChave.get(l.chave) ?? porChave.set(l.chave, []).get(l.chave)!).push({ grupo: l.grupo, termo: l.termo });
+  }
+  const numeros = [...termosDoGrupo.keys()].sort((a, b) => a - b);
+  const grupos = numeros.map((g) => termosDoGrupo.get(g)!);
+  const indice = new Map<string, number>();
+  grupos.forEach((g, i) => g.forEach((t) => indice.set(t, i)));
+  const lido: SinonimosPublicados = { versaoId, numero, grupos, indice, termosDoGrupo, porChave };
+  if (cachePorVersao.size >= CACHE_MAXIMO) cachePorVersao.delete(cachePorVersao.keys().next().value!);
+  cachePorVersao.set(versaoId, lido);
+  return lido;
+}
+
+// Uma consulta leve decide qual é a versão publicada (ou nenhuma); os termos dela vêm de carregarTermosDaVersao (cache por id).
 export async function lerSinonimosPublicados(cliente: Cliente = db): Promise<SinonimosPublicados | null> {
   const [v] = await cliente.$queryRaw<{ id: string; numero: number }[]>`
     SELECT id, numero FROM public.assistente_sinonimo_versoes WHERE estado = 'publicada'`;
-  if (!v) return null;
-  const guardado = cachePorVersao.get(v.id);
-  if (guardado) return guardado;
-  const linhas = await cliente.$queryRaw<{ grupo: number; termo: string }[]>`
-    SELECT grupo, termo FROM public.assistente_sinonimo_termos WHERE versao_id = ${v.id}::uuid ORDER BY grupo, termo`;
-  const porGrupo = new Map<number, string[]>();
-  for (const l of linhas) (porGrupo.get(l.grupo) ?? porGrupo.set(l.grupo, []).get(l.grupo)!).push(l.termo);
-  const grupos = [...porGrupo.keys()].sort((a, b) => a - b).map((g) => porGrupo.get(g)!);
-  const indice = new Map<string, number>();
-  grupos.forEach((g, i) => g.forEach((t) => indice.set(t, i)));
-  const lido: SinonimosPublicados = { versaoId: v.id, numero: v.numero, grupos, indice };
-  cachePorVersao.set(v.id, lido);
-  return lido;
+  return v ? carregarTermosDaVersao(v.id, v.numero, cliente) : null;
 }

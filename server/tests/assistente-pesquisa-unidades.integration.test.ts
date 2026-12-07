@@ -81,6 +81,7 @@ beforeAll(async () => {
   for (const t of ['Medidas equivalentes', 'Um pedaço do bolo', 'Pedaço metade e terço', 'Reta e pedaço']) await publicacao(t);
   for (const t of ['Ordem aaah', 'Ordem bbbf', 'Ordem bbbh']) await publicacao(t);
   await publicacao('Leitura de poemas', 'Língua Portuguesa', '7º ano');
+  for (const t of ['Sobre uma porção de arroz', 'Roteiro semanal da turma', 'Medir o contorno com barbante']) await publicacao(t);
 }, 120000);
 
 afterAll(async () => {
@@ -158,8 +159,8 @@ describe('o termo de sinônimo casa com e sem acento e no plural, nos dois senti
       expect(r.sinonimos, digitado).toMatchObject({ unidadesDeSinonimo: 1 });
       expect(titulos(r), digitado).toContain('Divisão em partes iguais com barras');
     }
-    // "frações" (plural) não é o termo cadastrado ("fracao"): a busca literal acha as formas do plural, mas não dispara a expansão
-    expect((await buscar('frações')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
+    // desde a E6b o termo digitado é reconhecido por radical: "frações" (plural) também aciona o grupo cadastrado como "fracao"
+    expect((await buscar('frações')).sinonimos).toMatchObject({ unidadesDeSinonimo: 1 });
   });
 
   it('termo composto: a frase do grupo casa só quando as palavras estão na ordem e com a mesma distância (plural e acento tolerados)', async () => {
@@ -211,6 +212,80 @@ describe('cobertura por unidade: sinônimo não infla nem dilui', () => {
     expect(r.internos.find((x) => x.titulo === 'Reta e pedaço')!.cobertura).toBeCloseTo(2 / 3, 10);
     // sem a expansão, "Reta e pedaço" fica de fora (só "reta": 1 de 3)
     expect(titulos(await buscar('fração equivalente reta', { sinonimos: false }))).not.toContain('Reta e pedaço');
+  });
+});
+
+describe('E6b: o termo digitado é reconhecido por radical (acento, plural, caixa)', () => {
+  const grupo = ['fração', 'porção'];
+  const variantes = ['fração', 'frações', 'fracao', 'fracoes', 'FRAÇÕES', 'porção', 'porções', 'porcao'];
+  it.each(variantes)('com o grupo ["fração","porção"]: "%s" aciona o grupo e recupera a publicação do outro termo', async (digitado) => {
+    await arquivarSePublicada();
+    await versao([grupo]);
+    const r = await buscar(digitado);
+    expect(r.sinonimos, digitado).toMatchObject({ unidadesDeSinonimo: 1, acrescentados: 1, truncado: false });
+    expect(r.unidades).toBe(1);
+    const achados = titulos(r);
+    const famíliaDeFracao = /^fra/i.test(digitado.normalize('NFD').replace(/\p{M}/gu, ''));
+    // quem digita uma forma de "fração" recupera "porção" pelo sinônimo, e vice-versa
+    expect(achados, digitado).toContain(famíliaDeFracao ? 'Sobre uma porção de arroz' : 'Fracao de um inteiro');
+    // sem a expansão, a publicação do OUTRO termo não aparece (a recuperação é do sinônimo)
+    expect(titulos(await buscar(digitado, { sinonimos: false })), digitado).not.toContain(famíliaDeFracao ? 'Sobre uma porção de arroz' : 'Fracao de um inteiro');
+  });
+
+  it('o sentido inverso: grupo cadastrado no plural, consulta no singular (e o contrário) também aciona', async () => {
+    await arquivarSePublicada();
+    await versao([['frações', 'porções']]);
+    for (const digitado of ['fração', 'fracao', 'porção', 'porcao', 'FRAÇÕES'])
+      expect((await buscar(digitado)).sinonimos, digitado).toMatchObject({ unidadesDeSinonimo: 1, acrescentados: 1 });
+    expect(titulos(await buscar('porcao'))).toContain('Fracao de um inteiro');
+    await arquivarSePublicada();
+    await versao([['fração', 'porção']]);
+    expect((await buscar('porções')).sinonimos).toMatchObject({ unidadesDeSinonimo: 1 });
+  });
+
+  it('termo composto: "listas de verificações" aciona "lista de verificação" (plural, acento e caixa), como uma unidade só', async () => {
+    await arquivarSePublicada();
+    await versao([['lista de verificação', 'roteiro']]);
+    for (const digitado of ['listas de verificações', 'lista de verificação', 'LISTA DE VERIFICACAO', 'Listas de Verificacoes']) {
+      const r = await buscar(digitado);
+      expect(r.sinonimos, digitado).toMatchObject({ unidadesDeSinonimo: 1, acrescentados: 1 });
+      expect(r.unidades, digitado).toBe(1);
+      expect(titulos(r), digitado).toContain('Roteiro semanal da turma');
+    }
+    // só uma parte da frase não aciona o termo composto
+    expect((await buscar('lista')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
+    expect((await buscar('verificações')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
+  });
+
+  it('uma palavra sem relação não aciona; uma frase só de palavras ignoradas tem chave vazia e também não', async () => {
+    await arquivarSePublicada();
+    await versao([['fração', 'porção']]);
+    expect((await buscar('bicicleta')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0, acrescentados: 0 });
+    expect((await buscar('fração de bicicleta')).sinonimos).toMatchObject({ unidadesDeSinonimo: 1 });
+    const so = await buscar('de a o');
+    expect(so.estado).toBe('reformular');
+    expect(so.sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
+    // palavras de significado próximo mas radical diferente não acionam (o radical é o do stemmer, não um dicionário)
+    expect((await buscar('pedaço')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
+  });
+
+  it('um termo digitado que bate com termos de dois grupos (mesmo radical) expande os dois, uma unidade só', async () => {
+    await arquivarSePublicada();
+    await versao([['fração', 'metade'], ['frações', 'pedaço']]);
+    const r = await buscar('fração');
+    expect(r.unidades).toBe(1);
+    expect(r.sinonimos).toMatchObject({ unidadesDeSinonimo: 1, acrescentados: 3, truncado: false });
+    const achados = titulos(r);
+    expect(achados).toContain('Metade de um bolo');
+    expect(achados).toContain('Um pedaço do bolo');
+  });
+
+  it('os termos compostos continuam exigindo a mesma distância entre as palavras (a chave carrega a posição)', async () => {
+    await arquivarSePublicada();
+    await versao([['parte do todo', 'metade']]);
+    // "parte do todo" (distância 2) aciona; "parte de um todo" (distância 3) tem outra chave e não aciona
+    expect((await buscar('partes do todo')).sinonimos).toMatchObject({ unidadesDeSinonimo: 1 });
+    expect((await buscar('parte de um todo')).sinonimos).toMatchObject({ unidadesDeSinonimo: 0 });
   });
 });
 

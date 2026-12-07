@@ -83,6 +83,18 @@ describe('montarUnidades: unidades de cobertura e tetos', () => {
 });
 
 describe('agruparAchados', () => {
+  it('um trecho que reconhece termos de DOIS grupos junta os termos dos dois (união), com um só gatilho', () => {
+    const r = agruparAchados([
+      { inicio: 1, tamanho: 1, grupo: 1, gatilho: 'fracao', termo: 'fracao' },
+      { inicio: 1, tamanho: 1, grupo: 1, gatilho: 'fracao', termo: 'metade' },
+      { inicio: 1, tamanho: 1, grupo: 2, gatilho: 'fracoes', termo: 'fracoes' },
+      { inicio: 1, tamanho: 1, grupo: 2, gatilho: 'fracoes', termo: 'pedaco' },
+    ]);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ inicio: 1, tamanho: 1, gatilho: 'fracao', termos: ['fracao', 'fracoes', 'metade', 'pedaco'] });
+    expect(montarUnidades(['fracao'], r, 12)).toMatchObject({ acrescentados: 3, truncado: false });
+  });
+
   it('agrupa as linhas (trecho x termo do grupo), ordena os termos e ignora as linhas sem achado', () => {
     const r = agruparAchados([
       { inicio: 1, tamanho: 1, grupo: 5, gatilho: 'fracao', termo: 'pedaco' },
@@ -123,9 +135,24 @@ describe('pesquisa por unidades: guardas sobre o código-fonte', () => {
     expect(fonte).not.toMatch(/plainto_tsquery|(?<![a-z])to_tsquery\(/);
   });
 
-  it('não normaliza em JavaScript: nada de NFD nem de remoção de acento; as janelas são normalizadas por biblioteca_dobrar_pt no SQL', () => {
+  it('não normaliza em JavaScript: janela e termos são comparados pela chave de radical calculada no SQL (E6b), a MESMA das alternativas', () => {
+    const chave = readFileSync(new URL('../src/modules/assistente/chave-radical.ts', import.meta.url), 'utf8');
+    const sinonimos = readFileSync(new URL('../src/modules/assistente/sinonimos.ts', import.meta.url), 'utf8');
     expect(fonte).not.toMatch(/\.normalize\(['"]NFD['"]\)/);
-    expect(fonte).toMatch(/public\.biblioteca_dobrar_pt\(string_agg\(b\.w/);
+    // a chave: preparar_pt -> stemmer portuguese -> dobra dos lexemas (24 letras); nada de biblioteca_dobrar_pt antes do stemmer
+    expect(chave).toMatch(/phraseto_tsquery\('pg_catalog\.portuguese', public\.biblioteca_preparar_pt\(\$\{texto\}\)\)/);
+    expect(chave).toMatch(/translate\(\(\$\{tsquery\}\)::text, \$\{ACENTOS\}::text, \$\{SEM_ACENTOS\}::text\)/);
+    expect(chave).not.toMatch(/biblioteca_dobrar_pt\(/);
+    // as janelas digitadas e os termos da versão usam os mesmos dois ajudantes
+    expect(fonte).toContain('dobrarLexemas(Prisma.sql`x.tq`)');
+    expect(fonte).toContain('tsqueryDoTexto(Prisma.sql`j.texto`)');
+    expect(sinonimos).toContain('dobrarLexemas(Prisma.sql`x.tq`)');
+    expect(sinonimos).toContain('tsqueryDoTexto(Prisma.sql`t.termo`)');
+    // as janelas são comparadas aos termos pela chave, no cache por id da versão
+    expect(fonte).toContain('versao.porChave.get(j.chave)');
+    // a chave antiga (biblioteca_dobrar_pt sobre a janela) não pode voltar
+    expect(fonte).not.toMatch(/biblioteca_dobrar_pt\(string_agg/);
+    expect(fonte).not.toMatch(/t\.termo = j\.chave/);
   });
 
   it('o limiar é o de pesquisa.ts e a lista de genéricas é a de pesquisar() (soGenericas reexportada, sem cópia)', () => {

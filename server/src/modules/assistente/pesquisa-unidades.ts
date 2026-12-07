@@ -3,6 +3,8 @@ import { db } from '../../shared/database.js';
 import { configuracaoAssistente } from '../../shared/assistente-config.js';
 import catalogo from '../biblioteca/catalogo-externo.json' with { type: 'json' };
 import { coberturaMinima, soGenericas } from '../biblioteca/pesquisa.js';
+import { ACENTOS, CARACTERES_DA_DOBRA, dobrarLexemas, SEM_ACENTOS, tsqueryDoTexto } from './chave-radical.js';
+import { carregarTermosDaVersao } from './sinonimos.js';
 import { agruparAchados, montarUnidades, type LinhaDeAchado } from './unidades-cobertura.js';
 
 // Busca por UNIDADES DE COBERTURA (fase 5, fatia 1, plano seção 4.2). pesquisar() (biblioteca/pesquisa.ts) NÃO foi alterada: esta é uma
@@ -21,11 +23,9 @@ import { agruparAchados, montarUnidades, type LinhaDeAchado } from './unidades-c
 //  - Um nível, tetos (termos por grupo na carga; termos acrescentados por consulta aqui): ver unidades-cobertura.ts.
 //
 // As três instruções por consulta são: soGenericas() (a mesma de pesquisar()), a resolução dos termos reconhecidos (uma instrução, que
-// normaliza as janelas de 1 a 4 palavras com biblioteca_dobrar_pt e as procura na versão publicada) e a busca em si.
+// calcula a chave de radical das janelas de 1 a 4 palavras e a compara com a dos termos da versão publicada (cache por id)) e a busca em si.
 
-const ACENTOS = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
-const SEM_ACENTOS = 'aaaaaeeeeiiiiooooouuuucn';
-export const CARACTERES_DA_DOBRA = { de: ACENTOS, para: SEM_ACENTOS } as const;
+export { CARACTERES_DA_DOBRA };
 
 const vetor = Prisma.sql`p.vetor_busca`;
 
@@ -57,37 +57,47 @@ export function consultaPorUnidades(texto: string, unidades: number[], termos: s
 export const coberturaPorUnidades = (v: Prisma.Sql): Prisma.Sql =>
   Prisma.sql`(SELECT count(*)::float8 FROM (SELECT DISTINCT a.tipo, a.unidade FROM alt a WHERE ${v} @@ a.tq) s) / nullif(q.total, 0)`;
 
-interface LinhaDeResolucao extends LinhaDeAchado {
+interface LinhaDeJanela {
   versao_id: string;
   numero: number;
+  inicio: number | null;
+  tamanho: number | null;
+  chave: string | null;
 }
 
-// Uma instrução: a versão publicada (se houver) e, para cada janela de 1 a 4 palavras digitadas cuja forma dobrada é um termo dela, todos
-// os termos do mesmo grupo. A normalização é a do banco (biblioteca_dobrar_pt); as tabelas são lidas pelos índices (versao_id, termo) e
-// (versao_id, grupo).
+// Reconhecimento dos termos digitados, em UMA instrução por busca mais, só na primeira vez de cada versão, uma de carga dos termos:
+//  1) o banco devolve a versão publicada (se houver) e a CHAVE DE RADICAL de cada janela de 1 a 4 palavras digitadas (chave-radical.ts);
+//  2) os termos da versão, com as mesmas chaves calculadas uma vez por versão, vêm do cache por id (sinonimos.ts: carregarTermosDaVersao);
+//  3) as janelas cuja chave é a de um termo reconhecem o grupo dele, e todos os termos do grupo entram (um trecho pode reconhecer termos
+//     de mais de um grupo: os termos de todos entram, ver agruparAchados).
+// Medido (E6b): calcular a chave dos termos a cada busca custa de 20 a 75 ms com 320 termos e cerca de 870 ms com 20.000 (o máximo do
+// arquivo); com o cache a busca só calcula as chaves das poucas janelas digitadas.
 async function resolverSinonimos(palavras: string[]): Promise<{ versaoId: string; numero: number; linhas: LinhaDeAchado[] } | null> {
-  const linhas = await db.$queryRaw<
-    { versao_id: string; numero: number; inicio: number | null; tamanho: number | null; grupo: number | null; gatilho: string | null; termo: string | null }[]
-  >`
+  const janelas = await db.$queryRaw<LinhaDeJanela[]>`
     WITH v AS (SELECT id, numero FROM public.assistente_sinonimo_versoes WHERE estado = 'publicada'),
     p AS (SELECT w, i::int AS i FROM unnest(${palavras}::text[]) WITH ORDINALITY AS u(w, i)),
     janelas AS (
-      SELECT a.i AS inicio, n.l AS tamanho, public.biblioteca_dobrar_pt(string_agg(b.w, ' ' ORDER BY b.i)) AS chave
+      SELECT a.i AS inicio, n.l AS tamanho, string_agg(b.w, ' ' ORDER BY b.i) AS texto
         FROM p a CROSS JOIN generate_series(1, 4) AS n(l)
         JOIN p b ON b.i >= a.i AND b.i < a.i + n.l
        GROUP BY a.i, n.l HAVING count(*) = n.l
-    ), achados AS (
-      SELECT j.inicio, j.tamanho, t.grupo, t.termo AS gatilho
-        FROM janelas j JOIN v ON true
-        JOIN public.assistente_sinonimo_termos t ON t.versao_id = v.id AND t.termo = j.chave
+    ), chaves AS (
+      SELECT j.inicio, j.tamanho, ${dobrarLexemas(Prisma.sql`x.tq`)} AS chave
+        FROM janelas j CROSS JOIN LATERAL (SELECT ${tsqueryDoTexto(Prisma.sql`j.texto`)} AS tq) x
+       WHERE numnode(x.tq) > 0
     )
-    SELECT v.id AS versao_id, v.numero, a.inicio, a.tamanho, a.grupo, a.gatilho, g.termo
-      FROM v LEFT JOIN achados a ON true
-      LEFT JOIN public.assistente_sinonimo_termos g ON g.versao_id = v.id AND g.grupo = a.grupo
-     ORDER BY a.inicio, a.tamanho DESC, g.termo`;
-  const primeira = linhas[0] as LinhaDeResolucao | undefined;
+    SELECT v.id AS versao_id, v.numero, c.inicio, c.tamanho, c.chave FROM v LEFT JOIN chaves c ON true ORDER BY c.inicio, c.tamanho DESC`;
+  const primeira = janelas[0];
   if (!primeira) return null;
-  return { versaoId: primeira.versao_id, numero: primeira.numero, linhas };
+  const versao = await carregarTermosDaVersao(primeira.versao_id, primeira.numero);
+  const linhas: LinhaDeAchado[] = [];
+  for (const j of janelas) {
+    if (j.chave === null || j.inicio === null || j.tamanho === null) continue;
+    for (const gatilho of versao.porChave.get(j.chave) ?? [])
+      for (const termo of versao.termosDoGrupo.get(gatilho.grupo) ?? [])
+        linhas.push({ inicio: j.inicio, tamanho: j.tamanho, grupo: gatilho.grupo, gatilho: gatilho.termo, termo });
+  }
+  return { versaoId: versao.versaoId, numero: versao.numero, linhas };
 }
 
 export interface ResumoDosSinonimos {
