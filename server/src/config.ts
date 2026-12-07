@@ -20,4 +20,6 @@ export const env = z.object({
   CLIENTE_DIST: opcional(z.string().min(1).optional()),
   // Tentativas de cadastro, login e renovação por IP em 15 minutos (um contador só, por processo). Padrão 20, o valor de sempre.
   AUTH_LIMITE_TENTATIVAS: opcional(z.coerce.number().int().min(1).max(1000).default(20)),
+  // Renovações de sessão do navegador (cada recarga de página renova) por IP em 15 minutos. Padrão 120, o valor de sempre.
+  AUTH_LIMITE_RENOVACOES: opcional(z.coerce.number().int().min(1).max(5000).default(120)),
 }).parse(process.env);

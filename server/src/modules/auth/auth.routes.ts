@@ -95,7 +95,7 @@ browser.post('/login', limiter, async (req, res) => {
 });
 const refreshLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: 120,
+  limit: env.AUTH_LIMITE_RENOVACOES,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, code: 'RATE_LIMITED', message: 'Muitas renovações. Aguarde e tente novamente.' },

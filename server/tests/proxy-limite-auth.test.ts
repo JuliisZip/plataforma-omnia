@@ -12,7 +12,7 @@ vi.hoisted(() => {
 });
 vi.mock('../src/shared/database.js', () => ({ db: {} }));
 
-const VARIAVEIS = ['TRUST_PROXY', 'AUTH_LIMITE_TENTATIVAS'] as const;
+const VARIAVEIS = ['TRUST_PROXY', 'AUTH_LIMITE_TENTATIVAS', 'AUTH_LIMITE_RENOVACOES'] as const;
 const ORIGINAL = { ...process.env };
 
 // Cada cenário precisa de uma aplicação nova: o limitador e a configuração são criados na importação.
@@ -98,6 +98,23 @@ describe('AUTH_LIMITE_TENTATIVAS', () => {
   });
 });
 
+describe('AUTH_LIMITE_RENOVACOES (rota /api/auth/browser/refresh)', () => {
+  // Sem cookie a rota responde 401 DEPOIS do limitador, então cada pedido conta sem tocar no banco.
+  const renovar = async (app: Awaited<ReturnType<typeof appCom>>) => (await request(app).post('/api/auth/browser/refresh').set('Origin', 'http://localhost:5173')).status;
+  it('padrão 120: 120 passam (401) e a 121ª recebe 429', async () => {
+    const app = await appCom();
+    let ultimo = 0;
+    for (let i = 0; i < 120; i++) ultimo = await renovar(app);
+    expect(ultimo).toBe(401);
+    expect(await renovar(app)).toBe(429);
+  });
+  it('configurado para 3: a 4ª recebe 429, e o contador de login não é afetado', async () => {
+    const app = await appCom({ AUTH_LIMITE_RENOVACOES: '3' });
+    expect([await renovar(app), await renovar(app), await renovar(app), await renovar(app)]).toEqual([401, 401, 401, 429]);
+    expect(await tentar(app)).toBe(400);
+  });
+});
+
 describe('validação das variáveis (falha ao iniciar, antes de atender HTTP)', () => {
   it.each([
     ['TRUST_PROXY', '0'],
@@ -107,6 +124,8 @@ describe('validação das variáveis (falha ao iniciar, antes de atender HTTP)',
     ['AUTH_LIMITE_TENTATIVAS', '0'],
     ['AUTH_LIMITE_TENTATIVAS', '1001'],
     ['AUTH_LIMITE_TENTATIVAS', 'muitos'],
+    ['AUTH_LIMITE_RENOVACOES', '0'],
+    ['AUTH_LIMITE_RENOVACOES', '5001'],
   ] as const)('%s=%s é recusado', async (nome, valor) => {
     await expect(appCom({ [nome]: valor })).rejects.toThrow();
   });
