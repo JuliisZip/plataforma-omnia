@@ -1,7 +1,9 @@
 // Mede a busca da biblioteca chamando a pesquisar() REAL, com os mesmos fixtures do avaliador (avaliar-recuperacao.mjs, que não é alterado).
 // Executar no diretório server, com DATABASE_URL de um PostgreSQL descartável local (banco terminado em _test) já migrado:
 //   npx tsx scripts/medir-busca.mts [--servidor <diretório server com src/>] [--saida <arquivo.json>] [--manter]
-//                                   [--conjunto calibracao|avaliacao] [--limiar <0..1>] [--verificar-replica]
+//                                   [--conjunto calibracao|avaliacao] [--limiar <0..1>] [--verificar-replica] [--metodo pesquisar|unidades]
+// --metodo unidades mede pesquisarPorUnidades() (assistente, E6) no lugar de pesquisar(); com a lista de sinônimos vazia (nenhuma versão
+//   publicada no banco de medição) o resultado tem de ser idêntico ao de pesquisar() nas 90 execuções (45 consultas, acentuadas e sem acento).
 // --servidor permite medir outro código (por exemplo, um worktree da main) contra o mesmo banco.
 // --conjunto restringe a medição às 15 consultas de calibração ou às 30 de avaliação do fixture (sem o parâmetro, mede os dois).
 // --limiar mede com outro limiar de cobertura: pesquisa.ts guarda o limiar numa constante que o harness não altera, então a
@@ -27,6 +29,9 @@ const limiarArg = arg('--limiar');
 const limiar = limiarArg === undefined ? undefined : Number(limiarArg);
 if (limiar !== undefined && !(limiar > 0 && limiar <= 1)) throw Error('--limiar: número maior que 0 e até 1');
 const verificarReplica = process.argv.includes('--verificar-replica');
+const metodo = arg('--metodo') ?? 'pesquisar';
+if (!['pesquisar', 'unidades'].includes(metodo)) throw Error('--metodo: pesquisar ou unidades');
+if (metodo === 'unidades' && (limiar !== undefined || verificarReplica)) throw Error('--metodo unidades não combina com --limiar nem --verificar-replica');
 if ((limiar !== undefined || verificarReplica) && arg('--servidor')) throw Error('--limiar e --verificar-replica valem só para o código do próprio repositório');
 const url = new URL(process.env.DATABASE_URL ?? 'postgresql://invalido');
 if (!['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.endsWith('_test')) throw Error('Banco de ensaio obrigatório');
@@ -37,6 +42,7 @@ process.env.CORS_ORIGIN ??= 'http://localhost:5173';
 const { Prisma } = createRequire(pathToFileURL(servidor + '/package.json').href)('@prisma/client');
 const { pesquisar, consulta, cobertura } = await import(pathToFileURL(servidor + '/src/modules/biblioteca/pesquisa.ts').href);
 const { db } = await import(pathToFileURL(servidor + '/src/shared/database.ts').href);
+const { pesquisarPorUnidades } = metodo === 'unidades' ? await import(pathToFileURL(servidor + '/src/modules/assistente/pesquisa-unidades.ts').href) : { pesquisarPorUnidades: undefined };
 const campos = Prisma.sql`p.id, p.titulo, p.descricao, p.disciplina, p.nivel, p.objetivos, p.instrucoes,
   p.credito, p.origem_publica, p.versao_numero, p.termos_aceitos, p.permite_copia_adaptacao`;
 const ativo = Prisma.sql`p.retirada_em IS NULL AND EXISTS (SELECT FROM vinculos_institucionais v
@@ -132,7 +138,8 @@ try {
       for (const [original, alvo] of lista) {
         const texto = variante === 'acentuada' ? original : semAcento(original);
         const t0 = performance.now();
-        const r = limiar === undefined ? await pesquisar(texto, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo) : await pesquisarComLimiar(texto, limiar);
+        const r = metodo === 'unidades' ? await pesquisarPorUnidades(texto, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo)
+          : limiar === undefined ? await pesquisar(texto, undefined, undefined, 1, false, PROFESSOR, ESCOLA, campos, ativo) : await pesquisarComLimiar(texto, limiar);
         linhas.push({ variante, grupo, texto, alvo, estado: r.estado, ms: performance.now() - t0,
           internos: r.internos.map((x: { id: string }) => porUuid.get(x.id) ?? '?' + x.id),
           externos: r.externos.map((x: { url: string }) => porUrl.get(x.url) ?? '?' + x.url),
@@ -166,6 +173,6 @@ for (const variante of ['acentuada', 'sem_acento'])
   for (const grupo of ['calibracao', 'avaliacao'].filter((g) => !conjunto || g === conjunto)) {
     const sel = linhas.filter((l) => l.variante === variante && l.grupo === grupo);
     const originais = linhas.filter((l) => l.variante === 'acentuada' && l.grupo === grupo);
-    console.log(JSON.stringify({ variante, grupo, limiar: limiar ?? 'constante do codigo', ...agregar(sel, originais) }));
+    console.log(JSON.stringify({ metodo, variante, grupo, limiar: limiar ?? 'constante do codigo', ...agregar(sel, originais) }));
   }
 await db.$disconnect();
