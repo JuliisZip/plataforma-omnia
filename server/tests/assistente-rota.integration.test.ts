@@ -311,7 +311,9 @@ describe('rota do assistente: configuração inválida do servidor', () => {
   it('uma variável ASSISTENTE_* inválida é falha interna (500 genérico), nunca "entrada inválida" (400), e o valor não vaza', async () => {
     const u = await criar('professor');
     const antes = process.env.ASSISTENTE_LIMITE_POR_MINUTO;
+    const antesFlag = process.env.ASSISTENTE_ATIVO;
     process.env.ASSISTENTE_LIMITE_POR_MINUTO = '99999-invalido';
+    process.env.ASSISTENTE_ATIVO = 'true'; // com a flag desligada a rota "não existe" (404), ver o bloco "ASSISTENTE_ATIVO=false" abaixo
     try {
       substituirConfiguracaoAssistenteParaTeste(undefined);
       const r = await post(u, { busca: 'frações' });
@@ -320,6 +322,7 @@ describe('rota do assistente: configuração inválida do servidor', () => {
       expect(JSON.stringify(r.body)).not.toContain('99999');
     } finally {
       if (antes === undefined) delete process.env.ASSISTENTE_LIMITE_POR_MINUTO; else process.env.ASSISTENTE_LIMITE_POR_MINUTO = antes;
+      if (antesFlag === undefined) delete process.env.ASSISTENTE_ATIVO; else process.env.ASSISTENTE_ATIVO = antesFlag;
       substituirConfiguracaoAssistenteParaTeste(undefined);
     }
   });
@@ -328,7 +331,7 @@ describe('rota do assistente: configuração inválida do servidor', () => {
 describe('rota do assistente: o log da configuração inválida traz só os nomes das variáveis', () => {
   it('duas variáveis inválidas: o log lista as duas pelo NOME e nenhum log, nem a resposta, contém os valores', async () => {
     const u = await criar('aluno');
-    const vars = { ASSISTENTE_LIMITE_POR_MINUTO: 'segredo-minuto-7391', ASSISTENTE_EXPANSAO_MAX_TERMOS: 'segredo-expansao-5528' };
+    const vars = { ASSISTENTE_ATIVO: 'true', ASSISTENTE_LIMITE_POR_MINUTO: 'segredo-minuto-7391', ASSISTENTE_EXPANSAO_MAX_TERMOS: 'segredo-expansao-5528' };
     const antes = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
     const registros: unknown[][] = [];
     for (const nivel of ['error', 'warn', 'info', 'fatal', 'debug'] as const) vi.spyOn(logger, nivel).mockImplementation(((...a: unknown[]) => { registros.push(a); }) as never);
@@ -347,6 +350,104 @@ describe('rota do assistente: o log da configuração inválida traz só os nome
       for (const [k, v] of Object.entries(antes)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       substituirConfiguracaoAssistenteParaTeste(undefined);
     }
+  });
+});
+
+describe('rota do assistente: ASSISTENTE_ATIVO=false com QUALQUER variável ASSISTENTE_* inválida é 404 (item 3 da 5.35)', () => {
+  const INVALIDAS: [string, Record<string, string>][] = [
+    ['LIMITE_POR_MINUTO não numérico', { ASSISTENTE_LIMITE_POR_MINUTO: 'segredo-minuto-1' }],
+    ['LIMITE_POR_MINUTO acima do máximo (601)', { ASSISTENTE_LIMITE_POR_MINUTO: '601' }],
+    ['LIMITE_POR_DIA zero', { ASSISTENTE_LIMITE_POR_DIA: '0' }],
+    ['minuto maior que o dia (regra cruzada)', { ASSISTENTE_LIMITE_POR_MINUTO: '50', ASSISTENTE_LIMITE_POR_DIA: '10' }],
+    ['CONSULTA_MAX_CARACTERES abaixo do mínimo', { ASSISTENTE_CONSULTA_MAX_CARACTERES: '3' }],
+    ['SINONIMOS_MAX_POR_GRUPO acima do máximo', { ASSISTENTE_SINONIMOS_MAX_POR_GRUPO: '99' }],
+    ['EXPANSAO_MAX_TERMOS texto', { ASSISTENTE_EXPANSAO_MAX_TERMOS: 'muitos' }],
+    ['todas inválidas ao mesmo tempo', { ASSISTENTE_LIMITE_POR_MINUTO: 'a', ASSISTENTE_LIMITE_POR_DIA: 'b', ASSISTENTE_CONSULTA_MAX_CARACTERES: 'c', ASSISTENTE_SINONIMOS_MAX_POR_GRUPO: 'd', ASSISTENTE_EXPANSAO_MAX_TERMOS: 'e' }],
+  ];
+  const comAmbiente = async (vars: Record<string, string>, fn: () => Promise<void>) => {
+    const antes = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, vars);
+    substituirConfiguracaoAssistenteParaTeste(undefined);
+    try { await fn(); } finally {
+      for (const [k, v] of Object.entries(antes)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+    }
+  };
+  const semVolateis = (h: Record<string, unknown>) => { const { date: _d, 'x-request-id': _r, ...resto } = h; return resto; };
+
+  it('professor e aluno: 404 idêntico ao de rota inexistente (status, corpo e cabeçalhos), para cada variável inválida', async () => {
+    const quem = [await criar('professor'), await criar('aluno')];
+    for (const id of quem) {
+      // referências: rota inexistente DENTRO do mesmo roteador (mesma autenticação) e rota inexistente qualquer
+      const inexistenteNoRoteador = await post(id, { busca: 'frações' }, '/api/biblioteca/assistente/rota-que-nao-existe');
+      const inexistenteGeral = await request(app).post('/api/rota-que-nao-existe').send({ busca: 'frações' });
+      expect(inexistenteNoRoteador.status).toBe(404);
+      expect(inexistenteNoRoteador.body).toEqual({ success: false, code: 'NOT_FOUND', message: 'Rota não encontrada.' });
+      expect(semVolateis(inexistenteNoRoteador.headers)).toEqual(semVolateis(inexistenteGeral.headers));
+      for (const [nome, extra] of INVALIDAS) {
+        await comAmbiente({ ASSISTENTE_ATIVO: 'false', ...extra }, async () => {
+          const r = await post(id, { busca: 'frações' });
+          expect(r.status, nome).toBe(404);
+          expect(r.body, nome).toEqual(inexistenteNoRoteador.body);
+          expect(semVolateis(r.headers), nome).toEqual(semVolateis(inexistenteNoRoteador.headers));
+          expect(r.headers['x-request-id'], nome).toBeTruthy(); // o cabeçalho existe nos dois; só o valor muda
+          expect(JSON.stringify(r.body) + JSON.stringify(r.headers), nome).not.toMatch(/segredo-minuto-1/);
+        });
+      }
+      expect(await usoDo(id)).toBe(0); // nada foi contado nem auditado
+      expect(await linhasDeAuditoria(id)).toEqual([]);
+    }
+  });
+
+  it('ASSISTENTE_ATIVO ausente (padrão: desligada) com variável inválida também é 404', async () => {
+    const u = await criar('aluno');
+    const antes = process.env.ASSISTENTE_ATIVO;
+    delete process.env.ASSISTENTE_ATIVO;
+    try {
+      await comAmbiente({ ASSISTENTE_EXPANSAO_MAX_TERMOS: '0' }, async () => { expect((await post(u, { busca: 'frações' })).status).toBe(404); });
+    } finally { if (antes !== undefined) process.env.ASSISTENTE_ATIVO = antes; }
+  });
+
+  it('flag LIGADA e configuração inválida: 500 genérico e o log lista só os NOMES das variáveis inválidas (a flag, válida, não entra)', async () => {
+    const u = await criar('professor');
+    for (const [nome, extra, esperadas] of [
+      ['uma variável', { ASSISTENTE_EXPANSAO_MAX_TERMOS: 'segredo-exp-9' }, ['ASSISTENTE_EXPANSAO_MAX_TERMOS']],
+      ['regra cruzada', { ASSISTENTE_LIMITE_POR_MINUTO: '50', ASSISTENTE_LIMITE_POR_DIA: '10' }, ['ASSISTENTE_LIMITE_POR_MINUTO']],
+    ] as const) {
+      const registros: unknown[][] = [];
+      vi.spyOn(logger, 'error').mockImplementation(((...a: unknown[]) => { registros.push(a); }) as never);
+      await comAmbiente({ ASSISTENTE_ATIVO: 'true', ...extra }, async () => {
+        const r = await post(u, { busca: 'frações' });
+        expect(r.status, nome).toBe(500);
+        expect(r.body, nome).toEqual({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
+      });
+      const com = registros.find((a) => (a[0] as { variaveis?: string[] })?.variaveis);
+      expect([...(com![0] as { variaveis: string[] }).variaveis].sort(), nome).toEqual(esperadas);
+      expect(JSON.stringify(registros), nome).not.toContain('segredo-exp-9');
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('flag inválida ("sim"): 500 com o nome ASSISTENTE_ATIVO no log, nunca 404 nem o valor', async () => {
+    const u = await criar('aluno');
+    const registros: unknown[][] = [];
+    vi.spyOn(logger, 'error').mockImplementation(((...a: unknown[]) => { registros.push(a); }) as never);
+    await comAmbiente({ ASSISTENTE_ATIVO: 'sim' }, async () => { expect((await post(u, { busca: 'frações' })).status).toBe(500); });
+    const com = registros.find((a) => (a[0] as { variaveis?: string[] })?.variaveis);
+    expect((com![0] as { variaveis: string[] }).variaveis).toEqual(['ASSISTENTE_ATIVO']);
+    expect(JSON.stringify(registros)).not.toContain('"sim"');
+  });
+
+  it('nenhuma outra rota é afetada: com a configuração do assistente inválida, a busca atual e a listagem da biblioteca respondem como sempre', async () => {
+    const u = await criar('professor');
+    await comAmbiente({ ASSISTENTE_ATIVO: 'false', ASSISTENTE_LIMITE_POR_MINUTO: 'invalido' }, async () => {
+      const pesquisa = await post(u, { busca: 'frações' }, '/api/biblioteca/pesquisa');
+      expect(pesquisa.status).toBe(200);
+      const lista = await request(app).get('/api/biblioteca/publicacoes').auth(tokens.get(u)!, { type: 'bearer' });
+      expect(lista.status).toBe(200);
+      const termos = await request(app).get('/api/biblioteca/termos').auth(tokens.get(u)!, { type: 'bearer' });
+      expect(termos.status).toBe(200);
+    });
   });
 });
 

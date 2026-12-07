@@ -1,5 +1,5 @@
 import { pesquisar } from './pesquisa.js';
-import { configuracaoAssistente } from '../../shared/assistente-config.js';
+import { assistenteAtivo } from '../../shared/assistente-config.js';
 import { logger } from '../../shared/logger.js';
 import {
   ErroDeLimiteDoAssistente, FalhaDoAssistente, pesquisarComAssistente, registrarAuditoria, validarCorpoDoAssistente, type DadosDeAuditoria, type PapelDoAssistente,
@@ -43,11 +43,18 @@ bibliotecaRouter.get(
 // Assistente de pesquisa (fase 5). Herda requireAuth e requireRole('professor','aluno') do bibliotecaRouter (psicólogo e administrador: 403).
 // Com ASSISTENTE_ATIVO desligada a rota "não existe": segue para o 404 padrão de rota desconhecida, sem corpo nem cabeçalho próprios.
 // O serviço recebe os MESMOS fragmentos de campos e de visibilidade que /pesquisa usa. A auditoria é gravada DEPOIS de responder, sem esperar.
+// Nos caminhos de erro quem escreve a resposta é o tratador de erros, DEPOIS desta rota, e o cliente pode abortar a conexão antes disso.
+// 'finish' não é emitido quando a resposta não chega a ser escrita (a linha de auditoria se perdia: medido na 5.34). 'close' é emitido nos dois
+// casos, uma só vez por resposta, MAS já pode ter sido emitido antes de o ouvinte existir (cliente que abortou durante o serviço): nesse caso
+// `res.destroyed` é verdadeiro (medido no Node v22: destroyed=true, closed=true, nenhum evento novo) e a gravação é feita na hora. Em qualquer
+// dos caminhos a linha é gravada exatamente uma vez.
 const depoisDeResponder = (res: import('express').Response, auditoria: DadosDeAuditoria) => {
-  res.once('finish', () => void registrarAuditoria(auditoria));
+  const gravar = () => void registrarAuditoria(auditoria);
+  if (res.destroyed) gravar();
+  else res.once('close', gravar);
 };
 bibliotecaRouter.post('/assistente/pesquisa', async (req, res, next) => {
-  if (!configuracaoAssistente().ativo) return next();
+  if (!assistenteAtivo()) return next(); // só a flag: com ela desligada, outra variável ASSISTENTE_* inválida não vira 500
   res.set('Cache-Control', 'no-store');
   const corpo = validarCorpoDoAssistente(req.body); // 400 sem auditoria
   const usuario = res.locals.auth.usuario;

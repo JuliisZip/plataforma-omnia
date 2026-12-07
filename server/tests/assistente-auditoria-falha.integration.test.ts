@@ -16,8 +16,9 @@ import { limparValoresPublicadosParaTeste } from '../src/modules/assistente/valo
 //  1. registrarAuditoria() NUNCA rejeita (falha real do banco e falha simulada, inclusive valor que não é Error);
 //  2. na rota, a resposta já foi entregue quando a gravação falha, nada fica sem tratamento (unhandledRejection) e o processo segue atendendo;
 //  3. o log da falha leva só o NOME do erro e o resultado, nunca a mensagem (que pode trazer SQL, URL ou texto);
-//  4. se o cliente ABORTAR a conexão: o caminho de sucesso grava a linha (é chamada na hora, sem depender do socket); os caminhos de erro (429),
-//     que gravam em 'finish', PERDEM a linha, porque o Node não emite 'finish' em uma resposta que não chegou a ser escrita no socket.
+//  4. se o cliente ABORTAR a conexão, TODOS os caminhos gravam a linha: o de sucesso (chamada na hora) e os de erro (429 e 500 por falha do serviço),
+//     que gravam em 'close' desde a 5.35. Na 5.34 os caminhos de erro gravavam em 'finish', que o Node não emite quando a resposta não chega a ser
+//     escrita no socket, e a linha se perdia (medido). Sem aborto, a linha é gravada UMA só vez ('close' é emitido uma vez por resposta).
 // Só dados do próprio arquivo, banco terminado em _test, valores fictícios.
 vi.setConfig({ testTimeout: 90000 });
 
@@ -148,7 +149,7 @@ describe('rota: a gravação da auditoria falha DEPOIS de a resposta ser entregu
     expect((await linhas(u)).map((l) => l.resultado)).toEqual(['atendida']); // a da primeira busca (falhou) não existe; a da segunda sim
   });
 
-  it('limite (429, gravação em "finish"): a resposta 429 chega, a gravação falha sem derrubar nada', async () => {
+  it('limite (429, gravação em "close"): a resposta 429 chega, a gravação falha sem derrubar nada', async () => {
     ligar({ limitePorMinuto: 1 });
     const u = await criar('professor');
     expect((await post(u, { busca: 'frações equivalentes' })).status).toBe(200);
@@ -174,7 +175,7 @@ describe('rota: a gravação da auditoria falha DEPOIS de a resposta ser entregu
 describe('rota: o cliente ABORTA a conexão antes da resposta', () => {
   // Servidor real em porta livre e cliente cru (http.request). Uma "porta" segura a instrução de uso (a primeira do serviço) até o cliente
   // destruir o socket; só então ela é liberada e a rota segue como se nada tivesse acontecido.
-  async function comAbortoDuranteOServico(u: string, soltarDepois: () => Promise<void>, abortar: boolean) {
+  async function comAbortoDuranteOServico(u: string, soltarDepois: () => Promise<void>, abortar: boolean, falharServico = false) {
     const servidor = app.listen(0);
     const porta = (servidor.address() as AddressInfo).port;
     let chegou!: () => void, liberar!: () => void;
@@ -188,6 +189,8 @@ describe('rota: o cliente ABORTA a conexão antes da resposta', () => {
         chegou();
         return porteira.then(() => (original as (...x: unknown[]) => unknown)(...a));
       }
+      // Falha do serviço DEPOIS do limite: a consulta dos valores publicados (primeira do serviço após a contagem) é rejeitada.
+      if (falharServico && textoDe(a).includes('SELECT DISTINCT p.disciplina')) return Promise.reject(Object.assign(new Error('falha simulada do serviço: SEGREDO-SERVICO'), { name: 'ErroDeBancoFalso' }));
       return (original as (...x: unknown[]) => unknown)(...a);
     }) as never);
     const corpo = JSON.stringify({ busca: 'frações equivalentes' });
@@ -216,7 +219,7 @@ describe('rota: o cliente ABORTA a conexão antes da resposta', () => {
     expect((await linhas(u)).map((l) => l.resultado)).toEqual(['atendida']);
   });
 
-  it('controle sem aborto, caminho de limite: a linha limite_minuto é gravada em "finish"', async () => {
+  it('controle sem aborto, caminho de limite: a linha limite_minuto é gravada (em "close")', async () => {
     ligar({ limitePorMinuto: 1 });
     const u = await criar('professor');
     expect((await post(u, { busca: 'frações equivalentes' })).status).toBe(200);
@@ -225,7 +228,7 @@ describe('rota: o cliente ABORTA a conexão antes da resposta', () => {
     expect((await linhas(u)).map((l) => l.resultado).sort()).toEqual(['atendida', 'limite_minuto']);
   });
 
-  it('limite (429) com o cliente abortado antes da resposta: o uso JÁ foi contado, mas a linha de auditoria limite_minuto se PERDE (só se grava em "finish")', async () => {
+  it('limite (429) com o cliente ABORTADO antes da resposta: o uso foi contado e a linha limite_minuto É gravada (em "close")', async () => {
     ligar({ limitePorMinuto: 1 });
     const u = await criar('professor');
     expect((await post(u, { busca: 'frações equivalentes' })).status).toBe(200);
@@ -233,6 +236,36 @@ describe('rota: o cliente ABORTA a conexão antes da resposta', () => {
     expect(desfecho).toBe('abortada');
     const uso = await db.$queryRaw<{ c: number }[]>`SELECT COALESCE(max(contagem), 0)::int AS c FROM public.assistente_uso WHERE usuario_id = ${u}::uuid AND janela = 'minuto'`;
     expect(uso[0]?.c).toBeGreaterThanOrEqual(2); // o limite continua contando a tentativa
-    expect((await linhas(u)).map((l) => l.resultado)).toEqual(['atendida']); // sem a linha do 429
+    expect((await linhas(u)).map((l) => l.resultado).sort()).toEqual(['atendida', 'limite_minuto']); // exatamente uma linha de cada
+  });
+
+  it('limite (429) SEM aborto: a linha é gravada uma só vez (supertest, conexão que termina normalmente)', async () => {
+    ligar({ limitePorMinuto: 1 });
+    const u = await criar('professor');
+    expect((await post(u, { busca: 'frações equivalentes' })).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await post(u, { busca: 'frações equivalentes' })).status).toBe(429);
+    await pausa(1500);
+    expect((await linhas(u)).map((l) => l.resultado).sort()).toEqual(['atendida', 'limite_minuto', 'limite_minuto', 'limite_minuto']); // três 429, três linhas
+  });
+
+  it('500 por FALHA DO SERVIÇO sem aborto: resposta 500 genérica e UMA linha "erro" (medido à parte, caminho FalhaDoAssistente)', async () => {
+    ligar();
+    const u = await criar('aluno');
+    limparValoresPublicadosParaTeste();
+    const registros = capturarLog();
+    const desfecho = await comAbortoDuranteOServico(u, async () => undefined, false, true);
+    expect(desfecho).toBe('resposta 500');
+    expect((await linhas(u)).map((l) => l.resultado)).toEqual(['erro']);
+    expect(JSON.stringify(registros)).not.toContain('SEGREDO-SERVICO'); // a mensagem do erro nunca vai ao log
+  });
+
+  it('500 por FALHA DO SERVIÇO com o cliente ABORTADO: a linha "erro" É gravada (em "close")', async () => {
+    ligar();
+    const u = await criar('aluno');
+    limparValoresPublicadosParaTeste();
+    capturarLog();
+    const desfecho = await comAbortoDuranteOServico(u, async () => undefined, true, true);
+    expect(desfecho).toBe('abortada');
+    expect((await linhas(u)).map((l) => l.resultado)).toEqual(['erro']);
   });
 });
