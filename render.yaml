@@ -1,0 +1,68 @@
+# Blueprint do Render para a DEMONSTRAÇÃO PÚBLICA do Omnia (contas fictícias). Passo a passo: docs/implantacao-demo.md.
+#
+# SEM SEGREDOS: este arquivo é versionado. A senha do banco vem do próprio Render (fromDatabase), o JWT_SECRET é gerado pelo Render
+# (generateValue) e o que depende de você (CORS_ORIGIN) é pedido no painel (sync: false). As senhas das contas fictícias NUNCA passam por aqui:
+# o seed roda na sua máquina e grava um arquivo local (docs/implantacao-demo.md, passo 6).
+#
+# Um serviço web só entrega a API E as telas (mesma origem: o cookie de renovação SameSite=Strict funciona e há uma URL só, a do QR code).
+# Fica DESLIGADO de propósito: assistente de pesquisa (ASSISTENTE_ATIVO e VITE_ASSISTENTE_UI), anexos (VITE_ANEXOS_UI=false; não há
+# ANEXOS_RAIZ_PRIVADA nem worker) e qualquer flag nova. Não adicione variáveis ANEXOS_* nem ASSISTENTE_* aqui.
+#
+# NÃO VERIFICADO neste repositório: o Render não foi acessado. Os nomes de campos abaixo seguem a referência pública de Blueprint e devem ser
+# conferidos pelo painel na criação (a validação do Render é a prova).
+databases:
+  - name: omnia-demo-db
+    databaseName: omnia
+    user: omnia
+    plan: free              # o banco gratuito EXPIRA 30 dias depois de criado (veja o documento de implantação)
+    region: ohio            # a mesma região do serviço: a URL interna só funciona dentro da região
+    postgresMajorVersion: "17"   # o Omnia foi testado em PostgreSQL 17
+    ipAllowList: []         # sem acesso externo; para o seed, libere SÓ o seu IP no painel e remova depois
+
+services:
+  - type: web
+    name: omnia-demo        # a URL pública será https://<nome>.onrender.com: se o nome estiver ocupado, troque aqui E em CORS_ORIGIN
+    runtime: node
+    plan: free              # suspende após 15 min sem acesso; a volta leva cerca de 1 minuto
+    region: ohio
+    autoDeploy: false       # só publica quando você mandar
+    healthCheckPath: /api/health
+    # prisma, tsx e typescript estão em devDependencies: por isso --include=dev (NODE_ENV=production, sozinho, os omitiria).
+    # As variáveis VITE_* valem na COMPILAÇÃO do cliente (abaixo, nas envVars; não são segredos).
+    buildCommand: >-
+      npm ci --include=dev --prefix client &&
+      npm run build --prefix client &&
+      npm ci --include=dev --prefix server &&
+      npm run db:generate --prefix server &&
+      npm run build --prefix server
+    # Migrações: SÓ "prisma migrate deploy" (nunca migrate dev). preDeployCommand exige instância paga; aqui roda ao iniciar e é idempotente.
+    startCommand: cd server && npm run db:migrate && npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: omnia-demo-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false         # https://<nome-do-serviço>.onrender.com (sem barra no fim); o servidor não sobe sem ela
+      - key: CLIENTE_DIST
+        value: ../client/dist
+      - key: TRUST_PROXY
+        value: "1"          # NÃO VERIFICADO no Render: confira o número de proxies (docs/implantacao-demo.md, passo 8)
+      - key: AUTH_LIMITE_TENTATIVAS
+        value: "300"        # dezenas de professores na mesma rede dividem um IP (padrão do sistema: 20)
+      - key: AUTH_LIMITE_RENOVACOES
+        value: "600"        # cada recarga de página renova a sessão (padrão do sistema: 120)
+      - key: ASSISTENTE_ATIVO
+        value: "false"
+      - key: VITE_API_URL
+        value: /api
+      - key: VITE_ANEXOS_UI
+        value: "false"      # o padrão do cliente é LIGADO: sem esta linha as telas de anexos apareceriam
+      - key: VITE_AVISO_DEMONSTRACAO
+        value: "true"

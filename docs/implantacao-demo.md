@@ -1,0 +1,97 @@
+# Implantação da demonstração pública (contas fictícias)
+
+Objetivo: o Omnia em um serviço de nuvem, acessível por QR code a professores, com HTTPS, **contas fictícias**, e o assistente de pesquisa e os anexos **DESLIGADOS**. O candidato é o Render (um serviço web e um PostgreSQL gerenciado). O arquivo [render.yaml](../render.yaml) na raiz do repositório descreve os dois, **sem segredos**.
+
+> **O que este documento NÃO garante.** Nada aqui foi executado no Render: o provedor não foi acessado. Os comandos foram exercitados **localmente**, em modo de produção, em um clone novo (etapa 5.38, parte 3). O que depende do provedor está marcado como **NÃO VERIFICADO** e tem um passo de conferência depois da implantação. Esta demonstração **não** é um ambiente com dados reais: não declara conformidade com nenhuma lei de proteção de dados e não deve receber dado pessoal real.
+
+## 1. Como funciona
+
+- **Um serviço só.** O servidor Node entrega a API (`/api/...`) **e** as telas (o build do cliente), na mesma origem. Assim o cookie de renovação de sessão (`HttpOnly`, `Secure`, `SameSite=Strict`) funciona sem configuração de CORS entre origens, e há uma URL única para o QR code. Dois serviços em subdomínios do mesmo sufixo público (como `onrender.com`) seriam sites diferentes para o navegador e a sessão não sobreviveria a uma recarga da página.
+- **O servidor só entrega as telas se `CLIENTE_DIST` estiver definida** (padrão: não). Sem ela, o servidor só atende a API, como sempre.
+- **Migrações:** `prisma migrate deploy` roda ao iniciar o serviço (`startCommand`), é idempotente e nunca usa `migrate dev`. `preDeployCommand` do Render exige instância paga, por isso não é usado.
+- **PostgreSQL 17**, a versão em que o Omnia é testado. Outra versão: a guarda `prisma-diff` e as funções de busca em português (`biblioteca_vetor_pt_v2` etc.) não foram testadas fora da 17; peça 17 e, se o provedor só tiver outra, rode a suíte de integração do servidor contra ela antes de usar.
+
+## 2. O que ligar e o que NUNCA ligar
+
+| Item | Na demonstração | Por quê |
+|---|---|---|
+| `NODE_ENV` | **`production`** | Sem isso o cookie de renovação não é `Secure` e o seed de desenvolvimento não é bloqueado. |
+| `ASSISTENTE_ATIVO` | **desligada** (`false` ou ausente). **NUNCA ligar** | Pendências humanas abertas: revisão de LGPD para menores, resposta do orientador, lista real de sinônimos, limites definitivos, expurgo agendado e monitoramento de latência. |
+| `VITE_ASSISTENTE_UI` | **ausente**. **NUNCA `true`** | Mostraria a tela do assistente. |
+| `VITE_ANEXOS_UI` | **`false`** (obrigatório) | **O padrão do cliente é LIGADO.** Sem `false` as telas de anexos apareceriam. |
+| `ANEXOS_*` e o worker | **não definir, não criar serviço de worker** | Sem `ANEXOS_RAIZ_PRIVADA` o envio de arquivos falha no servidor; o scanner é de demonstração e **não é antivírus**. |
+| `SEED_PASSWORD` e `prisma/seed.ts` | **não usar** | O seed de desenvolvimento usa uma senha só para as quatro contas (e recusa `production`). Use `npm run demo:seed`. |
+| `JWT_SECRET` | gerado pelo provedor; mínimo 32 caracteres | O servidor recusa valores com menos de 32 caracteres ou que comecem com `replace-`. |
+| `TRUST_PROXY` | o número **real** de proxies | Maior que o real: o IP do limite de tentativas pode ser forjado. |
+| Arquivo de credenciais do seed | **fora do repositório, nunca no git, nunca na nuvem** | Guarda as senhas das contas. |
+| `.env` | nunca versionar, nunca colar em chat | Já está no `.gitignore`. |
+
+## 3. Variáveis do servidor (nomes e finalidade; os valores NÃO estão aqui)
+
+| Variável | Obrigatória | Finalidade |
+|---|---|---|
+| `NODE_ENV` | sim | `production`. |
+| `PORT` | não | Porta HTTP (o Render define). Padrão 3000. |
+| `DATABASE_URL` | sim | Conexão do PostgreSQL (no Render: a URL **interna** do banco, via `fromDatabase`). |
+| `JWT_SECRET` | sim | Assina os tokens de acesso. Segredo do provedor. |
+| `CORS_ORIGIN` | sim | A origem pública (`https://NOME.onrender.com`, sem barra no fim). O servidor a usa no CORS **e** exige `Origin` igual a ela nas rotas de login/renovação do navegador. Sem ela o servidor não sobe. |
+| `CLIENTE_DIST` | sim, na demonstração | Pasta do build do cliente (`../client/dist`, relativa à pasta `server`). |
+| `TRUST_PROXY` | sim, atrás do proxy | Número de proxies confiáveis (1 a 5). Ausente: `X-Forwarded-For` é ignorado e todos os usuários dividiriam o IP do proxy. |
+| `AUTH_LIMITE_TENTATIVAS` | recomendada | Tentativas de cadastro, login e renovação por IP em 15 min (padrão 20). Dezenas de professores na mesma rede dividem **um** IP público. |
+| `AUTH_LIMITE_RENOVACOES` | recomendada | Renovações de sessão por IP em 15 min (padrão 120; cada recarga de página renova). |
+| `ASSISTENTE_ATIVO` | não | `false`/ausente. |
+| `OMNIA_DEMO_CREDENCIAIS` | só para o seed, na **sua** máquina | Caminho absoluto de um arquivo **novo**, fora do repositório. |
+
+Variáveis de **compilação** do cliente (valem no build, não são segredos): `VITE_API_URL=/api` (mesma origem; o padrão aponta para `localhost:3000`), `VITE_ANEXOS_UI=false`, `VITE_AVISO_DEMONSTRACAO=true` (mostra o aviso na tela de login) e `VITE_ASSISTENTE_UI` ausente. `VITE_USE_MOCK` não é lido pelo código atual.
+
+## 4. Segurança do servidor em produção (conferido no código)
+
+- **Erros sem stack:** falha inesperada devolve `{"code":"INTERNAL_ERROR","message":"Erro interno."}`; o log registra só a frase fixa.
+- **Cabeçalhos:** `helmet` com os padrões (CSP restritiva, `nosniff`, HSTS, sem `X-Powered-By`) em todas as respostas, inclusive nas telas; `Cache-Control: no-store` nas respostas da API.
+- **Logs sem dados pessoais:** o `pino` redige `senha`, `token`, `refreshToken`, `authorization`, `busca`, `consulta` e `texto`; o log HTTP registra só `requestId` e status (sem URL, cabeçalhos nem corpo).
+- **Limite conhecido:** uma configuração de anexos ausente que chega a uma rota de anexos produz um erro de validação (`400`) cujo `details` cita o **nome** da variável (nunca o valor). Não atinge a demonstração (nenhum perfil vê a tela de anexos), mas é um vazamento de nome de variável a quem chamar a API direto.
+
+## 5. Dados e sessão
+
+- **Sessão:** o token de acesso fica **só em memória** do navegador; a renovação usa o cookie `omnia_refresh` (`HttpOnly`, `Secure` em produção, `SameSite=Strict`, restrito a `/api/auth/browser`). Não há token em `localStorage`.
+- **Contas:** `professor`, `aluno`, `psicologo` e `admin`, todas em `@demo.omnia.example`, com **senha forte e única por conta**, gerada pelo seed. Um login compartilhado por vários professores é aceitável aqui (os dados são fictícios); se quiserem contas separadas, isso exigiria ampliar o seed.
+- **Conteúdo:** 1 instituição fictícia, 1 turma (professor e aluno), 3 atividades validadas e 3 materiais na biblioteca, sem e-mail, telefone ou nome de pessoa.
+- **Banco gratuito expira em 30 dias** (o Render dá 14 dias de carência) e o serviço gratuito acumula no máximo 750 horas por mês: confira os termos vigentes antes do dia.
+
+## 6. Passo a passo
+
+1. **Antes de tudo:** o ramo `demo-publicacao` precisa estar em um repositório GitHub que o Render alcance. **Isto exige um push, que só você pode autorizar** (a etapa 5.38 não fez push).
+2. **Escolha o nome do serviço** (`omnia-demo` no `render.yaml`). Se estiver ocupado, troque o `name` e use a mesma URL em `CORS_ORIGIN`.
+3. No Render: **New → Blueprint**, aponte para o repositório e para o ramo `demo-publicacao`. O painel pedirá `CORS_ORIGIN`: informe `https://NOME.onrender.com`. Os demais valores vêm do arquivo. Confira na tela do Render que **nenhuma** variável `ASSISTENTE_*` (exceto `false`), `ANEXOS_*` ou `VITE_ASSISTENTE_UI` aparece.
+4. **Deploy** (`autoDeploy` está desligado). O build compila o cliente e o servidor; ao iniciar, `prisma migrate deploy` aplica as 13 migrações no banco **novo e vazio** da demonstração (nunca em um banco que já tenha dados do sistema).
+5. **Saúde:** abra `https://NOME.onrender.com/api/health` (deve responder `{"success":true,"data":{"status":"ok"}}`) e `https://NOME.onrender.com/login` (deve mostrar o aviso de demonstração).
+6. **Criar as contas fictícias, NA SUA MÁQUINA** (a conta gratuita não tem shell no serviço; e assim as senhas nunca passam pela nuvem):
+   1. No painel do banco, libere **somente o seu IP** na lista de acesso externo e copie a **URL externa** do banco (ela contém a senha do banco: não cole em chat nem em arquivo versionado).
+   2. Em um terminal, na pasta `server` do repositório, **só para essa sessão**, defina `DATABASE_URL` (a URL externa, com `sslmode=require`) e `OMNIA_DEMO_CREDENCIAIS` (um arquivo **novo**, **fora do repositório**, por exemplo na sua pasta de documentos) e rode `npm run demo:seed`.
+   3. O programa mostra só quantas contas criou e **onde** gravou o arquivo; as senhas estão no arquivo (modo 0600 em sistemas que o respeitam). Ele **recusa** banco com contas que não sejam `@demo.omnia.example`, arquivo que já exista e caminho dentro do repositório.
+   4. **Remova o seu IP** da lista de acesso do banco e feche o terminal.
+7. **Teste com cada perfil** (entrar, abrir o painel, recarregar uma página interna e continuar logado) e confira a lista do passo 9.
+8. **Confira o `TRUST_PROXY` (NÃO VERIFICADO no Render).** O Render acrescenta o IP do cliente a `X-Forwarded-For`; quantos proxies existem antes do seu servidor **não está na documentação pública** que consultamos. Teste: de um **celular em dados móveis**, tente entrar com uma senha errada várias vezes, passando do limite configurado (300 por padrão aqui; para testar sem esperar, reduza `AUTH_LIMITE_TENTATIVAS` para um valor pequeno, como 5, e restaure depois). Depois, de **outra rede** (Wi-Fi), tente entrar com a senha correta. Se a segunda rede também receber 429, o servidor está vendo o mesmo IP para todos: o número de `TRUST_PROXY` está **menor** que o real. Se, ao contrário, um cliente conseguir escapar do limite mudando `X-Forwarded-For` à vontade, está **maior**.
+9. **Conferência final (depois do deploy):**
+   - o aviso aparece na tela de login (texto: "Ambiente de demonstração com dados fictícios. Não digite dados pessoais reais.");
+   - `https://NOME.onrender.com/biblioteca/assistente` mostra "Página Não Encontrada" (a tela do assistente não existe no build);
+   - nenhuma tela de anexos (o editor de atividade não oferece envio de arquivos);
+   - a API do assistente responde 404 a um professor autenticado (`POST /api/biblioteca/assistente/pesquisa`);
+   - cabeçalhos: `curl -sI https://NOME.onrender.com/login` mostra `strict-transport-security`, `content-security-policy` e `x-content-type-options: nosniff`;
+   - nenhum erro de CSP no console do navegador.
+10. **QR code:** gere-o para `https://NOME.onrender.com/login`. **O serviço gratuito dorme** após 15 minutos sem acesso e leva cerca de 1 minuto para voltar (o Render mostra uma página de espera): **abra a URL 2 a 3 minutos antes da apresentação** para acordar o serviço.
+11. **Depois da demonstração:** suspenda ou apague o serviço e o banco, apague o arquivo de credenciais e não reutilize as senhas.
+
+## 7. Ao subir a frio (g)
+
+- `GET /api/health` responde `{"success":true,"data":{"status":"ok"}}` sem consultar o banco (indica que o processo está de pé; não prova que o banco responde).
+- O servidor só abre a porta depois de conectar ao banco; se não conseguir, encerra (`fatal`).
+- Como o servidor entrega as telas, **um navegador que chega durante a suspensão vê a página de espera do Render**, não o Omnia. O cliente tem limite de 10 s por requisição à API; por isso, se a API ainda estivesse acordando enquanto a tela já estivesse aberta, o login mostraria "Não foi possível entrar. Verifique a conexão com a API." (não há mensagem de "acordando"). Na mesma origem esse caso só ocorre se o serviço for suspenso com a página aberta.
+
+## 8. Riscos que continuam abertos
+
+- **Provedor não acessado:** campos do `render.yaml`, `TRUST_PROXY`, comportamento de proxy, página de espera, custo e limites vigentes **não foram verificados**.
+- **Limite de login por IP é por processo e por IP:** atrás de uma rede escolar, todos dividem um IP; os valores 300 e 600 foram escolhidos para a demonstração. Com senhas de 144 bits o risco de adivinhação por força bruta é desprezível, mas o limite não protege contra um volume alto de pedidos.
+- **Conta compartilhada:** o aluno, o professor e os demais perfis têm **uma** conta cada; vários professores ao mesmo tempo editam os mesmos dados fictícios.
+- **Sem backup nem monitoramento** nesta configuração; o banco gratuito é descartável.
+- **O CI não executa o cliente nem `test:integration:assistente`**, e o cliente desta demonstração só foi verificado manualmente e pelos specs do Playwright.
