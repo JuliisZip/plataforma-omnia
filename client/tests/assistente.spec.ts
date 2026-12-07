@@ -49,7 +49,11 @@ async function pesquisar(page: Page, texto: string) {
   await page.getByLabel('Descreva o tema da atividade').fill(texto);
   await page.getByRole('button', { name: 'Pesquisar', exact: true }).click();
 }
+// Volta ao topo antes de auditar e de capturar: depois de "Ir para os resultados" a página fica rolada e o cabeçalho fixo cobriria o topo (o axe
+// não decide o contraste de elementos cobertos e a captura de página inteira sairia com o cabeçalho no meio).
+const noTopo = (page: Page) => page.evaluate(() => window.scrollTo(0, 0));
 async function auditar(page: Page, estado: string): Promise<string[]> {
+  await noTopo(page);
   await auditarAxe(page, estado);
   const r = await new AxeBuilder({ page }).analyze();
   // Itens "incompletos" (o axe não decide sozinho): registrados à parte, com os elementos, para revisão manual.
@@ -58,6 +62,7 @@ async function auditar(page: Page, estado: string): Promise<string[]> {
   return r.violations.map((v) => `${estado}: ${v.id} (${v.impact}) em ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
 }
 async function capturar(page: Page, estado: string, sufixo: string) {
+  if (CAPTURAS) await noTopo(page);
   if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `${estado}_${sufixo}.png`), fullPage: true });
 }
 // Audita o estado atual nos três temas (axe + captura) e, se pedido, em 320 px no tema claro. Devolve as violações encontradas.
