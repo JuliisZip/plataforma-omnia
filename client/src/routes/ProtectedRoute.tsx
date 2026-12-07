@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { painelPorPerfil, useAuth } from '../contexts/AuthContext';
+import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from '../config/assistenteUi';
 
 export function ProtectedRoute() {
   const { usuario, carregando, erro, restaurar, escola, escolas, escolher, sair } = useAuth();
@@ -34,6 +35,9 @@ export function ProtectedRoute() {
       </main>
     );
   }
+  // Assistente de pesquisa ligado: /recomendacoes leva professor e aluno ao assistente (mesmo sem instituição, como /biblioteca). Para psicólogo e
+  // administrador, e com a interface desligada, a página reservada continua como está.
+  if (area === 'recomendacoes' && assistenteUiHabilitada() && ['professor', 'aluno'].includes(usuario.perfil)) return <Navigate to={ROTA_DO_ASSISTENTE} replace />;
   if(area==='biblioteca' && ['professor','aluno'].includes(usuario.perfil)) return <Outlet key={[usuario.id,escola,pathname].join('/')} />;
   if(area==='biblioteca') return <Navigate to={painelPorPerfil[usuario.perfil]} replace />;
   if (area === 'perfil') return <Outlet />;

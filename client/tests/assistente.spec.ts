@@ -1,0 +1,369 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { appendFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { prepararAssistente } from '../../server/scripts/assistente-e2e.mjs';
+import { auditarAxe } from './auditarAxe';
+import { monitorarConsole } from './consoleDoAssistente';
+
+// Tela do assistente de pesquisa (E9) com o backend REAL (API e banco descartável subidos pelo script de ambiente), com a API SIMULADA só
+// nos estados de erro, limite e indisponível. Exige a interface ligada (VITE_ASSISTENTE_UI=true) e ASSISTENTE_ATIVO=true na API.
+// Variáveis opcionais: OMNIA_AXE_JSONL (resultado do axe por estado e tema, como nos outros specs) e OMNIA_CAPTURAS (pasta das capturas).
+// Todas as consultas são sintéticas; nenhuma é texto de pessoa real e as capturas não trazem dado pessoal.
+const ROTA_API = '**/api/biblioteca/assistente/pesquisa';
+const TEMAS = [['Claro', 'claro'], ['Escuro', 'escuro'], ['Alto contraste', 'daltonico']] as const;
+const CAPTURAS = process.env.OMNIA_CAPTURAS;
+if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
+// O navegador registra no console a resposta HTTP de erro de uma chamada (404, 429, 500) mesmo quando o código a trata. Só nos testes que
+// SIMULAM essas respostas esta mensagem do próprio navegador é aceita; qualquer outra mensagem de erro do console reprova o teste.
+const RECURSO_COM_ERRO_HTTP = /^Failed to load resource: the server responded with a status of (404|429|500).* @ .*\/assistente\/pesquisa$/;
+
+let f: Awaited<ReturnType<typeof prepararAssistente>>;
+test.beforeAll(async () => {
+  f = await prepararAssistente();
+});
+
+async function entrar(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByLabel('E-mail', { exact: true }).fill(email);
+  await page.getByLabel('Senha', { exact: true }).fill(f.senha);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page).not.toHaveURL(/login$/);
+}
+async function irParaAssistente(page: Page, email = f.professor.email) {
+  await entrar(page, email);
+  await page.goto('/biblioteca/assistente');
+  await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toBeVisible();
+}
+async function definirTema(page: Page, nome: (typeof TEMAS)[number][0], fonte?: string) {
+  await page.getByRole('button', { name: 'Abrir configurações de acessibilidade' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: new RegExp('^' + nome) }).click();
+  if (fonte) await dialog.getByRole('button', { name: fonte, exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+}
+async function pesquisar(page: Page, texto: string) {
+  await page.getByLabel('Descreva o tema da atividade').fill(texto);
+  await page.getByRole('button', { name: 'Pesquisar', exact: true }).click();
+}
+async function auditar(page: Page, estado: string): Promise<string[]> {
+  await auditarAxe(page, estado);
+  const r = await new AxeBuilder({ page }).analyze();
+  // Itens "incompletos" (o axe não decide sozinho): registrados à parte, com os elementos, para revisão manual.
+  if (process.env.OMNIA_AXE_JSONL && r.incomplete.length)
+    await appendFile(process.env.OMNIA_AXE_JSONL + '.incompletas', JSON.stringify({ estado, tema: await page.locator('html').getAttribute('data-omnia-theme'), incompletas: r.incomplete.map((v) => ({ regra: v.id, alvos: v.nodes.map((n) => n.target.join(' ')), dado: v.nodes[0]?.any[0]?.message ?? v.nodes[0]?.failureSummary })) }) + '\n');
+  return r.violations.map((v) => `${estado}: ${v.id} (${v.impact}) em ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+}
+async function capturar(page: Page, estado: string, sufixo: string) {
+  if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `${estado}_${sufixo}.png`), fullPage: true });
+}
+// Audita o estado atual nos três temas (axe + captura) e, se pedido, em 320 px no tema claro. Devolve as violações encontradas.
+async function emTresTemas(page: Page, estado: string, opcoes: { largura320?: boolean } = {}): Promise<string[]> {
+  const violacoes: string[] = [];
+  for (const [nome, valor] of TEMAS) {
+    await definirTema(page, nome);
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-theme', valor);
+    violacoes.push(...(await auditar(page, `assistente: ${estado} [${valor}]`)));
+    await capturar(page, estado, valor);
+  }
+  if (opcoes.largura320) {
+    await definirTema(page, 'Claro');
+    await page.setViewportSize({ width: 320, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${estado}: rolagem horizontal em 320 px`).toBeLessThanOrEqual(320);
+    violacoes.push(...(await auditar(page, `assistente: ${estado} [320 px]`)));
+    await capturar(page, estado, '320');
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  await definirTema(page, 'Claro');
+  return violacoes;
+}
+
+test('acesso: /recomendacoes leva professor e aluno ao assistente; psicólogo e administrador são redirecionados e a página reservada continua', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  for (const email of [f.professor.email, f.aluno.email]) {
+    await entrar(page, email);
+    await page.goto('/recomendacoes');
+    await expect(page).toHaveURL(/\/biblioteca\/assistente$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toBeVisible();
+    await page.goto('/biblioteca/assistente');
+    await expect(page).toHaveURL(/\/biblioteca\/assistente$/);
+    await page.getByRole('button', { name: 'Sair', exact: true }).click();
+    await expect(page).toHaveURL('/login');
+  }
+  for (const [email, painel] of [[f.psicologo.email, /\/psicologo\//], [f.admin.email, /\/administracao/]] as const) {
+    await entrar(page, email);
+    await page.goto('/biblioteca/assistente');
+    await expect(page).toHaveURL(painel); // redirecionado ao próprio painel
+    await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toHaveCount(0);
+    await page.goto('/recomendacoes');
+    await expect(page).toHaveURL(/\/recomendacoes$/); // continua como está
+    await expect(page.getByRole('heading', { level: 1, name: 'Recomendação Inteligente' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sair', exact: true }).click();
+    await expect(page).toHaveURL('/login');
+  }
+  await page.goto('/biblioteca/assistente');
+  await expect(page).toHaveURL(/login$/); // sem sessão
+  expect(erros).toEqual([]);
+});
+
+test('estado inicial: foco no h1, aviso fixo ANTES do campo, rótulo, região de busca e descrição ligada ao campo', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toBeFocused();
+  await expect(page).toHaveTitle('Assistente de pesquisa | Omnia');
+  const busca = page.getByRole('search', { name: 'Pesquisar materiais com o assistente' });
+  await expect(busca).toBeVisible();
+  const campo = page.getByLabel('Descreva o tema da atividade');
+  await expect(campo).toHaveAttribute('aria-describedby', /aviso-dados-pessoais.*instrucoes-busca/);
+  const avisoAntes = await page.evaluate(() => {
+    const aviso = document.getElementById('aviso-dados-pessoais')!;
+    const input = document.getElementById('campo-busca')!;
+    return !!(aviso.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(avisoAntes).toBe(true);
+  await expect(page.locator('#aviso-dados-pessoais')).toContainText('Não digite dados pessoais');
+  await expect(page.locator('#instrucoes-busca')).toContainText('Digite o tema, a disciplina e a série.');
+  expect(await page.locator('main').count()).toBe(1);
+  expect(await page.locator('h1').count()).toBe(1);
+  // Campo vazio: orientação ligada ao campo e foco nele; nada é enviado.
+  let chamadas = 0;
+  await page.route(ROTA_API, (r) => { chamadas++; return r.continue(); });
+  await page.getByRole('button', { name: 'Pesquisar', exact: true }).click();
+  await expect(page.locator('#erro-campo')).toHaveText('Digite o tema da atividade antes de pesquisar.');
+  await expect(campo).toBeFocused();
+  expect(chamadas).toBe(0);
+  await campo.fill('');
+  const violacoes = await emTresTemas(page, 'inicial', { largura320: true });
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('carregando: botão desabilitado com "Pesquisando…" anunciado em região viva e foco que não se perde', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await page.route(ROTA_API, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  const botao = page.getByRole('button', { name: 'Pesquisar', exact: true });
+  await page.getByLabel('Descreva o tema da atividade').fill('frações equivalentes');
+  await botao.focus();
+  await page.keyboard.press('Enter');
+  const ocupado = page.getByRole('button', { name: 'Pesquisando…', exact: true });
+  await expect(ocupado).toBeDisabled();
+  await expect(ocupado).toBeFocused(); // o foco continua no botão (aria-disabled, não disabled)
+  await expect(page.getByRole('status')).toHaveText('Pesquisando…');
+  const violacoes = await emTresTemas(page, 'carregando');
+  await expect(page.getByRole('status')).toContainText('materiais validados', { timeout: 15000 });
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('resultado interno: contagem na região viva, "Como entendi sua busca", grupos e artigos, foco não roubado e botão "Ir para os resultados"', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page, f.aluno.email);
+  await pesquisar(page, 'frações equivalentes');
+  await expect(page.getByRole('status')).toHaveText('3 materiais validados.');
+  await expect(page.getByRole('button', { name: 'Pesquisar', exact: true })).toBeFocused(); // o foco não foi roubado
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toBeVisible();
+  await expect(page.getByText('Texto usado na busca:')).toContainText('frações equivalentes');
+  await expect(page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toHaveCount(0);
+  await expect(page.locator('article h3')).toHaveCount(3); // dois pela busca literal e um pelo sinônimo ("fração" aciona "porção")
+  await expect(page.getByText('Sinônimos acrescentados à busca: 1.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Frações equivalentes na reta' })).toBeVisible();
+  await page.getByText('Estudar material').first().click();
+  await expect(page.getByRole('heading', { level: 4, name: 'Objetivos' }).first()).toBeVisible();
+  await page.getByText('Estudar material').first().click();
+  await page.getByRole('button', { name: 'Ir para os resultados' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' })).toBeFocused();
+  await expect(page.getByText(/^Buscas restantes: \d+ neste minuto, \d+ hoje\.$/)).toBeVisible();
+  const violacoes = await emTresTemas(page, 'interno', { largura320: true });
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('resultado externo: grupo próprio, aviso de que não passou pela curadoria e link sem referrer', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'problemas de razões e proporção');
+  await expect(page.getByRole('status')).toHaveText('1 referência externa.');
+  await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' })).toHaveCount(0);
+  await expect(page.getByText('Sem aprovação pela curadoria do Omnia.')).toBeVisible();
+  const link = page.getByRole('link', { name: /^Consultar na fonte:/ });
+  await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(link).toHaveAttribute('rel', /noreferrer/);
+  await page.getByRole('button', { name: 'Ir para os resultados' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toBeFocused();
+  const violacoes = await emTresTemas(page, 'externo');
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('sem resultado e reformular: mensagens, termos não encontrados e nenhum grupo de resultados', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'equações quadráticas');
+  await expect(page.getByRole('status')).toHaveText('Nenhum material encontrado.');
+  await expect(page.getByText(/^Estas palavras não apareceram em nenhum material: .*equações.*Tente reformular a busca\.$/)).toBeVisible();
+  await expect(page.locator('article')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ir para os resultados' })).toHaveCount(0);
+  let violacoes = await emTresTemas(page, 'vazio', { largura320: true });
+  await pesquisar(page, 'atividades');
+  await expect(page.getByRole('status')).toHaveText('Informe um tema educacional mais específico.');
+  violacoes = violacoes.concat(await emTresTemas(page, 'reformular'));
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('recusada: orientação da categoria sem repetir o texto, campo e memória limpos, foco na mensagem e nada guardado no navegador', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  const digitado = 'contato fulano.ficticio@escola.exemplo sobre frações';
+  await pesquisar(page, digitado);
+  const alerta = page.getByRole('alert');
+  await expect(alerta).toHaveText('Sua busca parece conter um e-mail. Por segurança, não digite dados pessoais. Descreva só o tema da atividade.');
+  await expect(alerta).toBeFocused();
+  await expect(page.getByLabel('Descreva o tema da atividade')).toHaveValue('');
+  const conteudo = await page.content();
+  expect(conteudo).not.toContain('fulano.ficticio');
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toHaveCount(0);
+  const guardado = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]));
+  expect(guardado).not.toContain('fulano');
+  expect(guardado).not.toContain('frações');
+  const violacoes = await emTresTemas(page, 'recusada', { largura320: true });
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('filtros deduzidos: chips removíveis refazem a busca com semFiltrosInferidos e o foco vai à faixa; filtro relaxado é avisado', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  const corpos: unknown[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/assistente/pesquisa') && r.method() === 'POST') corpos.push(JSON.parse(r.postData() ?? '{}')); });
+  await pesquisar(page, 'frações equivalentes do 6º ano de matemática');
+  const chipNivel = page.getByRole('button', { name: 'Remover filtro de nível: 6º ano' });
+  const chipDisciplina = page.getByRole('button', { name: 'Remover filtro de disciplina: Matemática' });
+  await expect(chipNivel).toBeVisible();
+  await expect(chipDisciplina).toBeVisible();
+  const violacoes = await emTresTemas(page, 'filtros-deduzidos', { largura320: true });
+  // por teclado: foca o chip e aciona com Enter
+  await chipNivel.focus();
+  await page.keyboard.press('Enter');
+  await expect(chipNivel).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toBeFocused();
+  expect(corpos.at(-1)).toMatchObject({ busca: 'frações equivalentes do 6º ano de matemática', pagina: 1, semFiltrosInferidos: ['nivel'] });
+  await expect(chipDisciplina).toBeVisible(); // o outro filtro continua
+  await chipDisciplina.click();
+  expect(corpos.at(-1)).toMatchObject({ semFiltrosInferidos: ['nivel', 'disciplina'] });
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Remover filtro/ })).toHaveCount(0);
+  // filtro relaxado: o nível deduzido não achou nada, a busca foi repetida sem ele
+  await pesquisar(page, 'poemas rimados do 6º ano');
+  await expect(page.getByText(/^Nenhum material atendeu ao filtro que o assistente deduziu/)).toBeVisible();
+  await expect(page.getByText('Filtro de nível deduzido e não aplicado: 6º ano')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Remover filtro/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 3, name: 'Leitura de poemas rimados' })).toBeVisible();
+  const relaxado = await emTresTemas(page, 'filtros-relaxados');
+  expect(violacoes.concat(relaxado)).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('faixa "Como entendi": termos não encontrados, só a contagem de sinônimos e o aviso neutro de nome provável', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'porções zzqqxx');
+  await expect(page.getByText('Sinônimos acrescentados à busca: 1.')).toBeVisible();
+  await expect(page.getByText(/^Estas palavras não apareceram em nenhum material: zzqqxx\./)).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('fracao'); // os termos acrescentados nunca aparecem
+  await pesquisar(page, 'atividades de frações para o João');
+  await expect(page.getByText('Sua busca pode conter um nome; não é necessário.')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('LGPD');
+  const violacoes = await emTresTemas(page, 'aviso-de-nome');
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('limite (simulado): mensagem com a espera, botão desabilitado até lá, foco na mensagem e liberação depois', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await page.route(ROTA_API, (r) =>
+    r.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '4' },
+      body: JSON.stringify({ success: false, code: 'RATE_LIMITED', message: 'Limite.', janela: 'minuto', retryAfter: 4 }) }));
+  await pesquisar(page, 'frações equivalentes');
+  const alerta = page.getByRole('alert');
+  await expect(alerta).toHaveText('Você chegou ao limite de buscas por minuto. Tente de novo em 4 segundos.');
+  await expect(alerta).toBeFocused();
+  const botao = page.getByRole('button', { name: 'Pesquisar', exact: true });
+  await expect(botao).toBeDisabled();
+  const violacoes = await emTresTemas(page, 'limite', { largura320: true });
+  await expect(botao).toBeEnabled({ timeout: 10000 });
+  // depois da espera, a busca volta a funcionar (a API real responde)
+  await page.unroute(ROTA_API);
+  await pesquisar(page, 'frações equivalentes');
+  await expect(page.getByRole('status')).toHaveText('3 materiais validados.');
+  expect(violacoes).toEqual([]);
+  expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
+});
+
+test('erro genérico (simulado): mensagem, "Tentar novamente" repete a busca e o foco vai à mensagem', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await page.route(ROTA_API, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' }) }));
+  await pesquisar(page, 'frações equivalentes');
+  const alerta = page.getByRole('alert');
+  await expect(alerta).toContainText('Não foi possível pesquisar agora. Tente de novo.');
+  await expect(alerta).toBeFocused();
+  const violacoes = await emTresTemas(page, 'erro', { largura320: true });
+  await page.unroute(ROTA_API);
+  await page.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('status')).toHaveText('3 materiais validados.');
+  expect(violacoes).toEqual([]);
+  expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
+});
+
+test('indisponível (simulado, a API devolve 404): "O assistente de pesquisa ainda não está disponível." e nenhum erro de aplicação no console', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await page.route(ROTA_API, (r) => r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'NOT_FOUND', message: 'Rota não encontrada.' }) }));
+  await pesquisar(page, 'frações equivalentes');
+  const alerta = page.getByRole('alert');
+  await expect(alerta).toHaveText('O assistente de pesquisa ainda não está disponível.');
+  await expect(alerta).toBeFocused();
+  const violacoes = await emTresTemas(page, 'indisponivel');
+  expect(violacoes).toEqual([]);
+  expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
+});
+
+test('leitura ampliada: fonte "muito grande" e espaçamento de texto ampliado em 320 px, nos três temas, sem rolagem horizontal e sem violações', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'frações equivalentes do 6º ano');
+  await expect(page.getByRole('status')).toContainText('materiais validados');
+  await page.setViewportSize({ width: 320, height: 800 });
+  const violacoes: string[] = [];
+  for (const [nome, valor] of TEMAS) {
+    await definirTema(page, nome, 'Muito grande');
+    const estilo = await page.addStyleTag({ content: '*{letter-spacing:.12em!important;word-spacing:.16em!important;line-height:1.5!important}p{margin-bottom:2em!important}' });
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size', 'muito_grande');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `rolagem horizontal (${valor})`).toBeLessThanOrEqual(320);
+    violacoes.push(...(await auditar(page, `assistente: leitura ampliada [${valor}]`)));
+    await capturar(page, 'leitura-ampliada', valor + '_320');
+    await estilo.evaluate((el) => el.remove());
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('nada da consulta fica no navegador: nem na URL, nem em localStorage ou sessionStorage, nem no cookie', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'consulta sintética quadrilátero');
+  await expect(page.getByRole('status')).toContainText(/Nenhum material|materiais? validados?|referência/);
+  const dump = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]));
+  expect(dump).not.toMatch(/quadril|sint[ée]tica/i);
+  expect(page.url()).toMatch(/\/biblioteca\/assistente$/);
+  expect(erros).toEqual([]);
+});

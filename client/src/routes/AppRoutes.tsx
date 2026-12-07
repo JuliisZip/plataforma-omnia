@@ -123,6 +123,8 @@ import {
  * Define todas as rotas disponíveis no front-end.
  */
 import { BibliotecaPage } from '../pages/comum/BibliotecaPage';
+import { AssistentePesquisaPage } from '../pages/comum/AssistentePesquisaPage';
+import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from '../config/assistenteUi';
 export function AppRoutes() {
   return (
     <Routes>
@@ -134,6 +136,8 @@ export function AppRoutes() {
         }
       >
         <Route path="/biblioteca" element={<BibliotecaPage />} />
+        {/* Assistente de pesquisa (fase 5): só existe com VITE_ASSISTENTE_UI=true. */}
+        {assistenteUiHabilitada() && <Route path={ROTA_DO_ASSISTENTE} element={<AssistentePesquisaPage />} />}
         {/* Rota inicial direciona para o Painel Inteligente. */}
         <Route
           path="/"
