@@ -99,7 +99,7 @@ describe('registrarAuditoria(): nunca rejeita', () => {
     expect(JSON.stringify(registros)).not.toContain('isto-nao-e-um-uuid'); // nem o valor que causou a falha
   });
 
-  it('falha simulada: Error com mensagem sensível e valor que nem é Error — resolve nos dois casos; a mensagem nunca vai ao log', async () => {
+  it('falha simulada: Error com mensagem sensível e valor que nem é Error: resolve nos dois casos; a mensagem nunca vai ao log', async () => {
     const registros = capturarLog();
     const espiao = vi.spyOn(db, '$executeRaw');
     espiao.mockRejectedValueOnce(Object.assign(new Error('connect postgresql://usuario:SEGREDO123@servidor.exemplo:5432/banco falhou'), { name: 'ErroDeConexaoFalso' }));
