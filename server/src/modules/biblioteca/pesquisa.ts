@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { db } from '../../shared/database.js';
 import catalogo from './catalogo-externo.json' with { type: 'json' };
+import { genericas } from './palavras-genericas.js';
 
 // Vetor das publicações: coluna gerada e armazenada (12ª migração), indexada por biblioteca_busca_pt2_gin. O catálogo externo, que não está em tabela, continua usando a função.
 const vetor = Prisma.sql`p.vetor_busca`;
@@ -14,8 +15,9 @@ export const consulta = (texto: string) => Prisma.sql`
 export function cobertura(v: Prisma.Sql) {
   return Prisma.sql`(SELECT count(*)::float8 FROM unnest(q.palavras) t WHERE ${v} @@ quote_literal(t)::tsquery) / nullif(cardinality(q.palavras),0)`;
 }
-const genericas = ['atividade','atividades','material','materiais','exercício','exercícios'];
-async function soGenericas(palavras: string[]) {
+// A lista mora em palavras-genericas.ts (sem dependências, para o módulo de disciplina e nível do assistente poder usá-la sem abrir conexão) e é reexportada aqui.
+export { genericas };
+export async function soGenericas(palavras: string[]) {
   const [r] = await db.$queryRaw<{generica:boolean}[]>`SELECT NOT EXISTS (SELECT 1 FROM unnest(${palavras}::text[]) w
     WHERE public.biblioteca_dobrar_pt(w) <> ALL (ARRAY(SELECT public.biblioteca_dobrar_pt(g) FROM unnest(${genericas}::text[]) g))) AS generica`;
   return r?.generica === true;

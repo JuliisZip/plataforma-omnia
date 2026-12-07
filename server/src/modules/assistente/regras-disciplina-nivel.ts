@@ -13,6 +13,7 @@
 //  - filtro explícito do corpo vence o inferido (não infere aquele campo e não mexe no texto por causa dele);
 //  - semFiltrosInferidos desliga a inferência dos campos listados;
 //  - se não sobrar tema, `semTema` é true (o estado da resposta é "reformular", com os filtros inferidos visíveis).
+import { genericas } from '../biblioteca/palavras-genericas.js';
 
 export type FiltroInferivel = 'disciplina' | 'nivel';
 
@@ -28,7 +29,7 @@ export interface OpcoesRegrasDisciplinaNivel {
   explicitos?: { disciplina?: string | null; nivel?: string | null };
   // Campos cuja inferência o usuário desligou (botão "Remover filtro").
   semFiltrosInferidos?: readonly FiltroInferivel[];
-  // Palavras (já dobradas) que não contam como tema. Padrão: PALAVRAS_SEM_TEMA_PADRAO.
+  // Palavras (já dobradas) que não contam como tema. Padrão: PALAVRAS_DE_LIGACAO mais as palavras genéricas da busca (dobradas).
   palavrasSemTema?: ReadonlySet<string>;
 }
 
@@ -40,12 +41,12 @@ export interface ResultadoRegrasDisciplinaNivel {
   semTema: boolean;
 }
 
-// Palavras de ligação e as palavras genéricas que o pesquisar() já trata como "só genéricas" (pesquisa.ts:17, que não é exportada
-// e não foi alterada nesta etapa: a lista é repetida aqui e deve ser unificada na E7).
-export const PALAVRAS_SEM_TEMA_PADRAO: ReadonlySet<string> = new Set([
+// Palavras de ligação (já dobradas) que nunca contam como tema. A elas se somam, no padrão, as palavras genéricas da busca, lidas da
+// fonte única (biblioteca/palavras-genericas.ts, a mesma lista que pesquisar() usa em soGenericas) e dobradas pela função `dobrar`:
+// não há cópia da lista aqui.
+export const PALAVRAS_DE_LIGACAO: ReadonlySet<string> = new Set([
   'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'ao', 'aos',
   'para', 'pra', 'por', 'pelo', 'pela', 'com', 'sem', 'sobre', 'e', 'ou', 'que', 'se', 'preciso', 'quero', 'queria', 'busco',
-  'atividade', 'atividades', 'material', 'materiais', 'exercicio', 'exercicios',
 ]);
 
 const TOKEN = /[\p{L}\p{M}\p{N}°]+/gu;
@@ -142,7 +143,7 @@ export function inferirDisciplinaNivel(
     .replace(/^[\s,;:.\-\u2013]+|[\s,;:\-\u2013]+$/g, '')
     .trim();
 
-  const ignoradas = opcoes.palavrasSemTema ?? PALAVRAS_SEM_TEMA_PADRAO;
+  const ignoradas = opcoes.palavrasSemTema ?? new Set([...PALAVRAS_DE_LIGACAO, ...genericas.map((g) => dobrar(g))]);
   const semTema = tokenizar(restante, dobrar).every((t) => ignoradas.has(t.norma));
 
   return { filtrosInferidos: { disciplina: disciplina?.valor ?? null, nivel: nivel?.valor ?? null }, texto: restante, semTema };

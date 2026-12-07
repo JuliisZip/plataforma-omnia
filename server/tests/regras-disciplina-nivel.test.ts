@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { inferirDisciplinaNivel, PALAVRAS_SEM_TEMA_PADRAO, type ValoresPublicados } from '../src/modules/assistente/regras-disciplina-nivel.js';
+import { inferirDisciplinaNivel, PALAVRAS_DE_LIGACAO, type ValoresPublicados } from '../src/modules/assistente/regras-disciplina-nivel.js';
 
 // Réplica das 24 letras de public.biblioteca_dobrar_pt (12ª migração): NFC, minúsculas e dobra por translate.
 const MINUSCULAS = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
@@ -192,8 +193,15 @@ describe('regras de disciplina e nível: precedência, desligamento e tema', () 
     expect(rodar('frações de matema\u0301tica').filtrosInferidos.disciplina).toBe('Matemática');
   });
 
-  it('a lista padrão de palavras sem tema está dobrada (sem acento, minúsculas)', () => {
-    for (const p of PALAVRAS_SEM_TEMA_PADRAO) expect(p).toBe(dobrar(p));
+  it('as palavras de ligação estão dobradas (sem acento, minúsculas) e as genéricas vêm da fonte única de pesquisa.ts', async () => {
+    for (const p of PALAVRAS_DE_LIGACAO) expect(p).toBe(dobrar(p));
+    // as genéricas não são copiadas: a lista de palavras-genericas.ts é a mesma que pesquisa.ts reexporta
+    const fonte = readFileSync(new URL('../src/modules/biblioteca/pesquisa.ts', import.meta.url), 'utf8');
+    expect(fonte).toContain("import { genericas } from './palavras-genericas.js'");
+    expect(fonte).toContain('export { genericas }');
+    expect(fonte).not.toMatch(/const genericas\s*=/);
+    const regras = readFileSync(new URL('../src/modules/assistente/regras-disciplina-nivel.ts', import.meta.url), 'utf8');
+    expect(regras).not.toMatch(/'exercicios'|'materiais'/);
   });
 
   it('entrada vazia não quebra e não tem tema', () => {
