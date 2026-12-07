@@ -20,6 +20,9 @@ if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 // SIMULAM essas respostas esta mensagem do próprio navegador é aceita; qualquer outra mensagem de erro do console reprova o teste.
 const RECURSO_COM_ERRO_HTTP = /^Failed to load resource: the server responded with a status of (404|429|500).* @ .*\/assistente\/pesquisa$/;
 
+// Cada teste audita estados em três temas (axe e captura) e leva de 7 a 15 s; o limite padrão de 30 s não deixa folga com a máquina ocupada.
+test.describe.configure({ timeout: 90_000 });
+
 let f: Awaited<ReturnType<typeof prepararAssistente>>;
 test.beforeAll(async () => {
   f = await prepararAssistente();
