@@ -3,6 +3,7 @@ import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from '../src/shared/validation.js';
 import {
+  assistenteAtivo,
   configuracaoAssistente,
   ErroDeConfiguracaoDoAssistente,
   lerConfiguracaoAssistente,
@@ -235,5 +236,40 @@ describe('configuracaoAssistente(): o erro leva só os NOMES das variáveis inv�
     expect(nomesDeVariaveisInvalidas(doZod)).toEqual(['ASSISTENTE_X']);
     expect(nomesDeVariaveisInvalidas(new Error('qualquer'))).toEqual([]);
     expect(nomesDeVariaveisInvalidas(null)).toEqual([]);
+  });
+});
+
+describe('assistenteAtivo(): lê só a flag', () => {
+  afterEach(() => substituirConfiguracaoAssistenteParaTeste(undefined));
+  const ativo = (amb: Record<string, string>) => assistenteAtivo(amb as NodeJS.ProcessEnv);
+
+  it('com a flag desligada ou ausente, nenhuma outra variável inválida atrapalha (devolve false)', () => {
+    substituirConfiguracaoAssistenteParaTeste(undefined);
+    expect(ativo({})).toBe(false);
+    expect(ativo({ ASSISTENTE_ATIVO: 'false', ASSISTENTE_LIMITE_POR_MINUTO: 'x', ASSISTENTE_LIMITE_POR_DIA: '0', ASSISTENTE_EXPANSAO_MAX_TERMOS: 'y' })).toBe(false);
+    expect(ativo({ ASSISTENTE_ATIVO: '', ASSISTENTE_LIMITE_POR_MINUTO: 'x' })).toBe(false);
+    expect(ativo({ ASSISTENTE_ATIVO: '0', ASSISTENTE_LIMITE_POR_MINUTO: '700' })).toBe(false);
+  });
+
+  it('com a flag ligada devolve true (a configuração completa só é validada por configuracaoAssistente())', () => {
+    substituirConfiguracaoAssistenteParaTeste(undefined);
+    expect(ativo({ ASSISTENTE_ATIVO: 'true' })).toBe(true);
+    expect(ativo({ ASSISTENTE_ATIVO: ' TRUE ', ASSISTENTE_LIMITE_POR_MINUTO: 'x' })).toBe(true);
+  });
+
+  it('flag inválida: o erro próprio lista só ASSISTENTE_ATIVO e não traz o valor', () => {
+    substituirConfiguracaoAssistenteParaTeste(undefined);
+    let erro: unknown;
+    try { ativo({ ASSISTENTE_ATIVO: 'talvez-valor-flag', ASSISTENTE_LIMITE_POR_MINUTO: 'x' }); } catch (e) { erro = e; }
+    expect(erro).toBeInstanceOf(ErroDeConfiguracaoDoAssistente);
+    expect((erro as ErroDeConfiguracaoDoAssistente).variaveis).toEqual(['ASSISTENTE_ATIVO']);
+    expect(JSON.stringify(erro) + String((erro as Error).message)).not.toContain('talvez-valor-flag');
+  });
+
+  it('com a configuração em cache (testes), devolve a flag do cache sem olhar o ambiente', () => {
+    substituirConfiguracaoAssistenteParaTeste({ ativo: true });
+    expect(ativo({ ASSISTENTE_ATIVO: 'false' })).toBe(true);
+    substituirConfiguracaoAssistenteParaTeste({ ativo: false });
+    expect(ativo({ ASSISTENTE_ATIVO: 'true' })).toBe(false);
   });
 });

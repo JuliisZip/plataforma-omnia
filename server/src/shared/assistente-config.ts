@@ -82,6 +82,17 @@ export function nomesDeVariaveisInvalidas(erro: unknown): string[] {
   const nomes = erro.issues.map((i) => String(i.path[0] ?? '')).filter((n) => NOME_DE_VARIAVEL.test(n));
   return [...new Set(nomes)];
 }
+// Lê SÓ a flag ASSISTENTE_ATIVO, sem montar a configuração completa: com a flag desligada, uma outra variável ASSISTENTE_* inválida não derruba a
+// rota (que "não existe": 404). Flag inválida (por exemplo "sim") continua sendo erro de configuração (500, com o nome da variável no log).
+const esquemaDaFlag = z.object({ ASSISTENTE_ATIVO: booleano(PADROES_ASSISTENTE.ativo) });
+export function assistenteAtivo(ambiente: NodeJS.ProcessEnv = process.env): boolean {
+  if (cache) return cache.ativo;
+  try {
+    return esquemaDaFlag.parse(ambiente).ASSISTENTE_ATIVO;
+  } catch (erro) {
+    throw new ErroDeConfiguracaoDoAssistente(nomesDeVariaveisInvalidas(erro));
+  }
+}
 export function configuracaoAssistente(): ConfiguracaoAssistente {
   if (cache) return cache;
   try {
