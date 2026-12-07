@@ -36,14 +36,14 @@ describe('regras de disciplina e nível: disciplina', () => {
 
   it('o trecho reconhecido sai do texto de busca', () => {
     const r = rodar('frações de matemática');
-    expect(r.texto).toBe('frações de');
+    expect(r.texto).toBe('frações');
     expect(r.semTema).toBe(false);
   });
 
   it('o valor mais longo vence o contido nele ("ciências humanas" > "ciências")', () => {
     const r = rodar('debate de ciências humanas');
     expect(r.filtrosInferidos.disciplina).toBe('Ciências Humanas');
-    expect(r.texto).toBe('debate de');
+    expect(r.texto).toBe('debate');
     expect(rodar('experimentos de ciências').filtrosInferidos.disciplina).toBe('Ciências');
   });
 
@@ -56,7 +56,7 @@ describe('regras de disciplina e nível: disciplina', () => {
   it('a mesma disciplina repetida é retirada nas duas ocorrências', () => {
     const r = rodar('matemática jogos de matemática');
     expect(r.filtrosInferidos.disciplina).toBe('Matemática');
-    expect(r.texto).toBe('jogos de');
+    expect(r.texto).toBe('jogos');
   });
 
   it('valores publicados que só diferem em acento ou caixa contam como um (vale o primeiro)', () => {
@@ -79,7 +79,7 @@ describe('regras de disciplina e nível: nível', () => {
   it.each(['6º ano', '6° ano', '6 ano', '6o ano', '6º Ano', '6º ANO', 'sexto ano', 'Sexto Ano'])('"%s" vira o nível publicado "6º ano"', (n) => {
     const r = rodar(`frações para o ${n}`);
     expect(r.filtrosInferidos.nivel).toBe('6º ano');
-    expect(r.texto).toBe('frações para o');
+    expect(r.texto).toBe('frações');
   });
 
   it('nível ambíguo não filtra: "1º ano" casa com um só nível, mas número que casa com dois, não', () => {
@@ -92,7 +92,7 @@ describe('regras de disciplina e nível: nível', () => {
   it('só um nível com o número: filtra ("1º ano" casa só com o Ensino Médio da lista de teste)', () => {
     const r = rodar('leitura para o 1º ano');
     expect(r.filtrosInferidos.nivel).toBe('1º ano do Ensino Médio');
-    expect(r.texto).toBe('leitura para o');
+    expect(r.texto).toBe('leitura');
   });
 
   it('número sem nível publicado correspondente não filtra e não altera o texto', () => {
@@ -177,6 +177,36 @@ describe('regras de disciplina e nível: precedência, desligamento e tema', () 
   it('palavrasSemTema pode ser substituída pelo chamador', () => {
     expect(rodar('frações matemática', { palavrasSemTema: new Set(['fracoes']) }).semTema).toBe(true);
     expect(rodar('de matemática', { palavrasSemTema: new Set() }).semTema).toBe(false);
+  });
+
+  it('texto usado: preposições e artigos soltos nas pontas saem quando um filtro inferido é retirado (5.36)', () => {
+    expect(rodar('frações do 6º ano de matemática').texto).toBe('frações');
+    expect(rodar('matemática do 6º ano: frações equivalentes').texto).toBe('frações equivalentes');
+    expect(rodar('quero frações para o 6º ano').texto).toBe('frações');
+    expect(rodar('de frações para o 6º ano de matemática').texto).toBe('frações');
+    expect(rodar('frações, do 6º ano, de matemática').texto).toBe('frações');
+    expect(rodar('o 6º ano da matemática: as frações').texto).toBe('frações');
+  });
+
+  it('texto usado: as palavras de ligação do MEIO ficam (ligam palavras do tema) e as genéricas da busca não são tiradas das pontas (5.36)', () => {
+    expect(rodar('ordem de frações do 6º ano').texto).toBe('ordem de frações');
+    expect(rodar('atividades de frações do 6º ano').texto).toBe('atividades de frações');
+    // Limitação registrada no plano: só as PONTAS são limpas; a palavra de ligação que ficou no meio, ao lado do trecho retirado, permanece.
+    expect(rodar('frações do 6º ano sobre medidas').texto).toBe('frações do sobre medidas');
+  });
+
+  it('texto usado: sem filtro inferido o texto não é limpo, mesmo começando ou terminando em palavra de ligação (5.36)', () => {
+    expect(rodar('de frações para').texto).toBe('de frações para');
+    expect(rodar('frações de matemática', { explicitos: { disciplina: 'Matemática' } }).texto).toBe('frações de matemática');
+    expect(rodar('frações de matemática', { semFiltrosInferidos: ['disciplina'] }).texto).toBe('frações de matemática');
+    expect(rodar('frações para o 9º ano').texto).toBe('frações para o 9º ano'); // nível sem valor publicado: nada inferido
+  });
+
+  it('texto usado: se só sobram palavras de ligação, o texto fica vazio e continua sendo "sem tema" (5.36)', () => {
+    const r = rodar('de e para o 6º ano de matemática');
+    expect(r.texto).toBe('');
+    expect(r.semTema).toBe(true);
+    expect(r.filtrosInferidos).toEqual({ disciplina: 'Matemática', nivel: '6º ano' });
   });
 
   it('texto sem nada a inferir volta com os espaços normalizados e a mesma frase', () => {

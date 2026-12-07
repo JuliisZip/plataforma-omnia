@@ -190,7 +190,7 @@ describe.each(['professor', 'aluno'] as const)('assistente: papel %s', (papel) =
     const u = await usuario(papel);
     const a = await pesquisarComAssistente(entrada(u, papel, 'frações do 6º ano de matemática'), contexto);
     expect(a.resposta.assistente.filtrosInferidos).toEqual({ disciplina: 'Matemática', nivel: '6º ano' });
-    expect(a.resposta.assistente.textoUsado).toBe('frações do de');
+    expect(a.resposta.assistente.textoUsado).toBe('frações'); // 5.36: as palavras de ligação soltas nas pontas saem (antes: 'frações do de')
     expect(a.resposta.estado).toBe('interno');
     expect(meus(a.resposta.internos)).toEqual(['Comparar frações com desenhos', 'Frações equivalentes na reta']);
     expect(meus(a.resposta.internos)).not.toContain('Ordem de frações negativas'); // 7º ano

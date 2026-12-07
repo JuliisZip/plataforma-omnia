@@ -113,6 +113,24 @@ function acharNivel(tokens: Token[], publicados: readonly string[], dobrar: (t: 
   return { valor: [...candidatos.values()][0]!, trechos: achados.map((a) => ({ valor: numero, de: a.de, ate: a.ate })) };
 }
 
+// Quando um filtro inferido é retirado do texto ("frações do 6º ano de matemática" -> "frações do de"), sobram preposições e artigos soltos nas
+// pontas. Retira só as palavras de LIGAÇÃO (as do conjunto acima, nunca as genéricas da busca) do começo e do fim, repetidamente; as do meio
+// ficam, porque podem ligar duas palavras do tema ("ordem de frações"). Só é chamada quando algo foi retirado: um texto sem filtro inferido
+// volta como veio (os espaços normalizados), mesmo que comece ou termine em palavra de ligação.
+function limparPontas(texto: string, dobrar: (t: string) => string): string {
+  let atual = texto;
+  for (;;) {
+    const tokens = tokenizar(atual, dobrar);
+    if (!tokens.length) return '';
+    const primeiro = tokens[0]!;
+    const ultimo = tokens[tokens.length - 1]!;
+    if (PALAVRAS_DE_LIGACAO.has(primeiro.norma)) atual = atual.slice(primeiro.fim);
+    else if (PALAVRAS_DE_LIGACAO.has(ultimo.norma)) atual = atual.slice(0, ultimo.inicio);
+    else return atual;
+    atual = atual.replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '').trim();
+  }
+}
+
 export function inferirDisciplinaNivel(
   texto: string,
   publicados: ValoresPublicados,
@@ -143,8 +161,10 @@ export function inferirDisciplinaNivel(
     .replace(/^[\s,;:.\-\u2013]+|[\s,;:\-\u2013]+$/g, '')
     .trim();
 
+  // semTema é decidido sobre o que sobrou ANTES de limpar as pontas (com palavrasSemTema trocado pelo chamador, "de" pode contar como tema).
   const ignoradas = opcoes.palavrasSemTema ?? new Set([...PALAVRAS_DE_LIGACAO, ...genericas.map((g) => dobrar(g))]);
   const semTema = tokenizar(restante, dobrar).every((t) => ignoradas.has(t.norma));
+  if (retirados.size) restante = limparPontas(restante, dobrar);
 
   return { filtrosInferidos: { disciplina: disciplina?.valor ?? null, nivel: nivel?.valor ?? null }, texto: restante, semTema };
 }
