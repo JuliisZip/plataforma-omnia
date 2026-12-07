@@ -11,6 +11,9 @@ export const TEXTO_CAMPO_VAZIO = 'Digite o tema da atividade antes de pesquisar.
 export const AVISO_NOME_PROVAVEL = 'Sua busca pode conter um nome; não é necessário.';
 export const AVISO_REFERENCIA_EXTERNA = 'Sem aprovação pela curadoria do Omnia.';
 
+// Faz parte do nome acessível do link externo (visível também na tela): o link abre em outra aba.
+export const TEXTO_NOVA_ABA = 'abre em nova aba';
+
 const plural = (n: number, singular: string, pluralForma: string) => `${n} ${n === 1 ? singular : pluralForma}`;
 
 // "3 materiais validados, 1 referência externa." (anúncio da região viva). Sem nada: "Nenhum material encontrado."

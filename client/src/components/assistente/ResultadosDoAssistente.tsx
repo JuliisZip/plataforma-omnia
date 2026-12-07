@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import type { FichaInterna, ReferenciaExterna } from '../../types/assistente.types';
-import { AVISO_REFERENCIA_EXTERNA } from '../../utils/assistenteTextos';
+import { AVISO_REFERENCIA_EXTERNA, TEXTO_NOVA_ABA } from '../../utils/assistenteTextos';
 
 // Resultados do assistente, em dois grupos que NUNCA se misturam: "Materiais validados do Omnia" (h2, cada material um <article> com <h3>)
 // e "Referências externas do catálogo local" (com o aviso de que não passaram pela curadoria e o link sem referrer). Só leitura: favoritos,
@@ -68,8 +68,8 @@ export function ResultadosDoAssistente({ internos, externos, primeiroTituloRef }
               <p className="break-words">
                 {AVISO_REFERENCIA_EXTERNA} {f.condicoes}
               </p>
-              <a href={f.url} referrerPolicy="no-referrer" rel="noreferrer" className="break-all text-gray-900 underline">
-                Consultar na fonte: {f.url}
+              <a href={f.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="break-all text-gray-900 underline">
+                Consultar na fonte: {f.url} ({TEXTO_NOVA_ABA})
               </a>
             </article>
           ))}

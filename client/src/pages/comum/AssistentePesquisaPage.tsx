@@ -17,11 +17,16 @@ const alerta = 'rounded border-2 border-gray-500 bg-white p-4 text-gray-900';
 
 type Tela =
   | { fase: 'inicial' }
-  | { fase: 'carregando' }
+  // `anterior`: o que estava na tela quando a nova busca começou. Fica visível (sem desmontar) até a resposta chegar.
+  | { fase: 'carregando'; anterior: Anterior | null }
   | { fase: 'ok'; dados: RespostaDoAssistente; pagina: number }
   | { fase: 'limite'; janela: 'minuto' | 'dia'; retryAfter: number }
   | { fase: 'indisponivel' }
   | { fase: 'erro' };
+interface Anterior {
+  dados: RespostaDoAssistente;
+  pagina: number;
+}
 type Foco = 'mensagem' | 'resumo' | 'grupo' | 'campo';
 interface Pedido {
   busca: string;
@@ -68,7 +73,11 @@ export function AssistentePesquisaPage() {
     controle.current = c;
     ultimo.current = pedido;
     setAvisoDoCampo(false);
-    setTela({ fase: 'carregando' });
+    // Só uma resposta com resultados ou "sem resultado" fica na tela durante a nova busca; recusa, limite e erro saem, como antes.
+    setTela((t) => {
+      const atual: Anterior | null = t.fase === 'ok' ? { dados: t.dados, pagina: t.pagina } : t.fase === 'carregando' ? t.anterior : null;
+      return { fase: 'carregando', anterior: atual && atual.dados.estado !== 'recusada' ? atual : null };
+    });
     let r;
     try {
       r = await pesquisarComAssistente(
@@ -131,7 +140,9 @@ export function AssistentePesquisaPage() {
   }
 
   const carregando = tela.fase === 'carregando';
-  const dados = tela.fase === 'ok' ? tela.dados : null;
+  const visivel: Anterior | null = tela.fase === 'ok' ? { dados: tela.dados, pagina: tela.pagina } : tela.fase === 'carregando' ? tela.anterior : null;
+  const dados = visivel?.dados ?? null;
+  const pagina = visivel?.pagina ?? 1;
   const comResultados = !!dados && (dados.internos.length > 0 || dados.externos.length > 0);
   let status = '';
   if (carregando) status = 'Pesquisando…';
@@ -216,20 +227,26 @@ export function AssistentePesquisaPage() {
       )}
 
       {dados && dados.estado !== 'recusada' && (
-        <>
+        <div aria-busy={carregando || undefined} className="grid min-w-0 gap-4">
           <ComoEntendiSuaBusca assistente={dados.assistente} ocupado={carregando} aoRemoverFiltro={removerFiltro} tituloRef={resumo} />
           {comResultados && <ResultadosDoAssistente internos={dados.internos} externos={dados.externos} primeiroTituloRef={grupo} />}
-          {tela.fase === 'ok' && (tela.pagina > 1 || dados.internos.length >= 20 || dados.externos.length >= 20) && (
+          {(pagina > 1 || dados.internos.length >= 20 || dados.externos.length >= 20) && (
             <nav aria-label="Páginas de resultados" className="flex flex-wrap gap-2">
-              <button type="button" className={botao} disabled={tela.pagina === 1} onClick={() => irParaPagina(tela.pagina - 1)}>
+              <button type="button" className={botao} disabled={pagina === 1} aria-disabled={carregando || undefined} onClick={() => !carregando && irParaPagina(pagina - 1)}>
                 Página anterior
               </button>
-              <button type="button" className={botao} disabled={dados.internos.length < 20 && dados.externos.length < 20} onClick={() => irParaPagina(tela.pagina + 1)}>
+              <button
+                type="button"
+                className={botao}
+                disabled={dados.internos.length < 20 && dados.externos.length < 20}
+                aria-disabled={carregando || undefined}
+                onClick={() => !carregando && irParaPagina(pagina + 1)}
+              >
                 Próxima página
               </button>
             </nav>
           )}
-        </>
+        </div>
       )}
     </main>
   );

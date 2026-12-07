@@ -8,7 +8,7 @@ import {
 // Faixa "Como entendi sua busca": o texto usado, os filtros que o assistente deduziu (como botões que os removem), o aviso de filtros
 // relaxados, os termos não encontrados, a CONTAGEM de sinônimos acrescentados (nunca os termos) e o aviso neutro de nome provável.
 // Nenhum texto desta faixa declara conformidade com a LGPD. Componente de apresentação: não chama a API nem guarda nada.
-const botao = 'min-h-11 max-w-full rounded border-2 border-gray-500 bg-gray-100 px-3 py-2 text-left font-semibold text-gray-900';
+const botao = 'min-h-11 max-w-full rounded border-2 border-gray-500 bg-gray-100 px-3 py-2 text-left font-semibold text-gray-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-70';
 
 interface Props {
   assistente: RespostaDoAssistente['assistente'];
@@ -37,7 +37,7 @@ export function ComoEntendiSuaBusca({ assistente, ocupado, aoRemoverFiltro, titu
         <ul aria-label="Filtros deduzidos da sua busca" className="m-0 flex list-none flex-wrap gap-2 p-0">
           {filtros.map((f) => (
             <li key={f.tipo} className="min-w-0 max-w-full">
-              <button type="button" className={botao} disabled={ocupado} onClick={() => aoRemoverFiltro(f.tipo)}>
+              <button type="button" className={botao} aria-disabled={ocupado || undefined} onClick={() => !ocupado && aoRemoverFiltro(f.tipo)}>
                 {rotuloDoFiltro(f.tipo, f.valor)}
               </button>
             </li>
