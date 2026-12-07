@@ -13,6 +13,10 @@ import {
 // O texto da busca vive APENAS no estado desta página (memória): não vai para localStorage, sessionStorage nem para a URL, e é apagado do
 // campo quando a busca é recusada por dado pessoal. Sem modelo de linguagem e sem rede além da API do próprio Omnia.
 const botao = 'min-h-11 rounded border-2 border-gray-500 bg-white px-4 py-2 font-semibold text-gray-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-70';
+// "Pesquisar" bloqueado (pesquisando ou esperando o limite): o estilo vem de index.css (.omnia-botao-pesquisar[aria-disabled]), com cor de fundo, cor do
+// texto e borda tracejada nos três temas, e NÃO depende de opacidade. As regras de tema do app usam !important nas classes base, então uma variante
+// aria-disabled: do Tailwind perderia no tema escuro e no de alto contraste.
+const botaoPesquisar = 'min-h-11 rounded border-2 border-gray-500 bg-white px-4 py-2 font-semibold text-gray-900 omnia-botao-pesquisar';
 const alerta = 'rounded border-2 border-gray-500 bg-white p-4 text-gray-900';
 
 type Tela =
@@ -184,7 +188,7 @@ export function AssistentePesquisaPage() {
           </p>
         )}
         <div>
-          <button type="submit" className={botao} aria-disabled={carregando || bloqueado || undefined}>
+          <button type="submit" className={botaoPesquisar} aria-disabled={carregando || bloqueado || undefined}>
             {carregando ? 'Pesquisando…' : 'Pesquisar'}
           </button>
         </div>
