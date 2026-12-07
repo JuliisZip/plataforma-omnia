@@ -128,7 +128,20 @@
     "lista 42 1000-2099",
     "números 529 982 247 26 em sequência",
     "(2 + 3) 5678 1234",
-    "ligação 12 de março de 2023-2024"
+    "ligação 12 de março de 2023-2024",
+    "(12) 1234567 itens",
+    "lista (11) 1234567890",
+    "item (3) 12345678",
+    "pesos (123) 12345678",
+    "+55 123456789 sem DDD válido",
+    "+55 12 1234567",
+    "+55 11 9123456789 dígitos demais",
+    "código 12345678 sem parênteses",
+    "tabela (A) 912345678",
+    "ano (2023) 2024 letivo",
+    "séculos (XV) 1500 1600",
+    "protocolo 2026 12345678",
+    "versão (3) 2.1.4 de 2026"
   ],
 
   "legitimasAmbiguas": [],
@@ -137,7 +150,9 @@
     { "texto": "ligar 11 2023-2024", "motivo": "risco residual declarado: telefone fixo sem parênteses e sem +55 com a forma de intervalo de anos" },
     { "texto": "ligar 12 1990-2000", "motivo": "mesmo risco residual" },
     { "texto": "ligar (00) 91234-5678", "motivo": "DDD fora de [1-9][1-9]" },
-    { "texto": "ligar 10 91234-5678", "motivo": "DDD fora de [1-9][1-9]" }
+    { "texto": "ligar 10 91234-5678", "motivo": "DDD fora de [1-9][1-9]" },
+    { "texto": "ligar (10) 912345678", "motivo": "DDD fora de [1-9][1-9], também no formato corrido" },
+    { "texto": "ligar 11912345678", "motivo": "dígitos corridos sem parênteses e sem +55 ficam fora da recusa" }
   ],
 
   "lacunas": [
@@ -196,7 +211,27 @@
     { "grupo": "e", "categoria": "cpf", "texto": "CPF 529.982 247-25", "nota": "separadores diferentes" },
     { "grupo": "e", "categoria": "cpf", "texto": "CPF 52998224725", "nota": "sem separador" },
     { "grupo": "e", "categoria": "cpf", "texto": "CPF 529982.247-25", "nota": "primeiros grupos colados" },
-    { "grupo": "e", "categoria": "cpf", "texto": "CPF 111 444 777 35", "nota": "outro CPF válido com espaços" }
+    { "grupo": "e", "categoria": "cpf", "texto": "CPF 111 444 777 35", "nota": "outro CPF válido com espaços" },
+
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (11) 912345678", "nota": "DDD entre parênteses, espaço e celular corrido" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (11)912345678", "nota": "sem espaço depois do parêntese" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (11) 12345678", "nota": "fixo corrido de 8 dígitos" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (11)12345678", "nota": "fixo corrido, sem espaço" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (21)   987654321", "nota": "vários espaços depois do parêntese" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (99) 345678901", "nota": "DDD 99" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar (11)\u00A0912345678", "nota": "espaço sem quebra depois do parêntese" },
+    { "grupo": "f", "categoria": "telefone", "texto": "ligar \uFF0811\uFF09 912345678", "nota": "parênteses de largura total" },
+    { "grupo": "f", "categoria": "telefone", "texto": "tel:(11)912345678", "nota": "prefixo tel:" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 11 912345678", "nota": "+55, DDD separado e celular corrido" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 11 12345678", "nota": "+55, DDD separado e fixo corrido" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 11 9 1234 5678", "nota": "+55, DDD, nono dígito e blocos por espaço" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 11 9 1234-5678", "nota": "+55, nono dígito separado, hífen no fim" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 11 9-1234-5678", "nota": "+55, tudo com hífen" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 (11) 912345678", "nota": "+55, DDD entre parênteses, corrido" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55 (11) 9 1234 5678", "nota": "+55, DDD entre parênteses, nono dígito separado" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +5511 912345678", "nota": "+55 colado ao DDD" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55-11-912345678", "nota": "+55 com hífens" },
+    { "grupo": "g", "categoria": "telefone", "texto": "whatsapp +55\u00A011\u00A0912345678", "nota": "+55 com espaços sem quebra" }
   ],
 
   "aviso": {

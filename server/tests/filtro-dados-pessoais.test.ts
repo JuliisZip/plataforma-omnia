@@ -20,7 +20,7 @@ const fx = JSON.parse(readFileSync(new URL('./fixtures/dados-pessoais-sinteticos
   legitimasNovas: string[];
   legitimasAmbiguas: { texto: string; motivo: string }[];
   naoDetectadosConhecidos: { texto: string; motivo: string }[];
-  lacunas: { grupo: 'a' | 'b' | 'c' | 'd' | 'e'; categoria: CategoriaDadoPessoal; texto: string; nota: string }[];
+  lacunas: { grupo: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'; categoria: CategoriaDadoPessoal; texto: string; nota: string }[];
   aviso: { ignoradas: string[]; com: string[]; sem: string[] };
 };
 const CATEGORIAS: CategoriaDadoPessoal[] = ['email', 'uuid', 'cpf', 'telefone'];
@@ -179,8 +179,8 @@ describe('filtro de dados pessoais: desempenho e entradas extremas', () => {
 });
 
 describe('filtro de dados pessoais: endurecimento (lacunas a\u2013e)', () => {
-  const nomes = { a: 'normalização Unicode', b: 'DDD [1-9][1-9]', c: 'nono dígito separado', d: '+55 com dígitos corridos', e: 'CPF com separadores irregulares' } as const;
-  for (const grupo of ['a', 'b', 'c', 'd', 'e'] as const) {
+  const nomes = { a: 'normalização Unicode', b: 'DDD [1-9][1-9]', c: 'nono dígito separado', d: '+55 com dígitos corridos', e: 'CPF com separadores irregulares', f: 'DDD entre parênteses e número corrido', g: '+55 com DDD separado e número corrido ou com espaços' } as const;
+  for (const grupo of ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const) {
     const casos = fx.lacunas.filter((c) => c.grupo === grupo);
     it(`(${grupo}) ${nomes[grupo]}: todos os ${casos.length} casos são recusados com a categoria certa`, () => {
       expect(casos.length).toBeGreaterThanOrEqual(4);
@@ -244,6 +244,32 @@ describe('filtro de dados pessoais: endurecimento (lacunas a\u2013e)', () => {
   it('DDD [1-9][1-9]: DDDs com zero não contam, com e sem parênteses', () => {
     for (const t of ['ligar (00) 91234-5678', 'ligar (10) 91234-5678', 'ligar 01 91234-5678', 'ligar 90 91234-5678'])
       expect(analisarDadosPessoais(t).recusa, t).toBeNull();
+  });
+});
+
+describe('filtro de dados pessoais: reforço 5.31 (parênteses com número corrido; +55 com DDD separado)', () => {
+  it('(a) DDD entre parênteses e número corrido de 8 ou 9 dígitos, com ou sem espaço depois do parêntese', () => {
+    for (const t of ['(11) 912345678', '(11)912345678', '(11) 12345678', '(11)12345678', '(21)   987654321', 'tel:(11)912345678', 'ligue para (85)33334444 agora'])
+      expect(analisarDadosPessoais(t).recusa?.categoria, t).toBe('telefone');
+  });
+
+  it('(b) +55 com DDD separado e número corrido ou com espaços', () => {
+    for (const t of ['+55 11 912345678', '+55 11 12345678', '+55 11 9 1234 5678', '+55 (11) 912345678', '+5511 912345678', '+55-11-912345678'])
+      expect(analisarDadosPessoais(t).recusa?.categoria, t).toBe('telefone');
+  });
+
+  it('contra-exemplos: quantidade errada de dígitos, DDD inválido, parêntese sem dois dígitos, anos e números soltos passam', () => {
+    for (const t of [
+      '(11) 1234567', '(12) 1234567 itens', '(11) 1234567890', '(11) 123456789012', '(3) 12345678', '(123) 12345678', '(A) 912345678',
+      '+55 123456789', '+55 12 1234567', '+55 11 9123456789', '(2023) 2024', 'ano (2023) 2024 letivo', '(XV) 1500 1600',
+      '11912345678', '912345678', '12345678', 'protocolo 2026 12345678', '(10) 912345678', '(00) 12345678', '(01) 912345678',
+    ])
+      expect(analisarDadosPessoais(t).recusa?.categoria === 'telefone', t).toBe(false);
+  });
+
+  it('a exceção de intervalo de anos não vale com parênteses nem +55, mesmo no formato novo', () => {
+    for (const t of ['(12) 2023-2024', '(12)2023 2024', '+55 12 2023-2024', '+55 12 20232024']) expect(analisarDadosPessoais(t).recusa?.categoria, t).toBe('telefone');
+    for (const t of ['12 2023-2024', '12 2023 2024']) expect(analisarDadosPessoais(t).recusa, t).toBeNull();
   });
 });
 

@@ -10,7 +10,9 @@
 //    separador (11 dígitos, com "." "-" ou espaço opcionais entre os grupos 3-3-3-2) exige dígitos verificadores válidos.
 //
 // Telefone: DDD [1-9][1-9], com ou sem parênteses; número de 8 ou 9 dígitos com separador (hífen ou espaço) e nono dígito
-// opcionalmente separado ("(11) 9 1234-5678"); "+55" seguido de 10 ou 11 dígitos corridos também conta.
+// opcionalmente separado ("(11) 9 1234-5678"); DDD entre parênteses e número CORRIDO de 8 ou 9 dígitos ("(11) 912345678", "(11)12345678",
+// com ou sem espaço depois do parêntese); "+55" seguido de 10 ou 11 dígitos corridos, ou de DDD (com ou sem parênteses) e número corrido
+// de 8 ou 9 dígitos ("+55 11 912345678"), também contam. Sem parênteses e sem "+55", dígitos corridos ("11912345678") continuam fora.
 // EXCEÇÃO DE INTERVALO DE ANOS: sem parênteses e sem "+55", dois grupos de 4 dígitos que formem um intervalo de anos (1000 a 2099, o
 // segundo maior ou igual ao primeiro, separados por espaço ou hífen) NÃO contam como telefone ("12 2023-2024"). RISCO RESIDUAL: um
 // telefone fixo sem parênteses cuja forma coincida com um intervalo de anos (por exemplo "11 2023-2024") não é detectado.
@@ -27,6 +29,10 @@ export const PADRAO_CPF_PONTUADO = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/;
 export const PADRAO_CPF_IRREGULAR = /(?<!\d)(\d{3})[. -]?(\d{3})[. -]?(\d{3})[. -]?(\d{2})(?!\d)/g;
 // "+55" seguido de 10 ou 11 dígitos corridos (separador opcional depois do +55).
 export const PADRAO_MAIS55_CORRIDO = /(?<!\d)\+55[ -]?\d{10,11}(?!\d)/;
+// DDD entre parênteses seguido de número CORRIDO de 8 ou 9 dígitos, com ou sem espaço depois do parêntese: "(11) 912345678", "(11)12345678".
+export const PADRAO_DDD_PARENTESES_CORRIDO = /(?<!\d)\([1-9][1-9]\)\s*\d{8,9}(?!\d)/;
+// "+55" seguido de DDD (com ou sem parênteses, separador opcional) e número corrido de 8 ou 9 dígitos: "+55 11 912345678", "+55 (11) 12345678".
+export const PADRAO_MAIS55_DDD_CORRIDO = /(?<!\d)\+55[ -]?(?:\([1-9][1-9]\)|[1-9][1-9])[ -]?\d{8,9}(?!\d)/;
 // Forma do telefone com DDD. Grupos: prefixo (+55 ou 55), ddd (com parênteses ou seguido de espaço/hífen), nono (nono dígito
 // separado), g1 e g2 (os dois últimos blocos do número). Esta expressão sozinha NÃO aplica a exceção de intervalo de anos:
 // use temTelefone().
@@ -62,7 +68,7 @@ export function formaIntervaloDeAnos(g1: string, g2: string): boolean {
 }
 
 export function temTelefone(texto: string): boolean {
-  if (PADRAO_MAIS55_CORRIDO.test(texto)) return true;
+  if (PADRAO_MAIS55_CORRIDO.test(texto) || PADRAO_MAIS55_DDD_CORRIDO.test(texto) || PADRAO_DDD_PARENTESES_CORRIDO.test(texto)) return true;
   for (const m of texto.matchAll(PADRAO_TELEFONE_GLOBAL)) {
     const g = m.groups!;
     const comParenteses = g.ddd!.startsWith('(');
