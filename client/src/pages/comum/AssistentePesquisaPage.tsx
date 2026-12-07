@@ -6,7 +6,7 @@ import { useTituloPagina } from '../../hooks/useTituloPagina';
 import { pesquisarComAssistente } from '../../services/assistenteService';
 import type { FiltroInferivel, RespostaDoAssistente } from '../../types/assistente.types';
 import {
-  anuncioDeResultados, AVISO_FIXO, INSTRUCOES, mensagemDeLimite, TEXTO_CAMPO_VAZIO, TEXTO_ERRO, TEXTO_INDISPONIVEL, TEXTO_REFORMULAR,
+  anuncioDeResultados, AVISO_FIXO, INSTRUCOES, mensagemDeLimite, TEXTO_CAMPO_VAZIO, TEXTO_ERRO, TEXTO_INDISPONIVEL, TEXTO_REFORMULAR, TAMANHO_DA_PAGINA, temOutrasPaginas,
 } from '../../utils/assistenteTextos';
 
 // Tela do assistente de pesquisa (fase 5, fatia 1, E9): /biblioteca/assistente, para professor e aluno. Só aparece com VITE_ASSISTENTE_UI=true.
@@ -147,7 +147,7 @@ export function AssistentePesquisaPage() {
   let status = '';
   if (carregando) status = 'Pesquisando…';
   else if (dados && dados.estado === 'reformular') status = TEXTO_REFORMULAR;
-  else if (dados && dados.estado !== 'recusada') status = anuncioDeResultados(dados.internos.length, dados.externos.length);
+  else if (dados && dados.estado !== 'recusada') status = anuncioDeResultados(dados.internos.length, dados.externos.length, pagina);
 
   return (
     <main className="mx-auto grid min-w-0 max-w-3xl gap-4 px-4 py-6 sm:px-8">
@@ -230,7 +230,7 @@ export function AssistentePesquisaPage() {
         <div aria-busy={carregando || undefined} className="grid min-w-0 gap-4">
           <ComoEntendiSuaBusca assistente={dados.assistente} ocupado={carregando} aoRemoverFiltro={removerFiltro} tituloRef={resumo} />
           {comResultados && <ResultadosDoAssistente internos={dados.internos} externos={dados.externos} primeiroTituloRef={grupo} />}
-          {(pagina > 1 || dados.internos.length >= 20 || dados.externos.length >= 20) && (
+          {temOutrasPaginas(dados.internos.length, dados.externos.length, pagina) && (
             <nav aria-label="Páginas de resultados" className="flex flex-wrap gap-2">
               <button type="button" className={botao} disabled={pagina === 1} aria-disabled={carregando || undefined} onClick={() => !carregando && irParaPagina(pagina - 1)}>
                 Página anterior
@@ -238,7 +238,7 @@ export function AssistentePesquisaPage() {
               <button
                 type="button"
                 className={botao}
-                disabled={dados.internos.length < 20 && dados.externos.length < 20}
+                disabled={dados.internos.length < TAMANHO_DA_PAGINA && dados.externos.length < TAMANHO_DA_PAGINA}
                 aria-disabled={carregando || undefined}
                 onClick={() => !carregando && irParaPagina(pagina + 1)}
               >

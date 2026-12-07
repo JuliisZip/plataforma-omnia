@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   anuncioDeResultados, mensagemDeLimite, rotuloDoFiltro, segundosDeEspera, tempoDeEspera, textoDeBuscasRestantes, textoDeNaoEncontrados, textoDeSinonimos,
-  AVISO_FIXO, AVISO_NOME_PROVAVEL, TEXTO_INDISPONIVEL,
+  AVISO_FIXO, AVISO_NOME_PROVAVEL, TAMANHO_DA_PAGINA, temOutrasPaginas, TEXTO_INDISPONIVEL,
 } from '../src/utils/assistenteTextos';
 
 // Testes unitários dos textos e regras de apresentação do assistente. Rodam só em Node (sem navegador): o cliente não tem outro executor de
@@ -11,6 +11,28 @@ test('anúncio da região viva: contagem por grupo, singular e plural', () => {
   expect(anuncioDeResultados(1, 0)).toBe('1 material validado.');
   expect(anuncioDeResultados(0, 2)).toBe('2 referências externas.');
   expect(anuncioDeResultados(0, 0)).toBe('Nenhum material encontrado.');
+});
+
+test('anúncio da região viva: "nesta página" quando a página está cheia (20 ou mais em algum grupo) ou é maior que 1', () => {
+  // página 1 não cheia: sem o aviso (a contagem é o total)
+  expect(anuncioDeResultados(19, 0, 1)).toBe('19 materiais validados.');
+  expect(anuncioDeResultados(0, 19, 1)).toBe('19 referências externas.');
+  // página 1 cheia: pode haver mais
+  expect(anuncioDeResultados(20, 0, 1)).toBe('20 materiais validados nesta página.');
+  expect(anuncioDeResultados(0, 20, 1)).toBe('20 referências externas nesta página.');
+  expect(anuncioDeResultados(20, 1, 1)).toBe('20 materiais validados, 1 referência externa nesta página.');
+  // depois da página 1, mesmo com poucos resultados
+  expect(anuncioDeResultados(1, 0, 2)).toBe('1 material validado nesta página.');
+  expect(anuncioDeResultados(0, 1, 3)).toBe('1 referência externa nesta página.');
+  expect(anuncioDeResultados(0, 0, 2)).toBe('Nenhum material encontrado nesta página.');
+  // sem o argumento da página, vale a página 1
+  expect(anuncioDeResultados(2, 0)).toBe('2 materiais validados.');
+  // a regra é a mesma que mostra os botões de página
+  expect(temOutrasPaginas(19, 19, 1)).toBe(false);
+  expect(temOutrasPaginas(20, 0, 1)).toBe(true);
+  expect(temOutrasPaginas(0, 20, 1)).toBe(true);
+  expect(temOutrasPaginas(1, 0, 2)).toBe(true);
+  expect(TAMANHO_DA_PAGINA).toBe(20);
 });
 
 test('mensagem de limite: minuto ou dia, com a espera em linguagem comum e sem contagem regressiva', () => {

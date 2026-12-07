@@ -404,7 +404,7 @@ test('paginação com 21 publicações (API real): "Próxima página" e "Página
 
   await pesquisar(page, 'poliedro de cristal');
   await expect(status).toHaveText('Pesquisando…');
-  await expect(status).toHaveText('20 materiais validados.');
+  await expect(status).toHaveText('20 materiais validados nesta página.');
   await expect(artigos).toHaveCount(20);
   const pagina1 = await artigos.allTextContents();
   expect(new Set(pagina1).size).toBe(20);
@@ -420,7 +420,7 @@ test('paginação com 21 publicações (API real): "Próxima página" e "Página
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(1);
   await expect(proxima).toHaveAttribute('aria-disabled', 'true');
   await expect(anterior).toHaveAttribute('aria-disabled', 'true');
-  await expect(status).toHaveText('1 material validado.');
+  await expect(status).toHaveText('1 material validado nesta página.');
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(grupo).toBeFocused(); // o foco vai ao início do grupo de resultados da nova página
   await expect(artigos).toHaveCount(1);
@@ -434,7 +434,7 @@ test('paginação com 21 publicações (API real): "Próxima página" e "Página
   // Página anterior, com o mouse.
   await anterior.click();
   await expect(status).toHaveText('Pesquisando…');
-  await expect(status).toHaveText('20 materiais validados.');
+  await expect(status).toHaveText('20 materiais validados nesta página.');
   await expect(grupo).toBeFocused();
   expect((await artigos.allTextContents()).sort()).toEqual([...pagina1].sort());
   await expect(anterior).toBeDisabled();
@@ -455,16 +455,16 @@ test('paginação de referências externas (API SIMULADA: o catálogo real tem 3
   const grupo = page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' });
   const nav = page.getByRole('navigation', { name: 'Páginas de resultados' });
   await pesquisar(page, 'tema sintético');
-  await expect(status).toHaveText('20 referências externas.');
+  await expect(status).toHaveText('20 referências externas nesta página.');
   await expect(page.locator('article h3')).toHaveCount(20);
   await expect(nav.getByRole('button', { name: 'Página anterior' })).toBeDisabled();
   await nav.getByRole('button', { name: 'Próxima página' }).click();
-  await expect(status).toHaveText('1 referência externa.');
+  await expect(status).toHaveText('1 referência externa nesta página.');
   await expect(grupo).toBeFocused();
   await expect(page.locator('article h3')).toHaveText(['Referência externa sintética 21']);
   await expect(nav.getByRole('button', { name: 'Próxima página' })).toBeDisabled();
   await nav.getByRole('button', { name: 'Página anterior' }).click();
-  await expect(status).toHaveText('20 referências externas.');
+  await expect(status).toHaveText('20 referências externas nesta página.');
   await expect(grupo).toBeFocused();
   const violacoes = await emTresTemas(page, 'paginacao-externa');
   expect(violacoes).toEqual([]);

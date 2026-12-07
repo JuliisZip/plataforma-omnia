@@ -16,13 +16,21 @@ export const TEXTO_NOVA_ABA = 'abre em nova aba';
 
 const plural = (n: number, singular: string, pluralForma: string) => `${n} ${n === 1 ? singular : pluralForma}`;
 
+// A API devolve no máximo 20 fichas por grupo e não informa o total. Uma página "cheia" (20 ou mais em algum grupo) ou depois da primeira pode ter
+// mais resultados: nesses casos o anúncio diz que a contagem é "nesta página" e a tela mostra os botões de página.
+export const TAMANHO_DA_PAGINA = 20;
+export const temOutrasPaginas = (internos: number, externos: number, pagina: number): boolean =>
+  pagina > 1 || internos >= TAMANHO_DA_PAGINA || externos >= TAMANHO_DA_PAGINA;
+
 // "3 materiais validados, 1 referência externa." (anúncio da região viva). Sem nada: "Nenhum material encontrado."
-export function anuncioDeResultados(internos: number, externos: number): string {
-  if (internos === 0 && externos === 0) return 'Nenhum material encontrado.';
+// Com mais páginas possíveis: "20 materiais validados nesta página." / "Nenhum material encontrado nesta página."
+export function anuncioDeResultados(internos: number, externos: number, pagina = 1): string {
+  const nestaPagina = temOutrasPaginas(internos, externos, pagina) ? ' nesta página' : '';
+  if (internos === 0 && externos === 0) return `Nenhum material encontrado${nestaPagina}.`;
   const partes: string[] = [];
   if (internos > 0) partes.push(plural(internos, 'material validado', 'materiais validados'));
   if (externos > 0) partes.push(plural(externos, 'referência externa', 'referências externas'));
-  return partes.join(', ') + '.';
+  return partes.join(', ') + nestaPagina + '.';
 }
 
 // Espera em linguagem comum, sem contagem regressiva: até 90 s em segundos, até 90 min em minutos, depois em horas.
