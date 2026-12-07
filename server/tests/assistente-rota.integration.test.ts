@@ -307,6 +307,24 @@ describe.each(['professor', 'aluno'] as const)('rota do assistente: papel %s', (
   });
 });
 
+describe('rota do assistente: configuração inválida do servidor', () => {
+  it('uma variável ASSISTENTE_* inválida é falha interna (500 genérico), nunca "entrada inválida" (400), e o valor não vaza', async () => {
+    const u = await criar('professor');
+    const antes = process.env.ASSISTENTE_LIMITE_POR_MINUTO;
+    process.env.ASSISTENTE_LIMITE_POR_MINUTO = '99999-invalido';
+    try {
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+      const r = await post(u, { busca: 'frações' });
+      expect(r.status).toBe(500);
+      expect(r.body).toEqual({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
+      expect(JSON.stringify(r.body)).not.toContain('99999');
+    } finally {
+      if (antes === undefined) delete process.env.ASSISTENTE_LIMITE_POR_MINUTO; else process.env.ASSISTENTE_LIMITE_POR_MINUTO = antes;
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+    }
+  });
+});
+
 describe('rota do assistente: isolamento entre usuários', () => {
   it('o limite e a auditoria são por usuário: esgotar o limite de um não afeta o outro', async () => {
     ligar({ limitePorMinuto: 1, limitePorDia: 1000 });

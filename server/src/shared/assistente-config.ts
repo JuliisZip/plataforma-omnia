@@ -66,8 +66,21 @@ export function lerConfiguracaoAssistente(ambiente: NodeJS.ProcessEnv = process.
 
 let cache: ConfiguracaoAssistente | undefined;
 // Leitura única do ambiente do processo (falha ao primeiro uso se a configuração for inválida).
+// Configuração inválida no uso (rota, serviço, script): erro PRÓPRIO e sem os valores das variáveis. Não pode ser um ZodError: o tratador de
+// erros da API responde ZodError com 400 "entrada inválida", e uma configuração errada do servidor é falha interna (500), não erro do usuário.
+export class ErroDeConfiguracaoDoAssistente extends Error {
+  constructor() {
+    super('Configuração do assistente de pesquisa inválida.');
+    this.name = 'ErroDeConfiguracaoDoAssistente';
+  }
+}
 export function configuracaoAssistente(): ConfiguracaoAssistente {
-  return (cache ??= lerConfiguracaoAssistente());
+  if (cache) return cache;
+  try {
+    return (cache = lerConfiguracaoAssistente());
+  } catch {
+    throw new ErroDeConfiguracaoDoAssistente();
+  }
 }
 // Somente para testes: troca (ou, com undefined, limpa) a configuração em cache.
 export function substituirConfiguracaoAssistenteParaTeste(nova: Partial<ConfiguracaoAssistente> | undefined): void {

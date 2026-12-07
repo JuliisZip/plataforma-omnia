@@ -3,6 +3,7 @@ import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   configuracaoAssistente,
+  ErroDeConfiguracaoDoAssistente,
   lerConfiguracaoAssistente,
   PADROES_ASSISTENTE,
   substituirConfiguracaoAssistenteParaTeste,
@@ -153,5 +154,38 @@ describe('logger: o texto digitado pelo usuário nunca vai para o log', () => {
 
   it('a lista contém as três chaves novas e as quatro antigas', () => {
     for (const campo of ['senha', 'token', 'refreshToken', 'authorization', 'busca', 'consulta', 'texto']) expect(CAMPOS_REDIGIDOS).toContain(campo);
+  });
+});
+
+describe('configuracaoAssistente(): configuração inválida no uso', () => {
+  afterEach(() => substituirConfiguracaoAssistenteParaTeste(undefined));
+
+  it('lança um erro próprio (não um ZodError, que a API responderia como 400), sem o valor da variável', () => {
+    const antes = process.env.ASSISTENTE_LIMITE_POR_MINUTO;
+    process.env.ASSISTENTE_LIMITE_POR_MINUTO = 'valor-secreto-invalido';
+    try {
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+      let erro: unknown;
+      try { configuracaoAssistente(); } catch (e) { erro = e; }
+      expect(erro).toBeInstanceOf(ErroDeConfiguracaoDoAssistente);
+      expect((erro as Error).name).toBe('ErroDeConfiguracaoDoAssistente');
+      expect((erro as Error).message).not.toContain('valor-secreto-invalido');
+      expect(JSON.stringify(erro)).not.toContain('valor-secreto-invalido');
+    } finally {
+      if (antes === undefined) delete process.env.ASSISTENTE_LIMITE_POR_MINUTO; else process.env.ASSISTENTE_LIMITE_POR_MINUTO = antes;
+    }
+  });
+
+  it('com minuto acima do máximo (600) ou acima do dia a leitura também falha com o erro próprio', () => {
+    for (const [minuto, dia] of [['601', '100000'], ['50', '10']]) {
+      const antes = [process.env.ASSISTENTE_LIMITE_POR_MINUTO, process.env.ASSISTENTE_LIMITE_POR_DIA];
+      process.env.ASSISTENTE_LIMITE_POR_MINUTO = minuto; process.env.ASSISTENTE_LIMITE_POR_DIA = dia;
+      try {
+        substituirConfiguracaoAssistenteParaTeste(undefined);
+        expect(() => configuracaoAssistente()).toThrow(ErroDeConfiguracaoDoAssistente);
+      } finally {
+        for (const [k, v] of [['ASSISTENTE_LIMITE_POR_MINUTO', antes[0]], ['ASSISTENTE_LIMITE_POR_DIA', antes[1]]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
   });
 });
