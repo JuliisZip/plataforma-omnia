@@ -299,28 +299,6 @@ test('faixa "Como entendi": termos não encontrados, só a contagem de sinônimo
   expect(erros).toEqual([]);
 });
 
-test('limite (simulado): mensagem com a espera, botão desabilitado até lá, foco na mensagem e liberação depois', async ({ page }) => {
-  const erros = monitorarConsole(page);
-  await irParaAssistente(page);
-  await page.route(ROTA_API, (r) =>
-    r.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '4' },
-      body: JSON.stringify({ success: false, code: 'RATE_LIMITED', message: 'Limite.', janela: 'minuto', retryAfter: 30 }) }));
-  await pesquisar(page, 'frações equivalentes');
-  const alerta = page.getByRole('alert');
-  await expect(alerta).toHaveText('Você chegou ao limite de buscas por minuto. Tente de novo em 30 segundos.');
-  await expect(alerta).toBeFocused();
-  const botao = page.getByRole('button', { name: 'Pesquisar', exact: true });
-  await expect(botao).toBeDisabled();
-  const violacoes = await emTresTemas(page, 'limite', { largura320: true });
-  await expect(botao).toBeEnabled({ timeout: 45000 }); // a espera simulada é de 30 s: o botão segue bloqueado durante os três temas e os 320 px
-  // depois da espera, a busca volta a funcionar (a API real responde)
-  await page.unroute(ROTA_API);
-  await pesquisar(page, 'frações equivalentes');
-  await expect(page.getByRole('status')).toHaveText('3 materiais validados.');
-  expect(violacoes).toEqual([]);
-  expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
-});
-
 // Cor e luminância relativa (WCAG) a partir de "rgb(r, g, b)" / "rgba(r, g, b, a)" calculados pelo navegador.
 const rgb = (css: string): [number, number, number] => {
   const m = css.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number);
@@ -335,7 +313,9 @@ const contraste = (a: [number, number, number], b: [number, number, number]) => 
   return (x! + 0.05) / (y! + 0.05);
 };
 
-test('botão "Pesquisar" bloqueado pelo limite (5.36): cor de fundo e de texto próprias, sem depender de opacidade, nos três temas e em 320 px', async ({ page }) => {
+// Cada teste do assistente faz um login e a API limita 20 logins por IP a cada 15 minutos (por processo): por isso a verificação do estilo do
+// botão bloqueado (5.36, item 3) fica NESTE teste, que já passa pelo limite, e não em um teste novo com mais um login.
+test('limite (simulado): mensagem com a espera, botão bloqueado com cor própria (sem depender de opacidade) até lá, foco na mensagem e liberação depois', async ({ page }) => {
   const erros = monitorarConsole(page);
   await irParaAssistente(page);
   const botao = page.getByRole('button', { name: 'Pesquisar', exact: true });
@@ -349,13 +329,16 @@ test('botão "Pesquisar" bloqueado pelo limite (5.36): cor de fundo e de texto p
     habilitado.set(valor, await estilo());
   }
   await definirTema(page, 'Claro');
-  // Limite simulado de 60 s: o botão fica bloqueado (aria-disabled) durante toda a medição.
   await page.route(ROTA_API, (r) =>
-    r.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '60' },
-      body: JSON.stringify({ success: false, code: 'RATE_LIMITED', message: 'Limite.', janela: 'minuto', retryAfter: 60 }) }));
+    r.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '30' },
+      body: JSON.stringify({ success: false, code: 'RATE_LIMITED', message: 'Limite.', janela: 'minuto', retryAfter: 30 }) }));
   await pesquisar(page, 'frações equivalentes');
-  await expect(page.getByRole('alert')).toContainText('Tente de novo em 60 segundos.');
+  const alerta = page.getByRole('alert');
+  await expect(alerta).toHaveText('Você chegou ao limite de buscas por minuto. Tente de novo em 30 segundos.');
+  await expect(alerta).toBeFocused();
+  await expect(botao).toBeDisabled();
   await expect(botao).toHaveAttribute('aria-disabled', 'true');
+  // Bloqueado: fundo, texto e borda próprios nos três temas, opacidade 1 e contraste legível.
   for (const [nome, valor] of TEMAS) {
     await definirTema(page, nome);
     await expect(page.locator('html')).toHaveAttribute('data-omnia-theme', valor);
@@ -368,9 +351,13 @@ test('botão "Pesquisar" bloqueado pelo limite (5.36): cor de fundo e de texto p
     expect(contraste(rgb(agora.texto), rgb(agora.fundo)), `${valor}: contraste do texto bloqueado`).toBeGreaterThanOrEqual(4.5);
     expect(contraste(rgb(agora.fundo), rgb(antes.fundo)), `${valor}: o fundo bloqueado se distingue do habilitado`).toBeGreaterThanOrEqual(1.15);
   }
-  const violacoes = await emTresTemas(page, 'limite-bloqueado', { largura320: true });
-  const em320 = await estilo(); // tema claro, 320 px (emTresTemas deixa o viewport em 1280): o estilo não depende da largura
-  expect(em320.opacidade).toBe('1');
+  await definirTema(page, 'Claro');
+  const violacoes = await emTresTemas(page, 'limite', { largura320: true }); // axe e capturas com o botão bloqueado
+  await expect(botao).toBeEnabled({ timeout: 45000 }); // a espera simulada é de 30 s: o botão segue bloqueado durante os três temas e os 320 px
+  // depois da espera, a busca volta a funcionar (a API real responde)
+  await page.unroute(ROTA_API);
+  await pesquisar(page, 'frações equivalentes');
+  await expect(page.getByRole('status')).toHaveText('3 materiais validados.');
   expect(violacoes).toEqual([]);
   expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
 });
