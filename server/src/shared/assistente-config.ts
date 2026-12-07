@@ -68,18 +68,26 @@ let cache: ConfiguracaoAssistente | undefined;
 // Leitura única do ambiente do processo (falha ao primeiro uso se a configuração for inválida).
 // Configuração inválida no uso (rota, serviço, script): erro PRÓPRIO e sem os valores das variáveis. Não pode ser um ZodError: o tratador de
 // erros da API responde ZodError com 400 "entrada inválida", e uma configuração errada do servidor é falha interna (500), não erro do usuário.
+// O erro carrega só os NOMES das variáveis inválidas (os caminhos do Zod, filtrados pelo formato ASSISTENTE_*), para o log do servidor dizer
+// qual variável corrigir. Nunca carrega o valor, a mensagem do Zod nem a causa original.
 export class ErroDeConfiguracaoDoAssistente extends Error {
-  constructor() {
+  constructor(public readonly variaveis: readonly string[] = []) {
     super('Configuração do assistente de pesquisa inválida.');
     this.name = 'ErroDeConfiguracaoDoAssistente';
   }
+}
+const NOME_DE_VARIAVEL = /^ASSISTENTE_[A-Z_]+$/;
+export function nomesDeVariaveisInvalidas(erro: unknown): string[] {
+  if (!(erro instanceof z.ZodError)) return [];
+  const nomes = erro.issues.map((i) => String(i.path[0] ?? '')).filter((n) => NOME_DE_VARIAVEL.test(n));
+  return [...new Set(nomes)];
 }
 export function configuracaoAssistente(): ConfiguracaoAssistente {
   if (cache) return cache;
   try {
     return (cache = lerConfiguracaoAssistente());
-  } catch {
-    throw new ErroDeConfiguracaoDoAssistente();
+  } catch (erro) {
+    throw new ErroDeConfiguracaoDoAssistente(nomesDeVariaveisInvalidas(erro));
   }
 }
 // Somente para testes: troca (ou, com undefined, limpa) a configuração em cache.

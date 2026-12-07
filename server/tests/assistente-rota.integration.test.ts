@@ -325,6 +325,31 @@ describe('rota do assistente: configuração inválida do servidor', () => {
   });
 });
 
+describe('rota do assistente: o log da configuração inválida traz só os nomes das variáveis', () => {
+  it('duas variáveis inválidas: o log lista as duas pelo NOME e nenhum log, nem a resposta, contém os valores', async () => {
+    const u = await criar('aluno');
+    const vars = { ASSISTENTE_LIMITE_POR_MINUTO: 'segredo-minuto-7391', ASSISTENTE_EXPANSAO_MAX_TERMOS: 'segredo-expansao-5528' };
+    const antes = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    const registros: unknown[][] = [];
+    for (const nivel of ['error', 'warn', 'info', 'fatal', 'debug'] as const) vi.spyOn(logger, nivel).mockImplementation(((...a: unknown[]) => { registros.push(a); }) as never);
+    Object.assign(process.env, vars);
+    try {
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+      const r = await post(u, { busca: 'frações' });
+      expect(r.status).toBe(500);
+      expect(r.body).toEqual({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
+      const com = registros.find((a) => (a[0] as { variaveis?: string[] })?.variaveis);
+      expect(com, 'o log com os nomes das variáveis').toBeTruthy();
+      expect([...(com![0] as { variaveis: string[] }).variaveis].sort()).toEqual(['ASSISTENTE_EXPANSAO_MAX_TERMOS', 'ASSISTENTE_LIMITE_POR_MINUTO']);
+      const tudo = JSON.stringify(registros) + JSON.stringify(r.body) + JSON.stringify(r.headers);
+      for (const valor of ['segredo-minuto-7391', 'segredo-expansao-5528', '7391', '5528']) expect(tudo).not.toContain(valor);
+    } finally {
+      for (const [k, v] of Object.entries(antes)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+    }
+  });
+});
+
 describe('rota do assistente: isolamento entre usuários', () => {
   it('o limite e a auditoria são por usuário: esgotar o limite de um não afeta o outro', async () => {
     ligar({ limitePorMinuto: 1, limitePorDia: 1000 });

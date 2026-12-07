@@ -1,10 +1,12 @@
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from '../src/shared/validation.js';
 import {
   configuracaoAssistente,
   ErroDeConfiguracaoDoAssistente,
   lerConfiguracaoAssistente,
+  nomesDeVariaveisInvalidas,
   PADROES_ASSISTENTE,
   substituirConfiguracaoAssistenteParaTeste,
 } from '../src/shared/assistente-config.js';
@@ -187,5 +189,51 @@ describe('configuracaoAssistente(): configuração inválida no uso', () => {
         for (const [k, v] of [['ASSISTENTE_LIMITE_POR_MINUTO', antes[0]], ['ASSISTENTE_LIMITE_POR_DIA', antes[1]]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       }
     }
+  });
+});
+
+describe('configuracaoAssistente(): o erro leva só os NOMES das variáveis inválidas', () => {
+  afterEach(() => substituirConfiguracaoAssistenteParaTeste(undefined));
+  const comAmbiente = (vars: Record<string, string>, fn: () => void) => {
+    const antes = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, vars);
+    try {
+      substituirConfiguracaoAssistenteParaTeste(undefined);
+      fn();
+    } finally {
+      for (const [k, v] of Object.entries(antes)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  };
+  const capturar = (): ErroDeConfiguracaoDoAssistente => {
+    try { configuracaoAssistente(); } catch (e) { return e as ErroDeConfiguracaoDoAssistente; }
+    throw new Error('a configuração deveria ter falhado');
+  };
+
+  it('três variáveis inválidas: o erro lista as três pelo nome e não contém nenhum dos valores (mensagem, JSON, stack, causa)', () => {
+    comAmbiente(
+      { ASSISTENTE_ATIVO: 'talvez-valor-um', ASSISTENTE_LIMITE_POR_MINUTO: 'valor-secreto-dois', ASSISTENTE_EXPANSAO_MAX_TERMOS: '9999999-valor-tres' },
+      () => {
+        const erro = capturar();
+        expect([...erro.variaveis].sort()).toEqual(['ASSISTENTE_ATIVO', 'ASSISTENTE_EXPANSAO_MAX_TERMOS', 'ASSISTENTE_LIMITE_POR_MINUTO']);
+        const tudo = [erro.message, JSON.stringify(erro), String(erro.stack), JSON.stringify(Object.getOwnPropertyNames(erro))].join(' | ');
+        for (const valor of ['talvez-valor-um', 'valor-secreto-dois', '9999999-valor-tres', 'valor-tres']) expect(tudo).not.toContain(valor);
+        expect((erro as { cause?: unknown }).cause).toBeUndefined();
+      },
+    );
+  });
+
+  it('minuto acima do dia: aponta ASSISTENTE_LIMITE_POR_MINUTO (o caminho da regra cruzada), sem os números', () => {
+    comAmbiente({ ASSISTENTE_LIMITE_POR_MINUTO: '55', ASSISTENTE_LIMITE_POR_DIA: '11' }, () => {
+      const erro = capturar();
+      expect(erro.variaveis).toEqual(['ASSISTENTE_LIMITE_POR_MINUTO']);
+      expect(JSON.stringify(erro)).not.toMatch(/55|11/);
+    });
+  });
+
+  it('só caminhos no formato ASSISTENTE_* entram na lista; erro de outro tipo ou de outro formato de nome não lista nada', () => {
+    const doZod = z.object({ OUTRA_COISA: z.string(), ASSISTENTE_X: z.string() }).safeParse({ OUTRA_COISA: 1, ASSISTENTE_X: 2 }).error;
+    expect(nomesDeVariaveisInvalidas(doZod)).toEqual(['ASSISTENTE_X']);
+    expect(nomesDeVariaveisInvalidas(new Error('qualquer'))).toEqual([]);
+    expect(nomesDeVariaveisInvalidas(null)).toEqual([]);
   });
 });

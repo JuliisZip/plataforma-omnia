@@ -2,6 +2,7 @@ import type { ErrorRequestHandler } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from './validation.js';
 import { logger } from './logger.js';
+import { ErroDeConfiguracaoDoAssistente } from './assistente-config.js';
 import { sqlstateDe, traduzirErroBanco, type TraducaoErroBanco } from './erros-banco.js';
 
 // Erros esperados do domínio carregam status e código públicos controlados.
@@ -31,6 +32,10 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(409).json({ success: false, code: 'CONFLICT', message: 'Registro já existente.' });
   } else if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
     res.status(error.type === 'entity.too.large' ? 413 : 400).json({ success: false, code: 'INVALID_BODY', message: 'Corpo da requisição inválido.' });
+  // Configuração do assistente inválida: falha interna (500 genérico para o cliente). O log traz só os NOMES das variáveis a corrigir.
+  } else if (error instanceof ErroDeConfiguracaoDoAssistente) {
+    logger.error({ variaveis: error.variaveis }, 'Configuração do assistente de pesquisa inválida (variáveis ASSISTENTE_*)');
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
   } else {
     logger.error('Falha interna na requisição');
     res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
