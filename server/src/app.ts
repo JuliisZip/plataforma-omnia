@@ -19,6 +19,8 @@ import { logger } from './shared/logger.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // Só com TRUST_PROXY definida (hospedagem atrás de proxy reverso): sem ela, X-Forwarded-For é ignorado.
+  if (env.TRUST_PROXY !== undefined) app.set('trust proxy', env.TRUST_PROXY);
   // Cabeçalhos de proteção e origem permitida ao frontend no navegador.
   // CORS não substitui a autenticação das rotas.
   app.use(helmet());

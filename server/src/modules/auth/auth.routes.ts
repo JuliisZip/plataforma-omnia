@@ -25,7 +25,7 @@ export const authRouter = Router();
 // Em múltiplas instâncias, será necessário um armazenamento compartilhado.
 const limiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: 20,
+  limit: env.AUTH_LIMITE_TENTATIVAS,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: {
