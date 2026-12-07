@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { prepararAssistente } from '../../server/scripts/assistente-e2e.mjs';
+import { prepararAssistente, prepararPaginacao } from '../../server/scripts/assistente-e2e.mjs';
 import { auditarAxe } from './auditarAxe';
 import { monitorarConsole } from './consoleDoAssistente';
 
@@ -26,6 +26,7 @@ test.describe.configure({ timeout: 90_000 });
 let f: Awaited<ReturnType<typeof prepararAssistente>>;
 test.beforeAll(async () => {
   f = await prepararAssistente();
+  await prepararPaginacao(); // 21 publicações do mesmo tema ("Poliedro de cristal"): 20 na página 1 e 1 na página 2
 });
 
 async function entrar(page: Page, email: string) {
@@ -199,9 +200,14 @@ test('resultado externo: grupo próprio, aviso de que não passou pela curadoria
   await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' })).toHaveCount(0);
   await expect(page.getByText('Sem aprovação pela curadoria do Omnia.')).toBeVisible();
-  const link = page.getByRole('link', { name: /^Consultar na fonte:/ });
+  // O nome acessível do link inclui "abre em nova aba" (o texto também é visível); o link abre em outra aba sem referrer e sem window.opener.
+  const link = page.getByRole('link', { name: /^Consultar na fonte: .*\(abre em nova aba\)$/ });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
-  await expect(link).toHaveAttribute('rel', /noreferrer/);
+  const rel = ((await link.getAttribute('rel')) ?? '').split(/\s+/);
+  expect(rel).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+  await expect(link).toContainText('(abre em nova aba)');
   await page.getByRole('button', { name: 'Ir para os resultados' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toBeFocused();
   const violacoes = await emTresTemas(page, 'externo');
@@ -360,9 +366,147 @@ test('leitura ampliada: fonte "muito grande" e espaçamento de texto ampliado em
     await capturar(page, 'leitura-ampliada', valor + '_320');
     await estilo.evaluate((el) => el.remove());
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Movimento reduzido NÃO é coberto por este spec (a tela não cria animação nem rolagem suave própria; não há teste que prove isso).
   expect(violacoes).toEqual([]);
   expect(erros).toEqual([]);
+});
+
+// Resposta simulada só para a paginação de referências externas: o catálogo externo real tem 3 entradas, pouco para formar uma segunda página.
+function respostaExterna(pagina: number) {
+  const quantas = pagina === 1 ? 20 : 1;
+  const externos = Array.from({ length: quantas }, (_, i) => {
+    const n = (pagina - 1) * 20 + i + 1;
+    return { titulo: `Referência externa sintética ${String(n).padStart(2, '0')}`, autor: 'Autoria fictícia', fonte: 'Fonte fictícia', url: `https://exemplo.invalid/ref-${n}`, descricao: 'Descrição sintética.', condicoes: 'Condições sintéticas.' };
+  });
+  const janela = { limite: 100, restante: 90, reiniciaEmSegundos: 30 };
+  return {
+    estado: 'externo', internos: [], externos,
+    assistente: {
+      textoUsado: 'tema sintético', filtrosInferidos: { disciplina: null, nivel: null }, filtrosRelaxados: false, termosNaoEncontrados: [],
+      dadosPessoais: { recusa: null, avisoNomeProvavel: false }, sinonimos: { versao: null, termosAcrescentados: 0, truncado: false }, limite: { minuto: janela, dia: janela },
+    },
+  };
+}
+
+test('paginação com 21 publicações (API real): "Próxima página" e "Página anterior", resultados mantidos na espera, foco no grupo e anúncio da região viva', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page, f.aluno.email);
+  const paginas: number[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/assistente/pesquisa') && r.method() === 'POST') paginas.push(JSON.parse(r.postData() ?? '{}').pagina); });
+  await page.route(ROTA_API, async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); }); // espera visível; a resposta é a real
+  const status = page.getByRole('status');
+  const artigos = page.locator('article h3');
+  const grupo = page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' });
+  const comoEntendi = page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' });
+  const nav = page.getByRole('navigation', { name: 'Páginas de resultados' });
+  const proxima = nav.getByRole('button', { name: 'Próxima página' });
+  const anterior = nav.getByRole('button', { name: 'Página anterior' });
+
+  await pesquisar(page, 'poliedro de cristal');
+  await expect(status).toHaveText('Pesquisando…');
+  await expect(status).toHaveText('20 materiais validados.');
+  await expect(artigos).toHaveCount(20);
+  const pagina1 = await artigos.allTextContents();
+  expect(new Set(pagina1).size).toBe(20);
+  await expect(anterior).toBeDisabled();
+  await expect(proxima).toBeEnabled();
+
+  // Próxima página, por teclado: durante a espera os resultados e a faixa "Como entendi" continuam na tela, os botões ficam inativos e a região viva diz "Pesquisando…".
+  await proxima.focus();
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('Pesquisando…');
+  await expect(artigos).toHaveCount(20);
+  await expect(comoEntendi).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(1);
+  await expect(proxima).toHaveAttribute('aria-disabled', 'true');
+  await expect(anterior).toHaveAttribute('aria-disabled', 'true');
+  await expect(status).toHaveText('1 material validado.');
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(grupo).toBeFocused(); // o foco vai ao início do grupo de resultados da nova página
+  await expect(artigos).toHaveCount(1);
+  const pagina2 = await artigos.allTextContents();
+  expect(pagina1).not.toContain(pagina2[0]);
+  expect(new Set([...pagina1, ...pagina2]).size).toBe(21); // as duas páginas juntas têm as 21 publicações, sem repetição
+  await expect(proxima).toBeDisabled();
+  await expect(anterior).toBeEnabled();
+  const violacoes = await emTresTemas(page, 'paginacao-pagina-2');
+
+  // Página anterior, com o mouse.
+  await anterior.click();
+  await expect(status).toHaveText('Pesquisando…');
+  await expect(status).toHaveText('20 materiais validados.');
+  await expect(grupo).toBeFocused();
+  expect((await artigos.allTextContents()).sort()).toEqual([...pagina1].sort());
+  await expect(anterior).toBeDisabled();
+  await expect(proxima).toBeEnabled();
+  expect(paginas).toEqual([1, 2, 1]);
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('paginação de referências externas (API SIMULADA: o catálogo real tem 3 entradas): páginas, foco no grupo e anúncio', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await page.route(ROTA_API, (r) => {
+    const { pagina } = JSON.parse(r.request().postData() ?? '{}') as { pagina: number };
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(respostaExterna(pagina)) });
+  });
+  const status = page.getByRole('status');
+  const grupo = page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' });
+  const nav = page.getByRole('navigation', { name: 'Páginas de resultados' });
+  await pesquisar(page, 'tema sintético');
+  await expect(status).toHaveText('20 referências externas.');
+  await expect(page.locator('article h3')).toHaveCount(20);
+  await expect(nav.getByRole('button', { name: 'Página anterior' })).toBeDisabled();
+  await nav.getByRole('button', { name: 'Próxima página' }).click();
+  await expect(status).toHaveText('1 referência externa.');
+  await expect(grupo).toBeFocused();
+  await expect(page.locator('article h3')).toHaveText(['Referência externa sintética 21']);
+  await expect(nav.getByRole('button', { name: 'Próxima página' })).toBeDisabled();
+  await nav.getByRole('button', { name: 'Página anterior' }).click();
+  await expect(status).toHaveText('20 referências externas.');
+  await expect(grupo).toBeFocused();
+  const violacoes = await emTresTemas(page, 'paginacao-externa');
+  expect(violacoes).toEqual([]);
+  expect(erros).toEqual([]);
+});
+
+test('nova busca mantém "Como entendi" e os resultados anteriores até a resposta chegar (região viva: "Pesquisando…")', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  await irParaAssistente(page);
+  await pesquisar(page, 'frações equivalentes do 6º ano de matemática');
+  const status = page.getByRole('status');
+  await expect(status).toHaveText('3 materiais validados.');
+  const chipNivel = page.getByRole('button', { name: 'Remover filtro de nível: 6º ano' });
+  await page.route(ROTA_API, async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue(); });
+  // Remover um chip: o chip e os resultados anteriores continuam na tela (chip inativo, com o foco nele) até a resposta; depois o foco vai à faixa.
+  await chipNivel.focus();
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('Pesquisando…');
+  await expect(chipNivel).toBeVisible();
+  await expect(chipNivel).toHaveAttribute('aria-disabled', 'true');
+  await expect(chipNivel).toBeFocused();
+  await expect(page.locator('article h3')).toHaveCount(3);
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toBeVisible();
+  await expect(status).toHaveText('3 materiais validados.');
+  await expect(chipNivel).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Como entendi sua busca' })).toBeFocused();
+  // Nova consulta: o texto e os resultados da anterior ficam até a resposta da nova, que então os substitui.
+  await pesquisar(page, 'poemas rimados');
+  await expect(status).toHaveText('Pesquisando…');
+  await expect(page.getByText('Texto usado na busca:')).toContainText('frações equivalentes');
+  await expect(page.getByRole('heading', { level: 3, name: 'Frações equivalentes na reta' })).toBeVisible();
+  await expect(status).toHaveText('1 material validado.');
+  await expect(page.getByRole('heading', { level: 3, name: 'Leitura de poemas rimados' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Frações equivalentes na reta' })).toHaveCount(0);
+  await expect(page.getByText('Texto usado na busca:')).toContainText('poemas rimados');
+  // Erro na nova busca: os resultados antigos saem (como antes) e a mensagem de erro assume.
+  await page.unroute(ROTA_API);
+  await page.route(ROTA_API, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' }) }));
+  await pesquisar(page, 'frações equivalentes');
+  await expect(page.getByRole('alert')).toContainText('Não foi possível pesquisar agora.');
+  await expect(page.locator('article')).toHaveCount(0);
+  expect(erros.filter((e) => !RECURSO_COM_ERRO_HTTP.test(e))).toEqual([]);
 });
 
 test('nada da consulta fica no navegador: nem na URL, nem em localStorage ou sessionStorage, nem no cookie', async ({ page }) => {

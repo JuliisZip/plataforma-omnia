@@ -67,3 +67,34 @@ export async function prepararAssistente() {
     await db.$disconnect();
   }
 }
+
+// Fixture SINTÉTICA de paginação (ajuste 5.34): 21 publicações com o mesmo tema ("Poliedro de cristal"), de modo que a busca devolve 20 fichas
+// na página 1 e 1 na página 2. Usa a escola e o vínculo publicador criados por prepararAssistente() (chame-a antes). Idempotente: completa até 21
+// as publicações cujo título começa por "Poliedro de cristal" (o spec pode preparar os dados mais de uma vez no mesmo banco). Mesma exigência de
+// banco descartável. Devolve o total existente depois da chamada.
+export const TITULO_PAGINACAO = 'Poliedro de cristal';
+export const TOTAL_PAGINACAO = 21;
+export async function prepararPaginacao() {
+  const url = new URL(process.env.DATABASE_URL);
+  if (process.env.NODE_ENV !== 'test' || !['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.endsWith('_test'))
+    throw Error('Requer PostgreSQL local descartável');
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
+  try {
+    return await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+      const [base] = await tx.$queryRaw`SELECT escola_origem AS escola, vinculo_publicador AS vinculo FROM biblioteca_publicacoes WHERE titulo = 'Frações equivalentes na reta' LIMIT 1`;
+      if (!base) throw Error('Chame prepararAssistente() antes de prepararPaginacao()');
+      const [{ n }] = await tx.$queryRaw`SELECT count(*)::int AS n FROM biblioteca_publicacoes WHERE titulo LIKE ${TITULO_PAGINACAO + '%'}`;
+      for (let i = n + 1; i <= TOTAL_PAGINACAO; i++) {
+        const titulo = `${TITULO_PAGINACAO} ${String(i).padStart(2, '0')}`;
+        await tx.$executeRaw`
+          INSERT INTO biblioteca_publicacoes (id,escola_origem,versao_origem,vinculo_publicador,chave_operacao,versao_numero,credito,origem_publica,termos_versao,termos_aceitos,permite_copia_adaptacao,titulo,descricao,disciplina,nivel,objetivos,instrucoes)
+          VALUES (gen_random_uuid(),${base.escola}::uuid,gen_random_uuid(),${base.vinculo}::uuid,gen_random_uuid(),1,'Docente fictício','Escola fictícia do assistente','1','Autorizo a leitura gratuita desta versão por professores e alunos do Omnia.',false,
+                  ${titulo},'Material sintético sobre poliedro de cristal para o ensaio de paginação.','Ciências','8º ano',ARRAY['Observar o poliedro'],ARRAY['Leia o material','Responda às perguntas'])`;
+      }
+      return TOTAL_PAGINACAO > n ? TOTAL_PAGINACAO : n;
+    });
+  } finally {
+    await db.$disconnect();
+  }
+}
