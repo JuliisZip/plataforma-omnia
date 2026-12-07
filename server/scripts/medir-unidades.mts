@@ -33,9 +33,11 @@ const { db } = await import('../src/shared/database.ts');
 const { pesquisar } = await import('../src/modules/biblioteca/pesquisa.ts');
 const { pesquisarPorUnidades } = await import('../src/modules/assistente/pesquisa-unidades.ts');
 const { carregarVersao, publicarVersao, validarArquivoSinonimos } = await import('../src/modules/assistente/sinonimos.ts');
+const { pesquisarComAssistente } = await import('../src/modules/assistente/assistente.service.ts');
+const { substituirConfiguracaoAssistenteParaTeste } = await import('../src/shared/assistente-config.ts');
 
 const uuid = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const ESCOLA = uuid(901), PROFESSOR = uuid(902), VINCULO = uuid(903), ADMIN = uuid(904);
+const ESCOLA = uuid(901), PROFESSOR = uuid(902), VINCULO = uuid(903), ADMIN = uuid(904), USUARIO_HTTP = uuid(905);
 const EMAIL_ADMIN = 'medicao-unidades-admin@example.test';
 const campos = Prisma.sql`p.id, p.titulo, p.descricao, p.disciplina, p.nivel, p.objetivos, p.instrucoes,
   p.credito, p.origem_publica, p.versao_numero, p.termos_aceitos, p.permite_copia_adaptacao`;
@@ -47,11 +49,15 @@ const ids: { versoes: number[] } = { versoes: [] };
 async function limpar() {
   await db.$transaction(async (tx: typeof db) => {
     await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+    const meus = [PROFESSOR, ADMIN, USUARIO_HTTP];
+    await tx.$executeRaw`DELETE FROM public.assistente_auditoria WHERE usuario_id = ANY(${meus}::uuid[])`;
+    await tx.$executeRaw`DELETE FROM public.assistente_uso WHERE usuario_id = ANY(${meus}::uuid[])`;
+    await tx.$executeRaw`DELETE FROM sessoes WHERE usuario_id = ANY(${meus}::uuid[])`;
     await tx.$executeRaw`DELETE FROM public.assistente_sinonimo_termos WHERE versao_id IN (SELECT id FROM public.assistente_sinonimo_versoes WHERE numero = ANY(${ids.versoes}::int[]))`;
     await tx.$executeRaw`DELETE FROM public.assistente_sinonimo_versoes WHERE numero = ANY(${ids.versoes}::int[])`;
     await tx.$executeRaw`DELETE FROM biblioteca_publicacoes WHERE escola_origem = ${ESCOLA}::uuid`;
     await tx.$executeRaw`DELETE FROM vinculos_institucionais WHERE instituicao_id = ${ESCOLA}::uuid`;
-    await tx.$executeRaw`DELETE FROM usuarios WHERE id = ANY(${[PROFESSOR, ADMIN]}::uuid[])`;
+    await tx.$executeRaw`DELETE FROM usuarios WHERE id = ANY(${meus}::uuid[])`;
     await tx.$executeRaw`DELETE FROM instituicoes WHERE id = ${ESCOLA}::uuid`;
   });
 }
@@ -143,9 +149,31 @@ try {
     resumos.push(await exec('A2) pesquisar() atual, consultas do teto (só os lexemas digitados)', consultasNoTeto, A));
     const D = await exec('D) pesquisarPorUnidades() com a versão publicada, expansão NO TETO (12 termos)', consultasNoTeto, (t) => U(t));
     resumos.push(D);
+    // E e F: o SERVIÇO do assistente inteiro (validação, filtro, limite, inferência, sinônimos, busca e termos não encontrados), sem HTTP.
+    substituirConfiguracaoAssistenteParaTeste({ ativo: true, limitePorMinuto: 1_000_000, limitePorDia: 1_000_000 });
+    const S = (t: string) => pesquisarComAssistente({ usuarioId: PROFESSOR, papel: 'professor', escola: ESCOLA, busca: t }, { campos, ativo });
+    resumos.push(await exec('E) serviço do assistente inteiro, consultas sem termo de sinônimo', consultasSemSinonimo, S));
+    resumos.push(await exec('F) serviço do assistente inteiro, expansão NO TETO (inclui a consulta de termos não encontrados)', consultasNoTeto, S));
+    let ultimoDaRota: unknown = null;
+    if (process.argv.includes('--http')) {
+      // G: a ROTA HTTP inteira (supertest em processo: rota, autenticação, validação, serviço e JSON), expansão no teto.
+      const bcrypt = (await import('bcryptjs')).default;
+      const supertest = (await import('supertest')).default;
+      const { createApp } = await import('../src/app.ts');
+      const { login } = await import('../src/modules/auth/auth.service.ts');
+      const email = 'medicao-rota-http@example.test', senhaHttp = 'senha-de-medicao-' + Date.now();
+      await db.usuario.create({ data: { id: USUARIO_HTTP, nome: 'Usuário HTTP de medição', email, senhaHash: await bcrypt.hash(senhaHttp, 4), perfil: 'professor' } });
+      const token = (await login(email, senhaHttp)).token;
+      const app = createApp();
+      const H = (t: string) => supertest(app).post('/api/biblioteca/assistente/pesquisa').auth(token, { type: 'bearer' }).send({ busca: t });
+      resumos.push(await exec('G) rota HTTP inteira (supertest: autenticação, validação, serviço e JSON), expansão NO TETO', consultasNoTeto, H));
+      ultimoDaRota = (await H(consultasNoTeto[0]!)).body?.assistente?.sinonimos ?? null;
+      await new Promise((r) => setTimeout(r, 1000)); // deixa as gravações de auditoria (depois da resposta) terminarem antes da limpeza
+    }
+    substituirConfiguracaoAssistenteParaTeste(undefined);
     const amostra = await U(consultasNoTeto[0]!);
     const carga = { cpuAntesPct: cargaAntes, cpuDuranteMedicaoPct: usoDeCpu(inicio, cpu()), nucleos: os.cpus().length, memoriaLivreMB: Math.round(os.freemem() / 1048576), memoriaTotalMB: Math.round(os.totalmem() / 1048576) };
-    const saida = { publicacoes: n, repeticoes, versaoSintetica: versao, gruposDeSinonimos: 40, termosPorGrupo: 8, consultasSemSinonimoDescartadasPorAcionarGrupo: descartadas, amostraDoTeto: { unidades: amostra.unidades, sinonimos: amostra.sinonimos }, carga, resultados: resumos, criterio: { p95MaxMs: 300, p95Teto: (D as { p95: number }).p95, atendido: (D as { p95: number }).p95 < 300 } };
+    const saida = { publicacoes: n, repeticoes, versaoSintetica: versao, gruposDeSinonimos: 40, termosPorGrupo: 8, consultasSemSinonimoDescartadasPorAcionarGrupo: descartadas, sinonimosNaAmostraDaRota: ultimoDaRota, amostraDoTeto: { unidades: amostra.unidades, sinonimos: amostra.sinonimos }, carga, resultados: resumos, criterio: { p95MaxMs: 300, p95Teto: (D as { p95: number }).p95, atendido: (D as { p95: number }).p95 < 300, p95ServicoNoTeto: (resumos.find((r) => (r as { configuracao: string }).configuracao.startsWith('F)')) as { p95: number } | undefined)?.p95 ?? null, p95RotaHttpNoTeto: (resumos.find((r) => (r as { configuracao: string }).configuracao.startsWith('G)')) as { p95: number } | undefined)?.p95 ?? null } };
     const texto = JSON.stringify(saida, null, 1);
     console.log(texto);
     if (arg('--saida')) writeFileSync(arg('--saida')!, texto);

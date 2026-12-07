@@ -45,6 +45,8 @@ export interface ContextoDeBusca {
 
 export interface OpcoesDoServico {
   agora?: Date; // só para teste: instante usado nas janelas do limite (o padrão é o relógio do banco)
+  // Só para MEDIÇÃO: false desliga o contorno do filtro inferido, para comparar com e sem ele. Em produção vale sempre o padrão (ligado).
+  contornarFiltroInferido?: boolean;
 }
 
 export interface DadosDeAuditoria {
@@ -199,7 +201,7 @@ export async function pesquisarComAssistente(
     const comInferidos = { disciplina: p.disciplina ?? filtrosInferidos.disciplina ?? undefined, nivel: p.nivel ?? filtrosInferidos.nivel ?? undefined };
     let filtrosRelaxados = false;
     let r;
-    if (filtrosInferidos.disciplina === null && filtrosInferidos.nivel === null) {
+    if ((filtrosInferidos.disciplina === null && filtrosInferidos.nivel === null) || opcoes.contornarFiltroInferido === false) {
       r = await buscar(comInferidos.disciplina, comInferidos.nivel, false); // sem filtro inferido: nada muda
     } else {
       // Contorno do filtro inferido: se a busca INTERNA com o filtro deduzido devolve zero, repete-se a interna SEM os filtros inferidos
