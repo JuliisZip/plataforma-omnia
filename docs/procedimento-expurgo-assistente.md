@@ -18,7 +18,7 @@ cd server
 npm run assistente:expurgo
 ```
 
-O comando usa o mesmo ambiente da aplicação (`DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN` e as variáveis `ASSISTENTE_*`). Rode-o no servidor, por quem tem acesso ao PostgreSQL; nunca pela aplicação em execução nem por uma rota.
+O comando usa o ambiente do banco da aplicação (`DATABASE_URL` e as demais variáveis que o módulo do banco exige ao carregar, hoje `JWT_SECRET` e `CORS_ORIGIN`; veja `server/.env.example`). **Não lê as variáveis `ASSISTENTE_*`**: os prazos (180 e 7 dias) não são configuração, e uma variável do assistente inválida não impede o expurgo (a retenção de dados pessoais não pode depender dela). Rode-o no servidor, por quem tem acesso ao PostgreSQL; nunca pela aplicação em execução nem por uma rota.
 
 ## Frequência recomendada
 
@@ -46,7 +46,7 @@ Sem nada a apagar: `auditoria 0 ... uso 0 ... 2 lote(s)`.
 |---|---|---|
 | 0 | `Expurgo concluído: ...` | Nada. |
 | 1 | `Falha durante o expurgo (<tipo do erro>). ... repita o comando (é idempotente).` | A mensagem traz só o **nome do tipo** do erro, sem SQL, parâmetros nem credenciais. Confira se o PostgreSQL está acessível e repita o comando: os lotes já confirmados não são desfeitos e o restante é apagado na nova execução. Se a falha se repetir (por exemplo, `lock_timeout` por outra operação longa na tabela), rode em outro horário e avise a equipe do projeto. |
-| 2 | `Configuração inválida (variáveis de ambiente). Nada foi apagado.` | Confira as variáveis do ambiente: as do servidor (`DATABASE_URL` etc.) e as `ASSISTENTE_*` (veja `server/.env.example`). O comando não imprime o valor da variável inválida; corrija e repita. |
+| 2 | `Configuração do banco inválida (variáveis de ambiente: DATABASE_URL). Nada foi apagado.` | A mensagem lista só os **nomes** das variáveis inválidas (por exemplo `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`), nunca os valores nem a URL. Corrija essas variáveis (veja `server/.env.example`) e repita. Variáveis `ASSISTENTE_*` inválidas **não** geram este código: o expurgo roda normalmente. |
 
 ## O que o comando não faz
 

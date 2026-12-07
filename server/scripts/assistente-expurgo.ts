@@ -1,20 +1,31 @@
 // Expurgo MANUAL do assistente de pesquisa: npm run assistente:expurgo. Apaga a auditoria com mais de 180 dias e o uso com mais de 7 dias,
 // em lotes. Roda fora da aplicação, com acesso ao PostgreSQL de quem opera; não tem agendamento (docs/procedimento-expurgo-assistente.md).
 // Imprime SÓ contagens: nunca lê nem imprime o conteúdo das linhas, a URL do banco ou credenciais.
-// Código de saída: 0 concluído; 1 falha durante o expurgo (pode repetir: é idempotente); 2 configuração inválida (nada foi apagado).
+// Código de saída: 0 concluído; 1 falha durante o expurgo (pode repetir: é idempotente); 2 ambiente do banco inválido (nada foi apagado).
+//
+// O expurgo NÃO lê as variáveis ASSISTENTE_* nem chama configuracaoAssistente(): os prazos (180 e 7 dias) não são configuração, e uma variável
+// do assistente inválida não pode impedir a retenção. Só é validado o ambiente de que o módulo do banco precisa para conectar (config.ts:
+// DATABASE_URL e as demais variáveis que ele exige). Em caso de erro, imprime só os NOMES das variáveis inválidas (os caminhos do Zod),
+// nunca os valores, a mensagem do Zod nem a URL.
 let codigo = 0;
 let expurgarAssistente: typeof import('../src/modules/assistente/expurgo.js').expurgarAssistente;
 let desconectar: () => Promise<void> = async () => {};
+const NOME_DE_VARIAVEL = /^[A-Z][A-Z0-9_]*$/;
+function nomesInvalidos(erro: unknown): string[] {
+  const issues = (erro as { issues?: unknown } | null)?.issues; // um ZodError; sem depender da identidade da classe
+  if (!Array.isArray(issues)) return [];
+  const nomes = issues.map((i) => String((i as { path?: unknown[] }).path?.[0] ?? '')).filter((n) => NOME_DE_VARIAVEL.test(n));
+  return [...new Set(nomes)];
+}
 try {
-  // A configuração é validada ANTES de abrir o banco: o ambiente da aplicação (config.ts) e as variáveis ASSISTENTE_*.
-  const { configuracaoAssistente } = await import('../src/shared/assistente-config.js');
-  configuracaoAssistente();
+  // O módulo do banco carrega config.ts, que valida o ambiente ANTES de abrir qualquer conexão.
   ({ expurgarAssistente } = await import('../src/modules/assistente/expurgo.js'));
   const { db } = await import('../src/shared/database.js');
   desconectar = () => db.$disconnect();
-} catch {
-  // Nada da exceção é impresso: a mensagem poderia trazer o nome de uma variável com o valor inválido.
-  console.error('Configuração inválida (variáveis de ambiente). Nada foi apagado.');
+} catch (erro) {
+  // Nada da exceção é impresso além dos nomes: a mensagem poderia trazer o valor inválido.
+  const nomes = nomesInvalidos(erro);
+  console.error(`Configuração do banco inválida (variáveis de ambiente${nomes.length ? ': ' + nomes.join(', ') : ''}). Nada foi apagado.`);
   codigo = 2;
 }
 if (codigo === 0) {

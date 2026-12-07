@@ -146,21 +146,44 @@ describe('script npm run assistente:expurgo', () => {
     for (const segredo of [senha, process.env.JWT_SECRET!, process.env.DATABASE_URL!, u]) for (const saida of [r.stdout, r.stderr]) if (segredo) expect(saida).not.toContain(segredo);
   });
 
-  it('com configuração inválida sai com código diferente de 0 (2), não apaga nada e não imprime o valor da variável', async () => {
+  it('com variável ASSISTENTE_* inválida o expurgo CONTINUA (código 0) e apaga o que é antigo: o script não lê a configuração do assistente (5.36, item 1)', async () => {
+    const u = await usuario();
+    await auditoria(u, 190, 2); await uso(u, 12, 3);
+    const invalido = 'valor-invalido-xyz';
+    const variaveis = ['ASSISTENTE_LIMITE_POR_MINUTO', 'ASSISTENTE_ATIVO', 'ASSISTENTE_EXPANSAO_MAX_TERMOS'];
+    // Todas inválidas ao mesmo tempo, na mesma execução.
+    const r = rodar({ ...process.env, ...Object.fromEntries(variaveis.map((v) => [v, invalido])) });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.trim()).toMatch(/^Expurgo concluído: auditoria 2 linha\(s\) apagada\(s\); uso 3 linha\(s\) apagada\(s\); \d+ lote\(s\)\.$/);
+    expect(r.stdout + r.stderr).not.toContain(invalido);
+    expect((await contagens([u])).auditoria.antiga).toBe(0);
+    expect((await contagens([u])).uso.antiga).toBe(0);
+  });
+
+  it('com o ambiente do banco inválido sai com 2, imprime só os NOMES das variáveis, não apaga nada e não imprime valor nem URL', async () => {
     const u = await usuario();
     await auditoria(u, 190, 2);
-    const invalido = 'valor-invalido-xyz';
-    for (const variavel of ['ASSISTENTE_LIMITE_POR_MINUTO', 'ASSISTENTE_ATIVO', 'ASSISTENTE_EXPANSAO_MAX_TERMOS']) {
-      const r = rodar({ ...process.env, [variavel]: invalido });
-      expect(r.status, variavel).toBe(2);
-      expect(r.stderr).toMatch(/Configuração inválida/);
-      expect(r.stdout + r.stderr).not.toContain(invalido);
-      expect(r.stdout.trim()).toBe('');
+    const url = process.env.DATABASE_URL!;
+    const senha = decodeURIComponent(new URL(url).password);
+    const casos: [string, NodeJS.ProcessEnv, string[]][] = [
+      ['DATABASE_URL vazia', { ...process.env, DATABASE_URL: '' }, ['DATABASE_URL']],
+      ['DATABASE_URL que não é URL', { ...process.env, DATABASE_URL: 'segredo-que-nao-e-url-xyz' }, ['DATABASE_URL']],
+      ['JWT_SECRET curto', { ...process.env, JWT_SECRET: 'curto-xyz' }, ['JWT_SECRET']],
+    ];
+    for (const [rotulo, ambiente, nomes] of casos) {
+      const r = rodar(ambiente);
+      expect(r.status, rotulo).toBe(2);
+      expect(r.stdout.trim(), rotulo).toBe('');
+      expect(r.stderr, rotulo).toMatch(/^Configuração do banco inválida \(variáveis de ambiente: [A-Z_, ]+\)\. Nada foi apagado\.\s*$/);
+      for (const nome of nomes) expect(r.stderr, rotulo).toContain(nome);
+      for (const valor of ['segredo-que-nao-e-url-xyz', 'curto-xyz', 'postgresql://', senha]) if (valor) expect(r.stdout + r.stderr, rotulo).not.toContain(valor);
     }
+    // Ambiente do banco inválido E variável do assistente inválida: só a do ambiente do banco é citada (a do assistente nem é lida).
+    const mista = rodar({ ...process.env, DATABASE_URL: '', ASSISTENTE_ATIVO: 'valor-invalido-xyz' });
+    expect(mista.status).toBe(2);
+    expect(mista.stderr).toContain('DATABASE_URL');
+    expect(mista.stderr).not.toContain('ASSISTENTE_');
     expect((await contagens([u])).auditoria.antiga).toBe(2); // nada foi apagado
-    const semBanco = rodar({ ...process.env, DATABASE_URL: '' });
-    expect(semBanco.status).toBe(2);
-    expect(semBanco.stdout + semBanco.stderr).not.toContain('postgresql://');
     await expurgarAssistente();
   });
 });
