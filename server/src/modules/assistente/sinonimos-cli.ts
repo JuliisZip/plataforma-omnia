@@ -1,6 +1,6 @@
 import {
   arquivarVersao, carregarVersao, copiarVersao, ErroSinonimos, listarVersoes, publicarVersao, validarArquivoSinonimos,
-  type ArquivoValidado,
+  type ArquivoValidado, type AvisoDoArquivo,
 } from './sinonimos.js';
 
 // Comandos do script de operador `npm run assistente:sinonimos -- <comando>` (plano seção 6). A casca (scripts/assistente-sinonimos.ts)
@@ -26,6 +26,8 @@ export interface ResultadoDoComando {
 
 const TAMANHO_MAXIMO_DO_ARQUIVO = 5 * 1024 * 1024;
 const data = (d: Date | null): string => (d ? d.toISOString() : '-');
+// Avisos NÃO bloqueantes (o código de saída não muda): termos com o mesmo radical, que o reconhecimento da busca trata como o mesmo termo.
+const linhasDeAviso = (avisos: AvisoDoArquivo[]): string[] => avisos.map((a) => `Aviso (não bloqueia): ${a.mensagem}.`);
 const uso = (primeira: string): ResultadoDoComando => ({ codigo: 2, linhas: [primeira, ...USO] });
 
 function numeroDaVersao(valor: string | undefined): number | null {
@@ -39,7 +41,7 @@ function opcaoCriadaPor(args: string[]): { email: string | null; restantes: stri
   return { email: email && !email.startsWith('--') ? email : null, restantes: args.filter((_, j) => j !== i && j !== i + 1) };
 }
 
-async function lerArquivoValidado(caminho: string, lerArquivo: (caminho: string) => Promise<string>): Promise<{ arquivo: ArquivoValidado } | { resultado: ResultadoDoComando }> {
+async function lerArquivoValidado(caminho: string, lerArquivo: (caminho: string) => Promise<string>): Promise<{ arquivo: ArquivoValidado; avisos: AvisoDoArquivo[] } | { resultado: ResultadoDoComando }> {
   let texto: string;
   try {
     texto = await lerArquivo(caminho);
@@ -54,7 +56,7 @@ async function lerArquivoValidado(caminho: string, lerArquivo: (caminho: string)
     return { resultado: { codigo: 1, linhas: ['O arquivo não é um JSON válido.'] } };
   }
   const r = await validarArquivoSinonimos(json);
-  if (r.ok) return { arquivo: r.arquivo };
+  if (r.ok) return { arquivo: r.arquivo, avisos: r.avisos };
   const mostrados = r.problemas.slice(0, 50).map((p) => (p.grupo === null ? `- ${p.mensagem}` : `- grupo ${p.grupo}: ${p.mensagem}`));
   const resto = r.problemas.length - mostrados.length;
   return { resultado: { codigo: 1, linhas: [`Arquivo inválido (${r.problemas.length} problema(s)):`, ...mostrados, ...(resto > 0 ? [`... e mais ${resto}.`] : [])] } };
@@ -68,7 +70,7 @@ export async function executarComandoSinonimos(args: string[], lerArquivo: (cami
         if (resto.length !== 1) return uso('validar precisa de exatamente um arquivo.');
         const l = await lerArquivoValidado(resto[0]!, lerArquivo);
         if ('resultado' in l) return l.resultado;
-        return { codigo: 0, linhas: [`Arquivo válido: ${l.arquivo.grupos.length} grupo(s), ${l.arquivo.totalTermos} termo(s). Nada foi gravado.`] };
+        return { codigo: 0, linhas: [`Arquivo válido: ${l.arquivo.grupos.length} grupo(s), ${l.arquivo.totalTermos} termo(s). Nada foi gravado.`, ...linhasDeAviso(l.avisos)] };
       }
       case 'carregar': {
         const { email, restantes } = opcaoCriadaPor(resto);
@@ -76,7 +78,7 @@ export async function executarComandoSinonimos(args: string[], lerArquivo: (cami
         const l = await lerArquivoValidado(restantes[0]!, lerArquivo);
         if ('resultado' in l) return l.resultado;
         const r = await carregarVersao(l.arquivo, email);
-        return { codigo: 0, linhas: [`Versão ${r.numero} criada em rascunho: ${r.grupos} grupo(s), ${r.termos} termo(s).`] };
+        return { codigo: 0, linhas: [`Versão ${r.numero} criada em rascunho: ${r.grupos} grupo(s), ${r.termos} termo(s).`, ...linhasDeAviso(l.avisos)] };
       }
       case 'listar': {
         if (resto.length) return uso('listar não recebe argumentos.');

@@ -40,7 +40,7 @@ export interface ArquivoValidado {
   totalTermos: number;
 }
 
-export type ResultadoValidacao = { ok: true; arquivo: ArquivoValidado } | { ok: false; problemas: ProblemaDoArquivo[] };
+export type ResultadoValidacao = { ok: true; arquivo: ArquivoValidado; avisos: AvisoDoArquivo[] } | { ok: false; problemas: ProblemaDoArquivo[] };
 
 type Cliente = Pick<typeof db, '$queryRaw' | '$executeRaw'>;
 
@@ -110,7 +110,40 @@ export async function validarArquivoSinonimos(
     grupos.push(normalizados);
   });
   if (problemas.length) return { ok: false, problemas };
-  return { ok: true, arquivo: { grupos, totalTermos: total } };
+  return { ok: true, arquivo: { grupos, totalTermos: total }, avisos: await avisosDoArquivo(cliente, grupos) };
+}
+
+// AVISOS do arquivo (não bloqueiam): termos que o reconhecimento por radical trata como o MESMO termo digitado. Dois termos com a mesma chave
+// de radical (por exemplo, "fração" e "frações") em grupos diferentes fazem uma consulta acionar os dois grupos; no mesmo grupo, um deles é
+// redundante. A chave é a da busca (chave-radical.ts), calculada pelo banco. Os textos são os termos do arquivo do operador, nunca consulta.
+export interface AvisoDoArquivo {
+  tipo: 'entre_grupos' | 'mesmo_grupo';
+  itens: { termo: string; grupo: number }[]; // termos normalizados e o número do grupo (a partir de 1)
+  mensagem: string;
+}
+
+async function avisosDoArquivo(cliente: Cliente, grupos: string[][]): Promise<AvisoDoArquivo[]> {
+  const itens = grupos.flatMap((g, i) => g.map((termo) => ({ termo, grupo: i + 1 })));
+  if (!itens.length) return [];
+  const linhas = await cliente.$queryRaw<{ chave: string }[]>`
+    SELECT CASE WHEN numnode(x.tq) > 0 THEN ${dobrarLexemas(Prisma.sql`x.tq`)} ELSE '' END AS chave
+      FROM unnest(${itens.map((i) => i.termo)}::text[]) WITH ORDINALITY AS u(t, ord)
+      CROSS JOIN LATERAL (SELECT ${tsqueryDoTexto(Prisma.sql`u.t`)} AS tq) x
+     ORDER BY u.ord`;
+  const porChave = new Map<string, { termo: string; grupo: number }[]>();
+  linhas.forEach((l, i) => { if (l.chave) (porChave.get(l.chave) ?? porChave.set(l.chave, []).get(l.chave)!).push(itens[i]!); });
+  const avisos: AvisoDoArquivo[] = [];
+  const lista = (v: { termo: string; grupo: number }[]) => v.map((x) => `"${x.termo}" (grupo ${x.grupo})`).join(', ');
+  for (const v of porChave.values()) {
+    if (v.length < 2) continue;
+    if (new Set(v.map((x) => x.grupo)).size > 1)
+      avisos.push({ tipo: 'entre_grupos', itens: v, mensagem: `termos de GRUPOS diferentes têm o mesmo radical e acionam os dois grupos juntos: ${lista(v)}` });
+    for (const g of new Set(v.map((x) => x.grupo))) {
+      const doGrupo = v.filter((x) => x.grupo === g);
+      if (doGrupo.length > 1) avisos.push({ tipo: 'mesmo_grupo', itens: doGrupo, mensagem: `termos do MESMO grupo têm o mesmo radical (um deles é redundante): ${lista(doGrupo)}` });
+    }
+  }
+  return avisos;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -131,9 +164,10 @@ type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 // Serializa as operações de escrita sobre as versões (carregar, copiar, publicar, arquivar). Leituras da busca não são bloqueadas.
 const travarVersoes = (tx: Tx) => tx.$executeRaw`LOCK TABLE public.assistente_sinonimo_versoes IN SHARE ROW EXCLUSIVE MODE`;
 
+// O login normaliza o e-mail com trim e minúsculas (auth.routes.ts), e os e-mails são gravados assim: --criada-por faz o mesmo.
 async function idDoOperador(tx: Tx, email: string): Promise<string> {
   const achados = await tx.$queryRaw<{ id: string; perfil: string; ativo: boolean }[]>`
-    SELECT id, perfil::text AS perfil, ativo FROM public.usuarios WHERE email = ${email.trim()}`;
+    SELECT id, perfil::text AS perfil, ativo FROM public.usuarios WHERE email = ${email.trim().toLowerCase()}`;
   const u = achados[0];
   if (!u) throw new ErroSinonimos('Não existe usuário com o e-mail informado em --criada-por.');
   if (u.perfil !== 'admin' || !u.ativo) throw new ErroSinonimos('O e-mail informado em --criada-por precisa ser de um administrador ativo.');
@@ -255,11 +289,29 @@ const cachePorVersao = new Map<string, SinonimosPublicados>();
 const CACHE_MAXIMO = 8;
 export const limparCacheDeSinonimosParaTeste = (): void => cachePorVersao.clear();
 
+// Carga em andamento por id da versão: várias buscas simultâneas na primeira vez esperam a MESMA carga (uma só instrução). Se a carga falhar,
+// nada é guardado (nem a promessa, nem resultado) e a próxima busca tenta de novo.
+const cargaEmAndamento = new Map<string, Promise<SinonimosPublicados>>();
+
 // Carrega (ou devolve do cache) os termos de uma versão com as chaves de radical. Uma instrução, só na primeira vez de cada versão;
 // o cálculo das chaves (phraseto_tsquery de cada termo) é o custo medido na E6b e por isso fica fora do caminho de cada busca.
-export async function carregarTermosDaVersao(versaoId: string, numero: number, cliente: Cliente = db): Promise<SinonimosPublicados> {
+export function carregarTermosDaVersao(versaoId: string, numero: number, cliente: Cliente = db): Promise<SinonimosPublicados> {
   const guardado = cachePorVersao.get(versaoId);
-  if (guardado) return guardado;
+  if (guardado) return Promise.resolve(guardado);
+  const andamento = cargaEmAndamento.get(versaoId);
+  if (andamento) return andamento;
+  const promessa = lerTermosDaVersao(versaoId, numero, cliente)
+    .then((lido) => {
+      if (cachePorVersao.size >= CACHE_MAXIMO) cachePorVersao.delete(cachePorVersao.keys().next().value!);
+      cachePorVersao.set(versaoId, lido);
+      return lido;
+    })
+    .finally(() => cargaEmAndamento.delete(versaoId));
+  cargaEmAndamento.set(versaoId, promessa);
+  return promessa;
+}
+
+async function lerTermosDaVersao(versaoId: string, numero: number, cliente: Cliente): Promise<SinonimosPublicados> {
   const linhas = await cliente.$queryRaw<{ grupo: number; termo: string; chave: string }[]>`
     SELECT t.grupo, t.termo, CASE WHEN numnode(x.tq) > 0 THEN ${dobrarLexemas(Prisma.sql`x.tq`)} ELSE '' END AS chave
       FROM public.assistente_sinonimo_termos t
@@ -272,19 +324,9 @@ export async function carregarTermosDaVersao(versaoId: string, numero: number, c
     (termosDoGrupo.get(l.grupo) ?? termosDoGrupo.set(l.grupo, []).get(l.grupo)!).push(l.termo);
     if (l.chave) (porChave.get(l.chave) ?? porChave.set(l.chave, []).get(l.chave)!).push({ grupo: l.grupo, termo: l.termo });
   }
-  const numeros = [...termosDoGrupo.keys()].sort((a, b) => a - b);
+  const numeros = [...termosDoGrupo.keys()].sort((x, y) => x - y);
   const grupos = numeros.map((g) => termosDoGrupo.get(g)!);
   const indice = new Map<string, number>();
-  grupos.forEach((g, i) => g.forEach((t) => indice.set(t, i)));
-  const lido: SinonimosPublicados = { versaoId, numero, grupos, indice, termosDoGrupo, porChave };
-  if (cachePorVersao.size >= CACHE_MAXIMO) cachePorVersao.delete(cachePorVersao.keys().next().value!);
-  cachePorVersao.set(versaoId, lido);
-  return lido;
-}
-
-// Uma consulta leve decide qual é a versão publicada (ou nenhuma); os termos dela vêm de carregarTermosDaVersao (cache por id).
-export async function lerSinonimosPublicados(cliente: Cliente = db): Promise<SinonimosPublicados | null> {
-  const [v] = await cliente.$queryRaw<{ id: string; numero: number }[]>`
-    SELECT id, numero FROM public.assistente_sinonimo_versoes WHERE estado = 'publicada'`;
-  return v ? carregarTermosDaVersao(v.id, v.numero, cliente) : null;
+  grupos.forEach((g, i) => g.forEach((tt) => indice.set(tt, i)));
+  return { versaoId, numero, grupos, indice, termosDoGrupo, porChave };
 }

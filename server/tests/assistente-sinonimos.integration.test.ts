@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/shared/database.js';
 import {
-  arquivarVersao, carregarVersao, copiarVersao, ErroSinonimos, lerSinonimosPublicados, limparCacheDeSinonimosParaTeste, listarVersoes,
+  arquivarVersao, carregarVersao, copiarVersao, ErroSinonimos, carregarTermosDaVersao, limparCacheDeSinonimosParaTeste, listarVersoes,
   publicarVersao, validarArquivoSinonimos,
 } from '../src/modules/assistente/sinonimos.js';
 import { executarComandoSinonimos } from '../src/modules/assistente/sinonimos-cli.js';
@@ -40,6 +40,10 @@ async function rascunho(grupos: string[][]): Promise<number> {
   return r.numero;
 }
 const estadoDe = async (n: number) => (await db.$queryRaw<{ estado: string }[]>`SELECT estado FROM public.assistente_sinonimo_versoes WHERE numero = ${n}`)[0]?.estado;
+async function arquivarSePublicada() {
+  const [n] = await publicadas();
+  if (n !== undefined) await arquivarVersao(n);
+}
 const publicadas = async () =>
   (await db.$queryRaw<{ numero: number }[]>`SELECT numero FROM public.assistente_sinonimo_versoes WHERE estado = 'publicada' ORDER BY numero`).map((x) => x.numero);
 const termosDe = async (n: number) =>
@@ -261,7 +265,6 @@ describe('publicar e arquivar', () => {
     expect(await arquivarVersao(pub!)).toEqual({ arquivada: pub });
     expect(await publicadas()).toEqual([]);
     await expect(arquivarVersao(pub!)).rejects.toThrow(/arquivada/);
-    expect(await lerSinonimosPublicados()).toBeNull();
     // a mesma operação de retorno: copiar a arquivada e publicar a cópia
     const c = await copiarVersao(pub!, emailAdmin);
     criadas.push(c.numero);
@@ -271,24 +274,110 @@ describe('publicar e arquivar', () => {
   });
 });
 
-describe('leitura da versão publicada (usada pela busca)', () => {
-  it('sem publicada devolve null; com publicada devolve grupos e índice por termo, e guarda em cache por id', async () => {
-    expect(await lerSinonimosPublicados()).toBeNull();
+describe('avisos de radical (não bloqueiam) e e-mail do operador', () => {
+  it('dois termos de GRUPOS diferentes com o mesmo radical geram aviso, com os termos e os números dos grupos; o arquivo continua válido', async () => {
+    const r = await validarArquivoSinonimos({ grupos: [{ termos: ['fração', 'porção'] }, { termos: ['frações', 'metade'] }, { termos: ['casa', 'lar'] }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.avisos).toHaveLength(1);
+    expect(r.avisos[0]).toMatchObject({ tipo: 'entre_grupos', itens: [{ termo: 'fracao', grupo: 1 }, { termo: 'fracoes', grupo: 2 }] });
+    expect(r.avisos[0]!.mensagem).toMatch(/GRUPOS diferentes.*"fracao" \(grupo 1\), "fracoes" \(grupo 2\)/);
+  });
+
+  it('dois termos do MESMO grupo com o mesmo radical geram aviso de redundância', async () => {
+    const r = await validarArquivoSinonimos({ grupos: [{ termos: ['fração', 'frações', 'porção'] }, { termos: ['casa', 'lar'] }] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.avisos).toHaveLength(1);
+    expect(r.avisos[0]).toMatchObject({ tipo: 'mesmo_grupo', itens: [{ termo: 'fracao', grupo: 1 }, { termo: 'fracoes', grupo: 1 }] });
+    expect(r.avisos[0]!.mensagem).toMatch(/MESMO grupo.*redundante/);
+  });
+
+  it('sem coincidência de radical (ou com termos só de palavras ignoradas) não há aviso', async () => {
+    const r = await validarArquivoSinonimos({ grupos: [{ termos: ['fração', 'porção'] }, { termos: ['casa', 'lar'] }, { termos: ['de', 'para'] }] });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.avisos).toEqual([]);
+  });
+
+  it('validar e carregar mostram os avisos sem mudar o código de saída (0), e nada de consulta aparece', async () => {
+    const pasta = await mkdtemp(join(tmpdir(), 'avisos-'));
+    try {
+      const caminho = join(pasta, 'a.json');
+      await writeFile(caminho, JSON.stringify({ grupos: [{ termos: ['fração', 'porção'] }, { termos: ['frações', 'metade'] }] }), 'utf8');
+      const ler = (c: string) => import('node:fs/promises').then((f) => f.readFile(c, 'utf8'));
+      const v = await executarComandoSinonimos(['validar', caminho], ler);
+      expect(v.codigo).toBe(0);
+      expect(v.linhas[0]).toMatch(/Arquivo válido: 2 grupo\(s\), 4 termo\(s\)/);
+      expect(v.linhas.slice(1).join('\n')).toMatch(/Aviso \(não bloqueia\): termos de GRUPOS diferentes .*"fracao" \(grupo 1\), "fracoes" \(grupo 2\)/);
+      const antes = (await listarVersoes()).length;
+      const c = await executarComandoSinonimos(['carregar', caminho, '--criada-por', emailAdmin], ler);
+      expect(c.codigo).toBe(0);
+      criadas.push(Number(/Versão (\d+) criada em rascunho/.exec(c.linhas[0]!)![1]));
+      expect(c.linhas.slice(1).join('\n')).toMatch(/Aviso \(não bloqueia\)/);
+      expect((await listarVersoes()).length).toBe(antes + 1);
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
+  });
+
+  it('--criada-por não diferencia maiúsculas de minúsculas nem espaços nas pontas (como o login: trim e minúsculas)', async () => {
+    const arq = await validado([['maiuscula', 'minuscula']]);
+    for (const variante of [emailAdmin.toUpperCase(), `  ${emailAdmin}  `, emailAdmin[0]!.toUpperCase() + emailAdmin.slice(1)]) {
+      const r = await carregarVersao(arq, variante);
+      criadas.push(r.numero);
+      const [v] = await db.$queryRaw<{ criada_por: string }[]>`SELECT criada_por FROM public.assistente_sinonimo_versoes WHERE numero = ${r.numero}`;
+      expect(v!.criada_por, variante).toBe(admin);
+    }
+    await expect(carregarVersao(arq, emailProfessor.toUpperCase())).rejects.toThrow(/administrador ativo/);
+  });
+});
+
+describe('carga dos termos da versão (cache por id, uma só carga)', () => {
+  const idDe = async (n: number) => (await db.$queryRaw<{ id: string }[]>`SELECT id FROM public.assistente_sinonimo_versoes WHERE numero = ${n}`)[0]!.id;
+  const contador = () => {
+    const c = { cargas: 0 };
+    const cliente = {
+      $queryRaw: (...a: unknown[]) => { c.cargas++; return (db.$queryRaw as unknown as (...x: unknown[]) => Promise<unknown>).apply(db, a); },
+      $executeRaw: db.$executeRaw.bind(db),
+    } as unknown as Parameters<typeof carregarTermosDaVersao>[2];
+    return { c, cliente };
+  };
+
+  it('10 buscas simultâneas na primeira vez fazem UMA carga; depois a versão vem do cache; a chave de radical junta singular, plural e acento', async () => {
+    await arquivarSePublicada();
+    limparCacheDeSinonimosParaTeste();
     const n = await rascunho([['fração', 'parte do todo'], ['comparar', 'confrontar', 'comparação']]);
     await publicarVersao(n);
-    const lido = await lerSinonimosPublicados();
-    expect(lido).toMatchObject({ numero: n });
-    expect(lido!.grupos).toEqual([['fracao', 'parte do todo'], ['comparacao', 'comparar', 'confrontar']]);
-    expect(lido!.indice.get('confrontar')).toBe(1);
-    expect(lido!.indice.get('fracao')).toBe(0);
-    expect(lido!.indice.get('inexistente')).toBeUndefined();
-    expect(await lerSinonimosPublicados()).toBe(lido); // mesma versão: mesmo objeto, sem reler os termos
-    const m = await rascunho([['nova', 'recente']]);
-    await publicarVersao(m);
-    const novo = await lerSinonimosPublicados();
-    expect(novo!.numero).toBe(m);
-    expect(novo).not.toBe(lido);
-    await arquivarVersao(m);
+    const id = await idDe(n);
+    const { c, cliente } = contador();
+    const lidas = await Promise.all(Array.from({ length: 10 }, () => carregarTermosDaVersao(id, n, cliente)));
+    expect(c.cargas).toBe(1);
+    expect(new Set(lidas).size).toBe(1); // o mesmo objeto para todas
+    const lido = lidas[0]!;
+    expect(lido).toMatchObject({ versaoId: id, numero: n });
+    expect(lido.grupos).toEqual([['fracao', 'parte do todo'], ['comparacao', 'comparar', 'confrontar']]);
+    expect(lido.indice.get('confrontar')).toBe(1);
+    expect(lido.termosDoGrupo.get(2)).toEqual(['comparacao', 'comparar', 'confrontar']);
+    // "comparação" e "comparar" têm o mesmo radical: uma chave, dois termos do mesmo grupo
+    expect([...lido.porChave.values()].some((v) => v.length === 2 && v.every((x) => x.grupo === 2))).toBe(true);
+    expect(await carregarTermosDaVersao(id, n, cliente)).toBe(lido);
+    expect(c.cargas).toBe(1); // depois da primeira vez, nenhuma carga
+    await arquivarVersao(n);
+  });
+
+  it('se a carga falhar, todas as buscas esperando recebem o erro e NADA é guardado: a próxima tenta de novo e funciona', async () => {
+    limparCacheDeSinonimosParaTeste();
+    const n = await rascunho([['alfa1', 'alfa2']]);
+    await publicarVersao(n);
+    const id = await idDe(n);
+    const quebrado = { $queryRaw: () => Promise.reject(new Error('falha induzida')), $executeRaw: db.$executeRaw.bind(db) } as unknown as Parameters<typeof carregarTermosDaVersao>[2];
+    const resultados = await Promise.allSettled(Array.from({ length: 10 }, () => carregarTermosDaVersao(id, n, quebrado)));
+    expect(resultados.every((r) => r.status === 'rejected')).toBe(true);
+    const { c, cliente } = contador();
+    const lido = await carregarTermosDaVersao(id, n, cliente);
+    expect(c.cargas).toBe(1); // não havia nada guardado da tentativa que falhou
+    expect(lido.grupos).toEqual([['alfa1', 'alfa2']]);
+    await arquivarVersao(n);
   });
 });
 
