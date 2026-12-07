@@ -196,8 +196,63 @@ try {
   dizer(`  consultas que o contorno recuperou (sem contorno perdiam, com contorno acertam): ${salvas.length}`);
   dizer(`  consultas em que o contorno NÃO recuperou (o filtro errado devolveu resultados de outra disciplina, não zero): ${naoSalvas.length}`);
   for (const n of naoSalvas) dizer('    - ' + n);
+
+  // SINTÉTICO (etapa 5.35, item g): consultas que CITAM disciplina e nível, para exercitar a inferência de fato. As 45 consultas originais não os
+  // citam (por isso a inferência quase nunca disparava). Para cada consulta com alvo interno, quatro variantes, declaradas antes de medir:
+  //   certa     "<tema> do <nível do alvo> de <disciplina do alvo>"          (ex.: "frações equivalentes do 6º ano de matemática")
+  //   extenso   "<disciplina> <ordinal por extenso> ano: <tema>"           (ex.: "matemática sexto ano: frações equivalentes")
+  //   nivelErr  "<tema> do <OUTRO nível publicado> de <disciplina do alvo>" (filtro inferido esvazia: exercita o contorno)
+  //   discErr   "<tema> do <nível do alvo> de <OUTRA disciplina>"           (idem)
+  // Por consulta: filtros inferidos, relaxados, estado, três primeiros e se o alvo (algum relevante) se manteve entre os três primeiros internos.
+  dizer('');
+  dizer('## SINTÉTICO (conjunto à parte): consultas que citam disciplina e nível');
+  const nomeDisc = (alvo: string) => (alvo.startsWith('M') ? 'matemática' : alvo.startsWith('P') ? 'língua portuguesa' : 'estudos');
+  const discErr = (alvo: string) => (alvo.startsWith('M') ? 'língua portuguesa' : 'matemática');
+  const nivelNum = (alvo: string) => nivelDe(alvo).replace(/\D/g, '');
+  const nivelErrNum = (alvo: string) => (alvo.startsWith('M') ? '7' : alvo.startsWith('P') ? '8' : '5');
+  const extenso: Record<string, string> = { '5': 'quinto', '6': 'sexto', '7': 'sétimo', '8': 'oitavo' };
+  const variantes: [string, (t: string, a: string) => string][] = [
+    ['certa', (t, a) => `${t} do ${nivelNum(a)}º ano de ${nomeDisc(a)}`],
+    ['extenso', (t, a) => `${nomeDisc(a)} ${extenso[nivelNum(a)]} ano: ${t}`],
+    ['nivelErr', (t, a) => `${t} do ${nivelErrNum(a)}º ano de ${nomeDisc(a)}`],
+    ['discErr', (t, a) => `${t} do ${nivelNum(a)}º ano de ${discErr(a)}`],
+  ];
+  const esperadoInferido = (v: string, a: string) => {
+    const d = v === 'discErr' ? discErr(a) : nomeDisc(a), n = v === 'nivelErr' ? nivelErrNum(a) : nivelNum(a);
+    return { d: d === 'matemática' ? 'Matemática' : d === 'estudos' ? 'Estudos' : 'Língua Portuguesa', n: `${n}º ano` };
+  };
+  const resumoSint: Record<string, { n: number; inferiuTudo: number; relaxou: number; hitCom: number; hitSem: number; hitBase: number; externoIndevidoCom: number; externoIndevidoSem: number; perdeuQueBaseAcertava: string[] }> = {};
+  for (const [v] of variantes) resumoSint[v] = { n: 0, inferiuTudo: 0, relaxou: 0, hitCom: 0, hitSem: 0, hitBase: 0, externoIndevidoCom: 0, externoIndevidoSem: 0, perdeuQueBaseAcertava: [] };
+  dizer('Formato: variante | alvo | consulta | filtros inferidos (disciplina/nível) | relaxados | estado e três primeiros COM contorno | SEM contorno | alvo mantido (com/sem) | busca certificada sobre o tema original');
+  for (const [, tema, alvo] of internas) {
+    const rels = relsDe(alvo);
+    const acerta = (r: Resultado) => r.internos.slice(0, 3).some((x) => rels.includes(x));
+    const baseAcerta = acerta(await base(tema));
+    for (const [v, monta] of variantes) {
+      const q = monta(tema, alvo);
+      const sc = await servico(q), ss = await servico(q, { contornarFiltroInferido: false });
+      const rc = rotular(sc.resposta), rs = rotular(ss.resposta), a = sc.resposta.assistente;
+      const esp = esperadoInferido(v, alvo);
+      const s = resumoSint[v]!;
+      s.n++;
+      if (a.filtrosInferidos.disciplina === esp.d && a.filtrosInferidos.nivel === esp.n) s.inferiuTudo++;
+      if (a.filtrosRelaxados) s.relaxou++;
+      if (acerta(rc)) s.hitCom++;
+      if (acerta(rs)) s.hitSem++;
+      if (baseAcerta) s.hitBase++;
+      if (rc.estado === 'externo') s.externoIndevidoCom++;
+      if (rs.estado === 'externo') s.externoIndevidoSem++;
+      if (baseAcerta && !acerta(rc)) s.perdeuQueBaseAcertava.push(`"${q}"`);
+      dizer(`${v} | ${alvo} | "${q}" | ${a.filtrosInferidos.disciplina ?? '-'}/${a.filtrosInferidos.nivel ?? '-'} | ${a.filtrosRelaxados} | ${rc.estado} ${top3(rc)} | ${rs.estado} ${top3(rs)} | ${acerta(rc) ? 'SIM' : 'NAO'}/${acerta(rs) ? 'SIM' : 'NAO'} | ${baseAcerta ? 'acerta' : 'não acerta'}`);
+    }
+  }
+  dizer('');
+  dizer('## Resumo do sintético (por variante; "inferiu tudo" = os dois filtros esperados foram inferidos exatamente)');
+  for (const [v, s] of Object.entries(resumoSint))
+    dizer(`${v}: ${s.n} consultas; inferiu tudo ${s.inferiuTudo}; contorno acionado (relaxados) ${s.relaxou}; alvo mantido com contorno ${s.hitCom}, sem contorno ${s.hitSem} (a busca certificada acertava ${s.hitBase} dos temas originais); estado externo com/sem contorno ${s.externoIndevidoCom}/${s.externoIndevidoSem}; perdeu apesar de a base acertar (com contorno): ${s.perdeuQueBaseAcertava.length}${s.perdeuQueBaseAcertava.length ? ' → ' + s.perdeuQueBaseAcertava.join('; ') : ''}`);
+
   if (arg('--saida')) writeFileSync(arg('--saida')!, saida.join('\n') + '\n');
-  if (arg('--json')) writeFileSync(arg('--json')!, JSON.stringify({ base: agregar(L), rota: agregar(R), semContorno: agregar(RSem), diferencas: diferencas.length, perdeuComContorno: perdeuRota, perdeuSemContorno: perdeuSem, estresse: tabela }, null, 1));
+  if (arg('--json')) writeFileSync(arg('--json')!, JSON.stringify({ base: agregar(L), rota: agregar(R), semContorno: agregar(RSem), diferencas: diferencas.length, perdeuComContorno: perdeuRota, perdeuSemContorno: perdeuSem, estresse: tabela, sintetico: resumoSint }, null, 1));
 } finally {
   substituirConfiguracaoAssistenteParaTeste(undefined);
   await limpar();
