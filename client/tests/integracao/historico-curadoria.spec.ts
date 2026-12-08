@@ -1,3 +1,4 @@
+import { concluirOnboarding } from '../concluirOnboarding';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { appendFile } from 'node:fs/promises';
@@ -16,7 +17,8 @@ async function entrar(page: Page, perfil: 'professor' | 'psicologo' | 'admin') {
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(`${perfil}@omnia.example`);
   await page.getByLabel('Senha', { exact: true }).fill(SENHA!);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).toHaveURL(perfil === 'admin' ? /\/administracao$/ : new RegExp(`/${perfil}/`));
 }
 async function sair(page: Page) {
@@ -31,7 +33,7 @@ async function auditarTemas(page: Page, rotulo: string) {
   const tamanho = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 900 });
   const semTransicoes = await page.addStyleTag({ content: SEM_TRANSICOES });
-  for (const tema of ['claro', 'escuro', 'daltonico']) {
+  for (const tema of ['claro', 'escuro', 'daltonico', 'alto_contraste']) {
     await page.evaluate((t) => {
       document.documentElement.dataset.omniaTheme = t;
       document.documentElement.dataset.omniaFontSize = 'muito_grande';

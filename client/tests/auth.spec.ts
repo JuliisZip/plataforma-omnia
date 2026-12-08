@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { test, expect } from '@playwright/test';
 
 const senha = process.env.SEED_PASSWORD;
@@ -7,10 +8,11 @@ test('login, recarga, identidade, perfil e logout', async ({ page, context }) =>
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('E-mail', { exact: true }).fill('professor@omnia.example');
   await page.getByLabel('Senha', { exact: true }).fill('senha-incorreta');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('E-mail ou senha inválidos.');
   await page.getByLabel('Senha', { exact: true }).fill(senha!);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).toHaveURL(/\/professor\/painel$/);
   await expect(page.getByRole('link', { name: /Demo professor — abrir perfil e conta/i })).toContainText('Demo professor');
   const cookie = (await context.cookies()).find(c => c.name === 'omnia_refresh');
@@ -34,7 +36,8 @@ for (const [perfil, painel] of [['aluno', '/aluno/painel'], ['psicologo', '/psic
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(`${perfil}@omnia.example`);
     await page.getByLabel('Senha', { exact: true }).fill(senha!);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).toHaveURL(painel);
     await page.goto('/professor/turmas');
     await expect(page.getByRole('heading', { name: 'Acesso não permitido' })).toBeVisible();

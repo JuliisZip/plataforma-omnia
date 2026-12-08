@@ -8,12 +8,14 @@ import {
   useState,
 } from "react";
 
-export type TemaVisual = "claro" | "escuro" | "daltonico";
+export type TemaVisual = "claro" | "escuro" | "daltonico" | "alto_contraste";
 export type PreferenciaVoz = "feminina" | "masculina";
 export type TamanhoFonte = "pequena" | "padrao" | "grande" | "muito_grande";
 
 export interface ConfiguracoesAcessibilidade {
   tema: TemaVisual;
+  espacamento: "padrao" | "confortavel";
+  reduzirAnimacoes: boolean;
   voz: PreferenciaVoz;
   velocidadeLeitura: number;
   tamanhoFonte: TamanhoFonte;
@@ -28,12 +30,15 @@ interface ContextoConfiguracoes {
   pararLeitura: () => void;
   lendo: boolean;
   vozesDisponiveis: boolean;
+  erroArmazenamento: boolean;
 }
 
 const STORAGE_KEY = "omnia:configuracoes-acessibilidade";
 
 const CONFIGURACOES_PADRAO: ConfiguracoesAcessibilidade = {
   tema: "claro",
+  espacamento: "padrao",
+  reduzirAnimacoes: false,
   voz: "feminina",
   velocidadeLeitura: 1,
   tamanhoFonte: "padrao",
@@ -47,7 +52,9 @@ function carregarConfiguracoes(chave: string): ConfiguracoesAcessibilidade {
     if (!salvo) return CONFIGURACOES_PADRAO;
     const v = JSON.parse(salvo);
     return {
-      tema: ["claro","escuro","daltonico"].includes(v.tema) ? v.tema : "claro",
+      espacamento: v.espacamento === "confortavel" ? "confortavel" : "padrao",
+      reduzirAnimacoes: v.reduzirAnimacoes === true,
+      tema: ["claro","escuro","daltonico","alto_contraste"].includes(v.tema) ? v.tema : "claro",
       tamanhoFonte: ["pequena","padrao","grande","muito_grande"].includes(v.tamanhoFonte) ? v.tamanhoFonte : "padrao",
       voz: v.voz === "masculina" ? "masculina" : "feminina",
       velocidadeLeitura: Number.isFinite(v.velocidadeLeitura) && v.velocidadeLeitura >= 0.6 && v.velocidadeLeitura <= 1.8 ? v.velocidadeLeitura : 1,
@@ -90,14 +97,20 @@ export function ConfiguracoesAcessibilidadeProvider({
 }
 function Preferencias({ chave, children }: { chave: string; children: React.ReactNode }) {
   const [configuracoes, setConfiguracoes] = useState(() => carregarConfiguracoes(chave));
+  const [erroArmazenamento, setErroArmazenamento] = useState(false);
   const [lendo, setLendo] = useState(false);
   const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.omniaTheme = configuracoes.tema;
     document.documentElement.dataset.omniaFontSize = configuracoes.tamanhoFonte;
-    window.localStorage.removeItem(STORAGE_KEY);
-    window.localStorage.setItem(chave, JSON.stringify(configuracoes));
+    document.documentElement.dataset.omniaEspacamento = configuracoes.espacamento;
+    document.documentElement.dataset.omniaReduzirAnimacoes = configuracoes.reduzirAnimacoes ? "sim" : "nao";
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.setItem(chave, JSON.stringify(configuracoes));
+      setErroArmazenamento(false);
+    } catch { setErroArmazenamento(true); }
   }, [configuracoes, chave]);
 
   useEffect(() => {
@@ -165,6 +178,7 @@ function Preferencias({ chave, children }: { chave: string; children: React.Reac
       pararLeitura,
       lendo,
       vozesDisponiveis: vozes.length > 0,
+      erroArmazenamento,
     }),
     [
       configuracoes,
@@ -175,6 +189,7 @@ function Preferencias({ chave, children }: { chave: string; children: React.Reac
       pararLeitura,
       lendo,
       vozes.length,
+      erroArmazenamento,
     ],
   );
 

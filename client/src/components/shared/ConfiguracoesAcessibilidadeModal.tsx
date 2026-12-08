@@ -13,7 +13,8 @@ interface Props {
 const temas: Array<{ valor: TemaVisual; titulo: string; descricao: string }> = [
   { valor: "claro", titulo: "Claro", descricao: "Visual padrão do Omnia." },
   { valor: "escuro", titulo: "Escuro", descricao: "Reduz o brilho geral da interface." },
-  { valor: "daltonico", titulo: "Alto contraste", descricao: "Paleta azul, laranja e alto contraste, evitando depender apenas de vermelho e verde." },
+  { valor: "daltonico", titulo: "Modo daltônico", descricao: "Paleta de cores adaptada para pessoas com daltonismo." },
+  { valor: "alto_contraste", titulo: "Alto contraste", descricao: "Fundo preto, textos claros e bordas reforçadas para facilitar a leitura." },
 ];
 
 const tamanhos: Array<{ valor: TamanhoFonte; titulo: string }> = [
@@ -122,6 +123,40 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
               </button>
             ))}
           </div>
+        </section>
+
+        <section className="mt-7 border-t border-gray-200 pt-6" aria-labelledby="titulo-espacamento">
+          <h3 id="titulo-espacamento" className="font-bold text-gray-900">Espaçamento de leitura</h3>
+          <p className="mt-2 text-sm text-gray-600">Facilita a leitura em todas as telas da Omnia.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {(['padrao', 'confortavel'] as const).map((espacamento) => (
+              <button
+                key={espacamento}
+                type="button"
+                aria-pressed={configuracoes.espacamento === espacamento}
+                aria-label={espacamento === 'padrao' ? 'Espaçamento padrão' : 'Espaçamento confortável'}
+                onClick={() => atualizarConfiguracoes({ espacamento })}
+                className={`omnia-opcao-acessibilidade min-h-11 rounded-lg border px-3 py-2 font-semibold ${configuracoes.espacamento === espacamento ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-300 bg-white text-gray-700'}`}
+              >
+                {espacamento === 'padrao' ? 'Padrão' : 'Confortável'}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-7 border-t border-gray-200 pt-6">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-white p-4">
+            <input
+              type="checkbox"
+              checked={configuracoes.reduzirAnimacoes}
+              onChange={(event) => atualizarConfiguracoes({ reduzirAnimacoes: event.target.checked })}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
+            />
+            <span>
+              <span className="block font-semibold text-gray-900">Reduzir animações</span>
+              <span className="mt-1 block text-sm text-gray-600">Diminui movimentos e transições da interface.</span>
+            </span>
+          </label>
         </section>
 
         <div className="mt-8 border-t border-gray-200 pt-6">

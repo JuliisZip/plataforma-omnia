@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -13,7 +14,7 @@ import { monitorarConsole } from './consoleDoAssistente';
 // Variáveis opcionais: OMNIA_AXE_JSONL (resultado do axe por estado e tema, como nos outros specs) e OMNIA_CAPTURAS (pasta das capturas).
 // Todas as consultas são sintéticas; nenhuma é texto de pessoa real e as capturas não trazem dado pessoal.
 const ROTA_API = '**/api/biblioteca/assistente/pesquisa';
-const TEMAS = [['Claro', 'claro'], ['Escuro', 'escuro'], ['Alto contraste', 'daltonico']] as const;
+const TEMAS = [['Claro', 'claro'], ['Escuro', 'escuro'], ['Modo daltônico', 'daltonico']] as const;
 const CAPTURAS = process.env.OMNIA_CAPTURAS;
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 // O navegador registra no console a resposta HTTP de erro de uma chamada (404, 429, 500) mesmo quando o código a trata. Só nos testes que
@@ -33,7 +34,8 @@ async function entrar(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(f.senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).not.toHaveURL(/login$/);
 }
 async function irParaAssistente(page: Page, email = f.professor.email) {

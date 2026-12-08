@@ -1,3 +1,4 @@
+import { SolicitacoesAcesso } from "../../components/shared/SolicitacoesAcesso";
 import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import api from '../../services/api';
@@ -59,6 +60,7 @@ export function PainelAdministrativoPage() {
   }
   return <main className="mx-auto grid grid-cols-1 min-w-0 max-w-4xl gap-4 break-words p-4">
     <h1 tabIndex={-1} ref={titulo} className="text-2xl font-bold">Painel administrativo</h1>
+    <SolicitacoesAcesso />
     <h2 className="text-xl font-semibold">Designações de curadoria</h2>
     <p role="status">{carregando ? 'Carregando fila…' : mensagem || (!fila.length && !erro ? 'Nenhuma versão em análise.' : '')}</p>
     {erro && <p role="alert">{erro}</p>}

@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test, type Page } from '@playwright/test';
 import { auditarAxe } from './auditarAxe';
 import { distribuicaoE2E } from '../../server/scripts/distribuicao-e2e.mjs';
@@ -6,7 +7,8 @@ async function entrar(page: Page, email: string, senha: string, destino: RegExp)
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).toHaveURL(destino);
 }
 

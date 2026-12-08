@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test } from '@playwright/test';
 import { prepararVersaoBiblioteca } from '../../server/scripts/biblioteca-e2e.mjs';
 
@@ -10,7 +11,8 @@ test('favorito da biblioteca alterna pelo teclado sem perder o foco', async ({ p
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(email);
     await page.getByLabel('Senha', { exact: true }).fill(senha);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).not.toHaveURL(/login$/);
   };
   await entrar(f.email, f.senha);

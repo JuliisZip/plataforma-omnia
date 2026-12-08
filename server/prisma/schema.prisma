@@ -8,6 +8,9 @@ datasource db {
 }
 
 model Usuario {
+  recuperacaoSenha RecuperacaoSenha?
+  solicitacaoAcesso SolicitacaoAcesso? @relation("solicitante")
+  solicitacoesDecididas SolicitacaoAcesso[] @relation("decisor")
   biblioteca_favoritos biblioteca_favoritos[]
   id                                                                         String                       @id @default(uuid()) @db.Uuid
   nome                                                                       String                       @db.VarChar(160)
@@ -378,6 +381,7 @@ model eventos_gestao {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model instituicoes {
+  solicitacoesAcesso SolicitacaoAcesso[]
   id                         String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nome                       String
   codigo_origem              String?                      @unique
@@ -655,4 +659,27 @@ model anexo_proveniencias {
   atividade_versoes         AtividadeVersao           @relation(fields: [escola_destino, atividade_destino, versao_destino], references: [instituicao_id, atividadeId, id], onUpdate: NoAction, map: "anexo_proveniencias_versao_fkey")
 
   @@index([publicacao_id, anexo_origem], map: "anexo_proveniencias_origem")
+}
+
+model RecuperacaoSenha {
+  usuarioId String @id @map("usuario_id") @db.Uuid
+  tokenHash String @unique @map("token_hash")
+  expiraEm DateTime @map("expira_em") @db.Timestamptz(3)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  @@map("recuperacoes_senha")
+}
+
+model SolicitacaoAcesso {
+  usuarioId String @id @map("usuario_id") @db.Uuid
+  instituicaoId String @map("instituicao_id") @db.Uuid
+  criadaEm DateTime @default(now()) @map("criada_em") @db.Timestamptz(3)
+  situacao String @default("pendente")
+  decididaEm DateTime? @map("decidida_em") @db.Timestamptz(3)
+  decididaPor String? @map("decidida_por") @db.Uuid
+  motivo String?
+  usuario Usuario @relation("solicitante", fields: [usuarioId], references: [id], onDelete: Cascade)
+  decisor Usuario? @relation("decisor", fields: [decididaPor], references: [id], onDelete: SetNull)
+  instituicao instituicoes @relation(fields: [instituicaoId], references: [id], onDelete: Restrict)
+  @@index([instituicaoId, situacao])
+  @@map("solicitacoes_acesso")
 }

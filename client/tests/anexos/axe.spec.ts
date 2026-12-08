@@ -10,7 +10,7 @@ import { ESPACAMENTO_AMPLIADO, abrir, arquivo, linha, ROTA, semRolagemHorizontal
 // são listadas no relatório (OMNIA_AXE_JSONL), não ocultadas.
 const LIGADA = `http://localhost:${process.env.OMNIA_ANEXOS_PORTA ?? 5183}`;
 const DESLIGADA = `http://localhost:${process.env.OMNIA_ANEXOS_PORTA_DESLIGADA ?? 5184}`;
-const TEMAS: Tema[] = ['claro', 'escuro', 'daltonico'];
+const TEMAS: Tema[] = ['claro', 'escuro', 'daltonico', 'alto_contraste'];
 
 type Preparar = (b: BackendFalso) => void;
 const TELAS: { nome: string; perfil: Perfil; rota: (b: BackendFalso) => string; preparar: Preparar; depois?: (p: Page, b: BackendFalso) => Promise<void> }[] = [

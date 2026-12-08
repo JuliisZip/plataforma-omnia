@@ -1,7 +1,7 @@
-﻿import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { BackendFalso, type Perfil } from './fake/backendFalso';
 
-export type Tema = 'claro' | 'escuro' | 'daltonico';
+export type Tema = 'claro' | 'escuro' | 'daltonico' | 'alto_contraste';
 export type Fonte = 'padrao' | 'muito_grande';
 
 export const ROTA = {

@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,8 @@ test('turmas: criar, editar, matricular, acompanhar, recarregar e remover', asyn
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill('professor@omnia.example');
   await page.getByLabel('Senha', { exact: true }).fill(senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).toHaveURL('/professor/painel');
   try {
     await page.goto('/professor/turmas');

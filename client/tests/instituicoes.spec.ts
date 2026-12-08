@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { escolasNavegacao } from '../../server/scripts/turmas-e2e.mjs';
@@ -8,7 +9,8 @@ test('professor multiescola seleciona o contexto e troca de turma visível', asy
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(fixture.email);
     await page.getByLabel('Senha', { exact: true }).fill(fixture.senha);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).toHaveURL('/professor/painel');
     await page.goto('/professor/turmas');
     const seletor = page.getByRole('combobox', { name: 'Instituição' });
