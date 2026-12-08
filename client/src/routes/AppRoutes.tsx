@@ -125,10 +125,24 @@ import {
 import { BibliotecaPage } from '../pages/comum/BibliotecaPage';
 import { AssistentePesquisaPage } from '../pages/comum/AssistentePesquisaPage';
 import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from '../config/assistenteUi';
+import { useAuth } from '../contexts/AuthContext';
+import { LandingPage } from '../pages/publico/LandingPage';
+import { CadastroPage } from '../pages/publico/CadastroPage';
+import { RecuperarSenhaPage, RedefinirSenhaPage } from '../pages/publico/RecuperarSenhaPage';
+import { OnboardingPage } from '../pages/publico/OnboardingPage';
+function PaginaInicial() {
+  const {usuario} = useAuth();
+  return usuario ? <HomeRedirect /> : <LandingPage />;
+}
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/" element={<PaginaInicial />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/cadastro" element={<CadastroPage />} />
+      <Route path="/recuperar-senha" element={<RecuperarSenhaPage />} />
+      <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
+      <Route path="/onboarding" element={<OnboardingPage />} />
       <Route element={<ProtectedRoute />}>
       <Route
         element={
@@ -139,12 +153,7 @@ export function AppRoutes() {
         {/* Assistente de pesquisa (fase 5): só existe com VITE_ASSISTENTE_UI=true. */}
         {assistenteUiHabilitada() && <Route path={ROTA_DO_ASSISTENTE} element={<AssistentePesquisaPage />} />}
         {/* Rota inicial direciona para o Painel Inteligente. */}
-        <Route
-          path="/"
-          element={
-            <HomeRedirect />
-          }
-        />
+
 
         {/* Dashboard Inteligente será desenvolvido na Etapa 08. */}
         <Route

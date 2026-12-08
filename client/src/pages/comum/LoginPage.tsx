@@ -1,37 +1,65 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import axios from 'axios';
 import { painelPorPerfil, useAuth } from '../../contexts/AuthContext';
 import { useTituloPagina } from '../../hooks/useTituloPagina';
+import { LoginPublicoView } from '../publico/LoginPublicoView';
 
+/**
+ * Conecta a interface pública do Login à autenticação existente.
+ * Não modifica AuthContext, API, backend, rotas ou dashboards.
+ */
 export function LoginPage() {
   useTituloPagina('Entrar');
   const { usuario, carregando, entrar } = useAuth();
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
-  if (carregando) return <p role="status" className="p-8">Verificando sessão…</p>;
-  if (usuario) return <Navigate to={painelPorPerfil[usuario.perfil]} replace />;
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setErro(''); setEnviando(true);
-    try { await entrar(email, senha); }
-    catch (error) {
-      setErro(axios.isAxiosError(error) && error.response?.status === 401 ? 'E-mail ou senha inválidos.' : axios.isAxiosError(error) && error.response?.status === 429 ? 'Muitas tentativas. Aguarde e tente novamente.' : 'Não foi possível entrar. Verifique a conexão com a API.');
-    } finally { setEnviando(false); }
+
+  async function handleEntrar(email: string, senha: string): Promise<void> {
+    setErro('');
+    setEnviando(true);
+
+    try {
+      await entrar(email.trim().toLowerCase(), senha);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        setErro('E-mail ou senha inválidos.');
+      } else if (axios.isAxiosError(error) && error.response?.status === 429) {
+        setErro('Muitas tentativas. Aguarde e tente novamente.');
+      } else if (axios.isAxiosError(error) && error.response?.status === 403) {
+        setErro('Sua conta ainda não tem autorização para acessar a plataforma.');
+      } else if (axios.isAxiosError(error) && error.response?.status && error.response.status >= 500) {
+        setErro('O serviço de autenticação está indisponível. Tente novamente mais tarde.');
+      } else {
+        setErro('Não foi possível conectar ao serviço de autenticação. Verifique sua conexão e tente novamente.');
+      }
+    } finally {
+      setEnviando(false);
+    }
   }
-  return <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-    <section className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-sm" aria-labelledby="login-title">
-      <img src="/branding/logo-omnia.png" alt="Omnia" className="mx-auto mb-6 h-16 object-contain" />
-      <h1 id="login-title" className="text-2xl font-bold text-gray-900">Entre na sua conta</h1>
-      <p className="mb-6 mt-2 text-gray-600">Acesse seu espaço de educação inclusiva.</p>
-      <form onSubmit={submit} className="space-y-4" aria-busy={enviando}>
-        <div><label htmlFor="email" className="block font-medium">E-mail</label><input id="email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-400 p-3 focus:ring-2 focus:ring-indigo-600" /></div>
-        <div><label htmlFor="senha" className="block font-medium">Senha</label><input id="senha" type="password" autoComplete="current-password" required value={senha} onChange={e => setSenha(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-400 p-3 focus:ring-2 focus:ring-indigo-600" /></div>
-        {erro && <p role="alert" className="text-red-700">{erro}</p>}
-        <button disabled={enviando} className="min-h-11 w-full rounded-lg bg-indigo-700 p-3 font-semibold text-white disabled:opacity-60">{enviando ? 'Entrando…' : 'Entrar'}</button>
-      </form>
-    </section>
-  </main>;
+
+  if (carregando) {
+    return <p role="status" className="p-8">Verificando sessão…</p>;
+  }
+
+  if (usuario) {
+    // Mostra o onboarding no primeiro login. O progresso é marcado pela própria
+    // página quando a pessoa escolhe continuar, sem solicitar nada ao backend.
+    let onboardingConcluido = false;
+    try {
+      onboardingConcluido = window.localStorage.getItem(`omnia:onboarding-concluido:${usuario.id}`) === 'sim';
+    } catch {
+      // Sem armazenamento local, o acesso não deve ser bloqueado.
+      onboardingConcluido = true;
+    }
+    return <Navigate to={onboardingConcluido ? painelPorPerfil[usuario.perfil] : '/onboarding'} replace />;
+  }
+
+  return (
+    <LoginPublicoView
+      onEntrar={handleEntrar}
+      enviando={enviando}
+      erro={erro}
+    />
+  );
 }

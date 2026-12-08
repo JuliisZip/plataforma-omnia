@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 
@@ -12,7 +13,8 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
     await auditarAxe(page, 'login');
     await page.getByLabel('E-mail',{exact:true}).fill(perfil+'@omnia.example');
     await page.getByLabel('Senha',{exact:true}).fill(process.env.SEED_PASSWORD!);
-    await page.getByRole('button',{name:'Entrar',exact:true}).click();
+    await page.getByRole('button',{name:'Entrar na plataforma',exact:true}).click();
+    await concluirOnboarding(page);
     await expect(page).toHaveURL(destino);
     const abrir = page.getByRole('button',{name:'Abrir configurações de acessibilidade'});
     const conta = page.locator('header a[href="/perfil"]');

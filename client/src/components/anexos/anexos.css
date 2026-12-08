@@ -1,4 +1,4 @@
-/* Interface de anexos da fase 4. Cores por variáveis, ajustadas em cada tema (claro, escuro e daltônico) para manter o contraste
+/* Interface de anexos da fase 4. Cores por variáveis, ajustadas em cada tema (claro, escuro, daltônico e alto contraste) para manter o contraste
    sem depender das substituições de classes do Tailwind. Tamanhos em rem: acompanham a fonte escolhida em "Acessibilidade". */
 .anx {
   --anx-fundo: #ffffff;
@@ -95,3 +95,22 @@ html[data-omnia-theme='daltonico'] .anx {
 
 .anx-dialogo { width: min(92vw, 28rem); border: 2px solid var(--anx-borda, #6b7280); border-radius: 0.75rem; padding: 1.25rem; background: var(--anx-fundo, #ffffff); color: var(--anx-texto, #111827); }
 html[data-omnia-theme='escuro'] .anx-dialogo { background: #111827; color: #f9fafb; border-color: #9ca3af; }
+
+
+/* Quarto tema global. Os estados de anexos continuam identificados por texto. */
+html[data-omnia-theme='alto_contraste'] .anx {
+  --anx-fundo: #000000;
+  --anx-fundo-suave: #171717;
+  --anx-texto: #ffffff;
+  --anx-texto-suave: #ffffff;
+  --anx-borda: #ffffff;
+  --anx-destaque: #ffff00;
+  --anx-destaque-texto: #000000;
+  --anx-erro-fundo: #000000;
+  --anx-erro-texto: #ffff00;
+  --anx-erro-borda: #ffff00;
+  --anx-ok-fundo: #000000;
+  --anx-ok-texto: #ffffff;
+  --anx-aviso-fundo: #171717;
+  --anx-aviso-texto: #ffff00;
+}
