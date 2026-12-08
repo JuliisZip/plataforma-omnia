@@ -1,33 +1,51 @@
-// Seed da DEMONSTRAÇÃO PÚBLICA (contas fictícias): npm run demo:seed
+// Seed da DEMONSTRAÇÃO PÚBLICA (contas fictícias): npm run demo:seed [-- --professores=N]
 //
-// Cria as quatro contas (professor, aluno, psicólogo, administrador) com senhas fortes e ÚNICAS, geradas AGORA, e as grava SÓ em um arquivo
-// fora do repositório (OMNIA_DEMO_CREDENCIAIS, caminho absoluto). As senhas nunca são impressas, nunca vão para o banco em texto e não
-// ficam em variável de ambiente. Cria também uma instituição fictícia, uma turma, três atividades já validadas e três materiais na biblioteca.
+// Cria as contas de N professores (professor01@..., professor02@...; padrão 1, máximo 60) e as de aluno, psicólogo e administrador, cada uma
+// com senha forte e ÚNICA, geradas AGORA, e as grava SÓ em um arquivo fora do repositório (OMNIA_DEMO_CREDENCIAIS, caminho absoluto). As
+// senhas nunca são impressas, nunca vão para o banco em texto e não ficam em variável de ambiente. Cria também uma instituição fictícia,
+// uma turma e três atividades já validadas POR PROFESSOR (cada um vê as suas), uma matrícula do aluno na turma do professor01 e três materiais
+// na biblioteca (publicados uma vez só, pelo professor01, para a busca não mostrar títulos repetidos).
 // Diferente de prisma/seed.ts, funciona com NODE_ENV=production (é para o banco de uma demonstração publicada), mas só em banco que
 // não tenha nenhuma conta fora do domínio @demo.omnia.example: assim não roda por engano em um banco com usuários reais.
 //
+// Número de professores: argumento --professores=N (ou --professores N), senão OMNIA_DEMO_PROFESSORES, senão 1. Fora de 1 a 60: recusado.
 // Variáveis: DATABASE_URL (a do servidor) e OMNIA_DEMO_CREDENCIAIS (arquivo novo; se já existir, o script para sem mexer em nada).
-// Reexecutar (com outro arquivo) GIRA as senhas das quatro contas e não duplica nenhum dado. Código de saída: 0 concluído; 2 recusado
-// (nada foi alterado); 1 falha inesperada.
+// Reexecutar (com outro arquivo) GIRA as senhas das contas pedidas e não duplica nenhum dado; com um N maior acrescenta só os professores
+// novos (e a estrutura deles). Com um N MENOR as contas que já existiam além de N continuam como estão (não são apagadas nem desativadas).
+// Código de saída: 0 concluído; 2 recusado (nada foi alterado); 1 falha inesperada.
 import 'dotenv/config';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcryptjs';
 import { validarRaizPrivada } from '../src/shared/anexos-config.js';
 
 export const DOMINIO_DEMO = 'demo.omnia.example';
-const PERFIS = ['professor', 'aluno', 'psicologo', 'admin'] as const;
-type PerfilDemo = (typeof PERFIS)[number];
-const NOMES: Record<PerfilDemo, string> = {
-  professor: 'Professor Demonstração',
+type PerfilDemo = 'professor' | 'aluno' | 'psicologo' | 'admin';
+export const MAX_PROFESSORES = 60;
+interface Conta {
+  chave: string;
+  perfil: PerfilDemo;
+  nome: string;
+  email: string;
+}
+const NOMES_FIXOS: Record<Exclude<PerfilDemo, 'professor'>, string> = {
   aluno: 'Aluno Demonstração',
   psicologo: 'Psicólogo Demonstração',
   admin: 'Administrador Demonstração',
 };
+// professor01 .. professorNN (dois dígitos), depois aluno, psicólogo e administrador (um de cada).
+export function contasDaDemonstracao(professores: number): Conta[] {
+  const docentes: Conta[] = Array.from({ length: professores }, (_, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    return { chave: `professor${n}`, perfil: 'professor', nome: `Professor Demonstração ${n}`, email: `professor${n}@${DOMINIO_DEMO}` };
+  });
+  const fixas = (Object.keys(NOMES_FIXOS) as (keyof typeof NOMES_FIXOS)[]).map<Conta>((p) => ({ chave: p, perfil: p, nome: NOMES_FIXOS[p], email: `${p}@${DOMINIO_DEMO}` }));
+  return [...docentes, ...fixas];
+}
 const CODIGO_ESCOLA = 'demo-ficticio';
 const NOME_ESCOLA = 'Escola Demonstração (fictícia)';
 
@@ -72,13 +90,34 @@ export const gerarSenha = () => randomBytes(18).toString('base64url');
 
 export class Recusado extends Error {}
 
+// Número de professores pedido: argumento (--professores=N ou --professores N), senão variável, senão 1. Inteiro de 1 a 60; o resto é recusado.
+export function lerNumeroDeProfessores(argv: readonly string[], env: Record<string, string | undefined> = {}): number {
+  let bruto: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === '--professores') bruto = argv[i + 1] ?? 'ausente'; // sem valor: recusa (não vale como "padrão")
+    else if (a.startsWith('--professores=')) bruto = a.slice('--professores='.length);
+  }
+  bruto ??= env.OMNIA_DEMO_PROFESSORES;
+  if (bruto === undefined || bruto === '') return 1;
+  if (!/^\d{1,3}$/.test(bruto.trim())) throw new Recusado(`O número de professores deve ser um inteiro de 1 a ${MAX_PROFESSORES}.`);
+  return validarProfessores(Number(bruto.trim()));
+}
+function validarProfessores(n: number): number {
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PROFESSORES) throw new Recusado(`O número de professores deve ser um inteiro de 1 a ${MAX_PROFESSORES}.`);
+  return n;
+}
+
 export interface OpcoesDoSeed {
   db: PrismaClient;
   arquivo: string;
+  /** Quantas contas de professor (1 a 60; padrão 1). */
+  professores?: number;
   custoBcrypt?: number;
   repositorio?: string;
 }
-export async function semearDemonstracao({ db, arquivo, custoBcrypt = 12, repositorio }: OpcoesDoSeed) {
+export async function semearDemonstracao({ db, arquivo, professores = 1, custoBcrypt = 12, repositorio }: OpcoesDoSeed) {
+  const qtdProfessores = validarProfessores(professores);
   if (!path.isAbsolute(arquivo)) throw new Recusado('OMNIA_DEMO_CREDENCIAIS deve ser um caminho absoluto.');
   const alvo = path.resolve(arquivo);
   // O arquivo (e a pasta dele) não pode estar dentro do repositório: lá as senhas iriam parar no git.
@@ -91,103 +130,137 @@ export async function semearDemonstracao({ db, arquivo, custoBcrypt = 12, reposi
   const estranhas = await db.usuario.count({ where: { NOT: { email: { endsWith: '@' + DOMINIO_DEMO } } } });
   if (estranhas > 0) throw new Recusado('O banco tem contas que não são de demonstração; nada foi feito.');
 
-  const senhas = Object.fromEntries(PERFIS.map((p) => [p, gerarSenha()])) as Record<PerfilDemo, string>;
-  const hashes = Object.fromEntries(await Promise.all(PERFIS.map(async (p) => [p, await bcrypt.hash(senhas[p], custoBcrypt)]))) as Record<PerfilDemo, string>;
-  const email = (p: PerfilDemo) => `${p}@${DOMINIO_DEMO}`;
+  const contas = contasDaDemonstracao(qtdProfessores);
+  const senhas = new Map(contas.map((c) => [c.chave, gerarSenha()]));
+  const hashes = new Map(await Promise.all(contas.map(async (c) => [c.chave, await bcrypt.hash(senhas.get(c.chave)!, custoBcrypt)] as const)));
+  const docentes = contas.filter((c) => c.perfil === 'professor');
 
   // Tudo em uma transação: ou o banco fica completo, ou fica como estava. O arquivo só é gravado depois do commit.
-  const criado = await db.$transaction(async (tx) => {
-    const usuarios = {} as Record<PerfilDemo, { id: string }>;
-    for (const p of PERFIS)
-      usuarios[p] = await tx.usuario.upsert({
-        where: { email: email(p) },
-        update: { senhaHash: hashes[p], ativo: true }, // gira a senha; sessões antigas seguem pela regra normal de expiração
-        create: { nome: NOMES[p], email: email(p), perfil: p, senhaHash: hashes[p] },
-        select: { id: true },
-      });
-    const existente = await tx.instituicoes.findUnique({ where: { codigo_origem: CODIGO_ESCOLA }, select: { id: true } });
-    if (existente) return { estrutura: false };
-
-    const escola = await tx.instituicoes.create({ data: { nome: NOME_ESCOLA, codigo_origem: CODIGO_ESCOLA } });
-    const vinculos = {} as Record<PerfilDemo, string>;
-    for (const p of PERFIS)
-      vinculos[p] = (
-        await tx.vinculos_institucionais.create({
-          data: {
-            instituicao_id: escola.id,
-            usuario_id: usuarios[p].id,
-            papel: p,
-            confirmado_em: new Date(),
-            confirmado_por: usuarios.admin.id,
-            referencia_fonte: 'seed da demonstração (conta fictícia)',
-          },
+  // As linhas de cada tabela entram em UMA instrução (createMany, com os UUIDs gerados aqui): a conexão do seed costuma ser remota, e uma
+  // ida e volta por linha levaria minutos com 60 professores. O prazo da transação é folgado pelo mesmo motivo.
+  const criado = await db.$transaction(
+    async (tx) => {
+      const usuarios = new Map<string, string>();
+      for (const c of contas) {
+        const u = await tx.usuario.upsert({
+          where: { email: c.email },
+          update: { senhaHash: hashes.get(c.chave)!, ativo: true }, // gira a senha; sessões antigas seguem pela regra normal de expiração
+          create: { nome: c.nome, email: c.email, perfil: c.perfil, senhaHash: hashes.get(c.chave)! },
           select: { id: true },
-        })
-      ).id;
-    const turma = await tx.turma.create({
-      data: { professorId: usuarios.professor.id, nome: '6º ano A (fictícia)', serie: '6º ano', anoLetivo: 2026, instituicao_id: escola.id },
-    });
-    await tx.responsabilidades_docentes.create({
-      data: { instituicao_id: escola.id, turma_id: turma.id, professor_id: usuarios.professor.id, vinculo_docente_id: vinculos.professor },
-    });
-    await tx.periodos_matricula.create({
-      data: { instituicao_id: escola.id, turma_id: turma.id, aluno_id: usuarios.aluno.id, vinculo_discente_id: vinculos.aluno },
-    });
-    await tx.eventos_gestao.create({
-      data: { instituicao_id: escola.id, ator_usuario_id: usuarios.admin.id, operacao: 'bootstrap', entidade: 'instituicao', chave_recurso: escola.id, motivo: 'Seed da demonstração (dados fictícios)' },
-    });
-    for (const m of MATERIAIS) {
-      const atividade = await tx.atividade.create({
-        data: { autorId: usuarios.professor.id, autor_vinculo_id: vinculos.professor, instituicao_id: escola.id },
-      });
-      const versao = await tx.atividadeVersao.create({
-        data: {
-          atividadeId: atividade.id,
-          instituicao_id: escola.id,
-          numero: 1,
-          titulo: m.titulo,
-          disciplina: m.disciplina,
-          nivelEnsino: m.nivel,
-          tempoEstimadoMinutos: 30,
-          atipicidade: 'geral',
-          descricao: m.descricao,
-          objetivosAprendizagem: [...m.objetivos],
-          instrucoesAplicacao: [...m.instrucoes],
-          adaptacoesPropostas: [],
-          status: 'validada',
-          enviadaEm: new Date(),
-        },
-      });
-      const designacao = await tx.designacoes_curadoria.create({
-        data: {
-          instituicao_id: escola.id,
-          versao_id: versao.id,
-          psicologo_id: usuarios.psicologo.id,
-          vinculo_psicologo_id: vinculos.psicologo,
-          designado_por_vinculo_id: vinculos.admin,
-        },
-      });
-      await tx.curadoria.create({
-        data: { instituicao_id: escola.id, versaoId: versao.id, psicologoId: usuarios.psicologo.id, designacao_id: designacao.id, decisao: 'aprovada', avaliacoesCriterios: [] },
-      });
-      const aceite = LEITURA + (m.copia ? ADAPTACAO : '');
-      await tx.$executeRaw`INSERT INTO biblioteca_publicacoes
-        (escola_origem,versao_origem,vinculo_publicador,chave_operacao,versao_numero,credito,origem_publica,termos_versao,termos_aceitos,permite_copia_adaptacao,titulo,descricao,disciplina,nivel,objetivos,instrucoes)
-        VALUES (${escola.id}::uuid,${versao.id}::uuid,${vinculos.professor}::uuid,${randomUUID()}::uuid,${1},${'Equipe de demonstração (fictícia)'},${NOME_ESCOLA},'1',${aceite},${m.copia},${m.titulo},${m.descricao},${m.disciplina},${m.nivel},${[...m.objetivos]}::text[],${[...m.instrucoes]}::text[])`;
-    }
-    return { estrutura: true };
-  });
+        });
+        usuarios.set(c.chave, u.id);
+      }
+      const admin = usuarios.get('admin')!;
+      const aluno = usuarios.get('aluno')!;
+      const psicologo = usuarios.get('psicologo')!;
+
+      let escola = await tx.instituicoes.findUnique({ where: { codigo_origem: CODIGO_ESCOLA }, select: { id: true } });
+      const escolaNova = !escola;
+      escola ??= await tx.instituicoes.create({ data: { nome: NOME_ESCOLA, codigo_origem: CODIGO_ESCOLA }, select: { id: true } });
+      const instituicao_id = escola.id;
+
+      // Vínculos confirmados: um por conta, criados só para quem ainda não tem.
+      const existentes = await tx.vinculos_institucionais.findMany({ where: { instituicao_id, usuario_id: { in: [...usuarios.values()] } }, select: { id: true, usuario_id: true } });
+      const vinculo = new Map(existentes.map((v) => [v.usuario_id, v.id]));
+      const vinculosNovos = contas
+        .filter((c) => !vinculo.has(usuarios.get(c.chave)!))
+        .map((c) => {
+          const id = randomUUID();
+          vinculo.set(usuarios.get(c.chave)!, id);
+          return { id, instituicao_id, usuario_id: usuarios.get(c.chave)!, papel: c.perfil, confirmado_em: new Date(), confirmado_por: admin, referencia_fonte: 'seed da demonstração (conta fictícia)' };
+        });
+      if (vinculosNovos.length) await tx.vinculos_institucionais.createMany({ data: vinculosNovos });
+      const vinculoDe = (chave: string) => vinculo.get(usuarios.get(chave)!)!;
+      if (escolaNova)
+        await tx.eventos_gestao.create({ data: { instituicao_id, ator_usuario_id: admin, operacao: 'bootstrap', entidade: 'instituicao', chave_recurso: instituicao_id, motivo: 'Seed da demonstração (dados fictícios)' } });
+
+      // Estrutura de cada professor que ainda não tem turma: 1 turma, 1 responsabilidade e 3 atividades validadas e aprovadas.
+      const comTurma = new Set((await tx.turma.findMany({ where: { instituicao_id, professorId: { in: docentes.map((d) => usuarios.get(d.chave)!) } }, select: { professorId: true } })).map((x) => x.professorId));
+      const novos = docentes.filter((d) => !comTurma.has(usuarios.get(d.chave)!));
+      const turmas: Prisma.TurmaCreateManyInput[] = [];
+      const responsabilidades: { instituicao_id: string; turma_id: string; professor_id: string; vinculo_docente_id: string }[] = [];
+      const atividades: { id: string; autorId: string; autor_vinculo_id: string; instituicao_id: string }[] = [];
+      const versoes: Prisma.AtividadeVersaoCreateManyInput[] = [];
+      const designacoes: { id: string; instituicao_id: string; versao_id: string; psicologo_id: string; vinculo_psicologo_id: string; designado_por_vinculo_id: string }[] = [];
+      const curadorias: { instituicao_id: string; versaoId: string; psicologoId: string; designacao_id: string; decisao: 'aprovada'; avaliacoesCriterios: [] }[] = [];
+      let turmaDoPrimeiro: string | undefined;
+      const versoesDoPrimeiro: { id: string; material: (typeof MATERIAIS)[number] }[] = [];
+      for (const d of novos) {
+        const professorId = usuarios.get(d.chave)!;
+        const turmaId = randomUUID();
+        if (d.chave === 'professor01') turmaDoPrimeiro = turmaId;
+        turmas.push({ id: turmaId, professorId, nome: '6º ano A (fictícia)', serie: '6º ano', anoLetivo: 2026, instituicao_id });
+        responsabilidades.push({ instituicao_id, turma_id: turmaId, professor_id: professorId, vinculo_docente_id: vinculoDe(d.chave) });
+        for (const m of MATERIAIS) {
+          const atividadeId = randomUUID();
+          const versaoId = randomUUID();
+          const designacaoId = randomUUID();
+          if (d.chave === 'professor01') versoesDoPrimeiro.push({ id: versaoId, material: m });
+          atividades.push({ id: atividadeId, autorId: professorId, autor_vinculo_id: vinculoDe(d.chave), instituicao_id });
+          versoes.push({
+            id: versaoId,
+            atividadeId,
+            instituicao_id,
+            numero: 1,
+            titulo: m.titulo,
+            disciplina: m.disciplina,
+            nivelEnsino: m.nivel,
+            tempoEstimadoMinutos: 30,
+            atipicidade: 'geral',
+            descricao: m.descricao,
+            objetivosAprendizagem: [...m.objetivos],
+            instrucoesAplicacao: [...m.instrucoes],
+            adaptacoesPropostas: [],
+            status: 'validada',
+            enviadaEm: new Date(),
+          });
+          designacoes.push({ id: designacaoId, instituicao_id, versao_id: versaoId, psicologo_id: psicologo, vinculo_psicologo_id: vinculoDe('psicologo'), designado_por_vinculo_id: vinculoDe('admin') });
+          curadorias.push({ instituicao_id, versaoId, psicologoId: psicologo, designacao_id: designacaoId, decisao: 'aprovada', avaliacoesCriterios: [] });
+        }
+      }
+      if (novos.length) {
+        await tx.turma.createMany({ data: turmas });
+        await tx.responsabilidades_docentes.createMany({ data: responsabilidades });
+        await tx.atividade.createMany({ data: atividades });
+        await tx.atividadeVersao.createMany({ data: versoes });
+        await tx.designacoes_curadoria.createMany({ data: designacoes });
+        await tx.curadoria.createMany({ data: curadorias });
+      }
+      // O aluno é matriculado na turma do professor01 (uma matrícula ativa por aluno na instituição), e os três materiais são publicados na
+      // biblioteca uma vez só, pelo professor01. Ambos só na criação da estrutura dele.
+      if (turmaDoPrimeiro) {
+        const jaMatriculado = await tx.periodos_matricula.count({ where: { instituicao_id, aluno_id: aluno } });
+        if (!jaMatriculado)
+          await tx.periodos_matricula.create({ data: { instituicao_id, turma_id: turmaDoPrimeiro, aluno_id: aluno, vinculo_discente_id: vinculoDe('aluno') } });
+        for (const { id: versaoId, material: m } of versoesDoPrimeiro) {
+          const aceite = LEITURA + (m.copia ? ADAPTACAO : '');
+          await tx.$executeRaw`INSERT INTO biblioteca_publicacoes
+            (escola_origem,versao_origem,vinculo_publicador,chave_operacao,versao_numero,credito,origem_publica,termos_versao,termos_aceitos,permite_copia_adaptacao,titulo,descricao,disciplina,nivel,objetivos,instrucoes)
+            VALUES (${instituicao_id}::uuid,${versaoId}::uuid,${vinculoDe('professor01')}::uuid,${randomUUID()}::uuid,${1},${'Equipe de demonstração (fictícia)'},${NOME_ESCOLA},'1',${aceite},${m.copia},${m.titulo},${m.descricao},${m.disciplina},${m.nivel},${[...m.objetivos]}::text[],${[...m.instrucoes]}::text[])`;
+        }
+      }
+      return { professoresNovos: novos.length, materiais: versoesDoPrimeiro.length, escolaNova };
+    },
+    { timeout: 300_000, maxWait: 60_000 },
+  );
 
   // Só depois do commit: o arquivo é novo ('wx'), só o dono lê (0600 onde o sistema respeita) e nunca sai na saída do programa.
   mkdirSync(path.dirname(alvo), { recursive: true });
   const linhas = [
     '# Contas FICTÍCIAS da demonstração do Omnia. Guarde este arquivo FORA do repositório e apague-o depois da demonstração.',
-    `# Gerado em ${new Date().toISOString()}. Cada senha é única e vale só para a conta ao lado.`,
-    ...PERFIS.map((p) => `${p}\t${email(p)}\t${senhas[p]}`),
+    `# Gerado em ${new Date().toISOString()}. Cada senha é única e vale só para a conta ao lado. Colunas: perfil, e-mail, senha (separadas por TAB).`,
+    ...contas.map((c) => `${c.perfil}\t${c.email}\t${senhas.get(c.chave)}`),
     '',
   ];
   writeFileSync(alvo, linhas.join('\n'), { flag: 'wx', mode: 0o600 });
-  return { arquivo: alvo, contas: PERFIS.length, estruturaCriada: criado.estrutura, materiais: criado.estrutura ? MATERIAIS.length : 0 };
+  return {
+    arquivo: alvo,
+    contas: contas.length,
+    professores: qtdProfessores,
+    estruturaCriada: criado.escolaNova || criado.professoresNovos > 0,
+    professoresNovos: criado.professoresNovos,
+    materiais: criado.materiais,
+  };
 }
 
 // Execução direta (npm run demo:seed); importado por testes, nada roda.
@@ -199,11 +272,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('Defina DATABASE_URL e OMNIA_DEMO_CREDENCIAIS (caminho absoluto de um arquivo NOVO, fora do repositório). Nada foi feito.');
     codigo = 2;
   } else {
-    const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+    let db: PrismaClient | undefined;
     try {
-      const r = await semearDemonstracao({ db, arquivo });
+      const professores = lerNumeroDeProfessores(process.argv.slice(2), process.env);
+      db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+      const r = await semearDemonstracao({ db, arquivo, professores });
       console.log(
-        `Demonstração pronta: ${r.contas} contas fictícias (senhas únicas), ${r.estruturaCriada ? `1 instituição, 1 turma, 3 atividades e ${r.materiais} materiais criados` : 'estrutura já existia (preservada)'}.`,
+        `Demonstração pronta: ${r.contas} contas fictícias (${r.professores} de professor; senhas únicas), ${
+          r.estruturaCriada
+            ? `${r.professoresNovos} professor(es) com turma e 3 atividades cada${r.materiais ? ` e ${r.materiais} materiais na biblioteca` : ''}`
+            : 'estrutura já existia (preservada)'
+        }.`,
       );
       console.log(`Credenciais gravadas em: ${r.arquivo} (as senhas NÃO são exibidas aqui).`);
     } catch (e) {
@@ -216,7 +295,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         codigo = 1;
       }
     } finally {
-      await db.$disconnect();
+      await db?.$disconnect();
     }
   }
   process.exitCode = codigo;

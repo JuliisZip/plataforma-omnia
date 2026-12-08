@@ -20,18 +20,21 @@ const urlDe = (banco: string) => {
   return u.href;
 };
 const URL_DEMO = urlDe(NOME);
+const NOME5 = `omnia_demoseed5_${process.pid}_test`; // segundo banco: 5 professores a partir do zero
+const URL_DEMO5 = urlDe(NOME5);
 let pasta: string;
 let admin: PrismaClient;
 let db: PrismaClient;
+let db5: PrismaClient;
 let semear: typeof import('../scripts/demo-seed.js');
 const raiz = process.cwd();
 const tsx = path.join(raiz, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-const rodarScript = (arquivo: string | undefined) =>
-  spawnSync(process.execPath, [tsx, 'scripts/demo-seed.ts'], {
+const rodarScript = (arquivo: string | undefined, args: string[] = [], extraEnv: Record<string, string> = {}, url = URL_DEMO) =>
+  spawnSync(process.execPath, [tsx, 'scripts/demo-seed.ts', ...args], {
     cwd: raiz,
     encoding: 'utf8',
     timeout: 120_000,
-    env: { ...process.env, DATABASE_URL: URL_DEMO, OMNIA_DEMO_CREDENCIAIS: arquivo ?? '', CHECKPOINT_DISABLE: '1' },
+    env: { ...process.env, DATABASE_URL: url, OMNIA_DEMO_CREDENCIAIS: arquivo ?? '', CHECKPOINT_DISABLE: '1', OMNIA_DEMO_PROFESSORES: '', ...extraEnv },
   });
 const contas = (txt: string) =>
   txt
@@ -41,7 +44,8 @@ const contas = (txt: string) =>
       const [perfil, email, senha] = l.split('\t');
       return { perfil, email, senha };
     });
-const contagem = async (tabela: string) => Number((await db.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${tabela}`))[0]!.n);
+const contagemEm = async (cli: PrismaClient, tabela: string) => Number((await cli.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${tabela}`))[0]!.n);
+const contagem = (tabela: string) => contagemEm(db, tabela);
 
 beforeAll(async () => {
   pasta = mkdtempSync(path.join(tmpdir(), 'omnia-demo-cred-'));
@@ -50,12 +54,17 @@ beforeAll(async () => {
   const cli = createRequire(import.meta.url).resolve('prisma/build/index.js');
   const r = spawnSync(process.execPath, [cli, 'migrate', 'deploy'], { cwd: raiz, encoding: 'utf8', timeout: 120_000, env: { ...process.env, DATABASE_URL: URL_DEMO, CHECKPOINT_DISABLE: '1', PRISMA_HIDE_UPDATE_MESSAGE: '1' } });
   expect(r.status, r.stderr).toBe(0);
+  // O segundo banco (5 professores a partir do zero) nasce como cópia do primeiro, ainda vazio e sem conexões: evita migrar duas vezes.
+  await admin.$executeRawUnsafe(`CREATE DATABASE ${NOME5} TEMPLATE ${NOME}`);
   db = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL_DEMO }) });
+  db5 = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL_DEMO5 }) });
   semear = await import('../scripts/demo-seed.js');
 }, 120_000);
 afterAll(async () => {
   await db?.$disconnect();
+  await db5?.$disconnect();
   await admin?.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${NOME} WITH (FORCE)`);
+  await admin?.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${NOME5} WITH (FORCE)`);
   await admin?.$disconnect();
   if (pasta) rmSync(pasta, { recursive: true, force: true });
 });
@@ -87,7 +96,7 @@ describe('seed da demonstração', () => {
     expect(r.status, r.stderr).toBe(0);
     const lidas = contas(readFileSync(arquivo, 'utf8'));
     expect(lidas.map((c) => c.perfil)).toEqual(['professor', 'aluno', 'psicologo', 'admin']);
-    expect(lidas.map((c) => c.email)).toEqual(['professor', 'aluno', 'psicologo', 'admin'].map((p) => `${p}@demo.omnia.example`));
+    expect(lidas.map((c) => c.email)).toEqual(['professor01', 'aluno', 'psicologo', 'admin'].map((p) => `${p}@demo.omnia.example`));
     const senhas = lidas.map((c) => c.senha!);
     expect(new Set(senhas).size).toBe(4);
     for (const s of senhas) expect(s).toMatch(/^[A-Za-z0-9_-]{24}$/);
@@ -97,6 +106,7 @@ describe('seed da demonstração', () => {
       expect(r.stderr).not.toContain(s);
     }
     expect(r.stdout).toContain('NÃO são exibidas');
+    expect(r.stdout).toContain('1 de professor');
     // Cada senha confere com o hash da própria conta e com nenhuma outra; nada em texto no banco.
     const usuarios = await db.usuario.findMany({ select: { email: true, perfil: true, senhaHash: true, ativo: true } });
     expect(usuarios).toHaveLength(4);
@@ -145,6 +155,127 @@ describe('seed da demonstração', () => {
     expect(mesmo.status).toBe(2);
     expect(readFileSync(arquivo, 'utf8')).toContain(novas[0]!.senha!);
   }, 120_000);
+
+  it('--professores=5 em banco novo: 5 contas de professor com senhas únicas, cada uma com a sua turma e atividades; materiais e matrícula uma vez só', async () => {
+    const arquivo = path.join(pasta, 'credenciais-5.txt');
+    const r = rodarScript(arquivo, ['--professores=5'], {}, URL_DEMO5);
+    expect(r.status, r.stderr).toBe(0);
+    const lidas = contas(readFileSync(arquivo, 'utf8'));
+    expect(lidas.map((c) => c.email)).toEqual([...[1, 2, 3, 4, 5].map((n) => `professor0${n}`), 'aluno', 'psicologo', 'admin'].map((p) => `${p}@demo.omnia.example`));
+    expect(lidas.map((c) => c.perfil)).toEqual(['professor', 'professor', 'professor', 'professor', 'professor', 'aluno', 'psicologo', 'admin']);
+    const senhas = lidas.map((c) => c.senha!);
+    expect(new Set(senhas).size).toBe(8);
+    for (const s of senhas) {
+      expect(s).toMatch(/^[A-Za-z0-9_-]{24}$/);
+      expect(r.stdout).not.toContain(s);
+      expect(r.stderr).not.toContain(s);
+    }
+    expect(r.stdout).toContain('8 contas');
+    expect(r.stdout).toContain('5 de professor');
+    // Cada senha confere com o hash da própria conta e com nenhuma outra.
+    const usuarios = await db5.usuario.findMany({ select: { id: true, email: true, perfil: true, senhaHash: true, ativo: true } });
+    expect(usuarios).toHaveLength(8);
+    for (const c of lidas) {
+      const u = usuarios.find((x) => x.email === c.email)!;
+      expect(u.perfil).toBe(c.perfil);
+      expect(u.ativo).toBe(true);
+      expect(await bcrypt.compare(c.senha!, u.senhaHash)).toBe(true);
+      for (const outra of lidas.filter((o) => o !== c)) expect(await bcrypt.compare(outra.senha!, u.senhaHash)).toBe(false);
+    }
+    // Estrutura coerente: 1 instituição; 8 vínculos confirmados; 1 turma, 1 responsabilidade e 3 atividades validadas e aprovadas POR professor;
+    // 1 aluno matriculado (só na turma do professor01); 3 materiais na biblioteca (publicados pelo professor01).
+    const n = (tabela: string) => contagemEm(db5, tabela);
+    expect(await n('instituicoes')).toBe(1);
+    expect(await n('vinculos_institucionais')).toBe(8);
+    expect(await n('turmas')).toBe(5);
+    expect(await n('responsabilidades_docentes')).toBe(5);
+    expect(await n('periodos_matricula')).toBe(1);
+    expect(await n('atividades')).toBe(15);
+    expect(await n('curadorias')).toBe(15);
+    expect(await n('biblioteca_publicacoes')).toBe(3);
+    const porProfessor = await db5.$queryRaw<{ email: string; turmas: bigint; atividades: bigint; validadas: bigint }[]>`
+      SELECT u.email,
+        (SELECT count(*) FROM turmas t WHERE t.professor_id = u.id) AS turmas,
+        (SELECT count(*) FROM atividades a WHERE a.autor_id = u.id) AS atividades,
+        (SELECT count(*) FROM atividades a JOIN atividade_versoes v ON v.atividade_id = a.id WHERE a.autor_id = u.id AND v.status = 'validada') AS validadas
+      FROM usuarios u WHERE u.perfil = 'professor' ORDER BY u.email`;
+    expect(porProfessor).toHaveLength(5);
+    for (const p of porProfessor) expect([Number(p.turmas), Number(p.atividades), Number(p.validadas)]).toEqual([1, 3, 3]);
+    const matricula = await db5.$queryRaw<{ email: string }[]>`
+      SELECT u.email FROM periodos_matricula pm JOIN turmas t ON t.id = pm.turma_id JOIN usuarios u ON u.id = t.professor_id`;
+    expect(matricula.map((m) => m.email)).toEqual(['professor01@demo.omnia.example']);
+    const publicadores = await db5.$queryRaw<{ email: string; n: bigint }[]>`
+      SELECT u.email, count(*) AS n FROM biblioteca_publicacoes b JOIN vinculos_institucionais vi ON vi.id = b.vinculo_publicador JOIN usuarios u ON u.id = vi.usuario_id GROUP BY u.email`;
+    expect(publicadores.map((p) => [p.email, Number(p.n)])).toEqual([['professor01@demo.omnia.example', 3]]);
+  }, 180_000);
+
+  it('número de professores inválido (0, 61, 1,5, texto, negativo): recusado com código 2, nada criado e nenhum arquivo', async () => {
+    for (const valor of ['0', '61', '1.5', 'abc', '-1', '999999']) {
+      const arquivo = path.join(pasta, `invalido-${valor.replace(/\W/g, '_')}.txt`);
+      const r = rodarScript(arquivo, [`--professores=${valor}`], {}, URL_DEMO5);
+      expect(r.status, `valor ${valor}: ${r.stderr}`).toBe(2);
+      expect(r.stderr).toContain('1 a 60');
+      expect(existsSync(arquivo)).toBe(false);
+    }
+    // Pela variável de ambiente e com o argumento no formato "--professores 61" também.
+    const viaEnv = rodarScript(path.join(pasta, 'invalido-env.txt'), [], { OMNIA_DEMO_PROFESSORES: '61' }, URL_DEMO5);
+    expect(viaEnv.status).toBe(2);
+    const separado = rodarScript(path.join(pasta, 'invalido-sep.txt'), ['--professores', '0'], {}, URL_DEMO5);
+    expect(separado.status).toBe(2);
+    expect(existsSync(path.join(pasta, 'invalido-env.txt'))).toBe(false);
+    expect(await contagemEm(db5, 'usuarios')).toBe(8);
+    // Pela função (API): o mesmo limite.
+    for (const n of [0, 61, 1.5, Number.NaN]) await expect(semear.semearDemonstracao({ db: db5, arquivo: path.join(pasta, 'api.txt'), professores: n, custoBcrypt: 4 })).rejects.toThrow(/1 a 60/);
+  }, 120_000);
+
+  it('o limite de 60 funciona; variável OMNIA_DEMO_PROFESSORES vale quando não há argumento, e o argumento vence a variável', () => {
+    expect(semear.lerNumeroDeProfessores([], {})).toBe(1);
+    expect(semear.lerNumeroDeProfessores([], { OMNIA_DEMO_PROFESSORES: '' })).toBe(1);
+    expect(semear.lerNumeroDeProfessores([], { OMNIA_DEMO_PROFESSORES: '60' })).toBe(60);
+    expect(semear.lerNumeroDeProfessores(['--professores=7'], { OMNIA_DEMO_PROFESSORES: '60' })).toBe(7);
+    expect(semear.lerNumeroDeProfessores(['--professores', '3'], {})).toBe(3);
+    expect(() => semear.lerNumeroDeProfessores(['--professores'], {})).toThrow(/1 a 60/);
+    expect(semear.contasDaDemonstracao(60).filter((c) => c.perfil === 'professor').map((c) => c.email).at(-1)).toBe('professor60@demo.omnia.example');
+    expect(semear.contasDaDemonstracao(60)).toHaveLength(63);
+  });
+
+  it('reexecutar com mais professores (1 para 3) acrescenta só os novos e gira todas as senhas; com menos (3 para 2) não apaga nem duplica', async () => {
+    // O primeiro banco já tem 1 professor (testes anteriores). Cresce para 3.
+    const f3 = path.join(pasta, 'credenciais-3.txt');
+    const r3 = rodarScript(f3, ['--professores=3']);
+    expect(r3.status, r3.stderr).toBe(0);
+    expect(r3.stdout).toContain('2 professor(es) com turma');
+    expect(await contagem('usuarios')).toBe(6);
+    expect(await contagem('turmas')).toBe(3);
+    expect(await contagem('atividades')).toBe(9);
+    expect(await contagem('curadorias')).toBe(9);
+    expect(await contagem('periodos_matricula')).toBe(1);
+    expect(await contagem('biblioteca_publicacoes')).toBe(3);
+    expect(await contagem('vinculos_institucionais')).toBe(6);
+    const c3 = contas(readFileSync(f3, 'utf8'));
+    for (const c of c3) {
+      const u = await db.usuario.findUniqueOrThrow({ where: { email: c.email! }, select: { senhaHash: true } });
+      expect(await bcrypt.compare(c.senha!, u.senhaHash)).toBe(true);
+    }
+    // Reduz para 2: nada some (professor03 continua, com a senha de antes) e nada se duplica.
+    const f2 = path.join(pasta, 'credenciais-2b.txt');
+    const r2 = rodarScript(f2, ['--professores=2']);
+    expect(r2.status, r2.stderr).toBe(0);
+    expect(r2.stdout).toContain('preservada');
+    expect(await contagem('usuarios')).toBe(6);
+    expect(await contagem('turmas')).toBe(3);
+    const c2 = contas(readFileSync(f2, 'utf8'));
+    expect(c2.map((c) => c.email)).toEqual(['professor01', 'professor02', 'aluno', 'psicologo', 'admin'].map((p) => `${p}@demo.omnia.example`));
+    const p3 = c3.find((c) => c.email === 'professor03@demo.omnia.example')!;
+    const u3 = await db.usuario.findUniqueOrThrow({ where: { email: p3.email! }, select: { senhaHash: true, ativo: true } });
+    expect(u3.ativo).toBe(true);
+    expect(await bcrypt.compare(p3.senha!, u3.senhaHash)).toBe(true);
+    // As senhas das duas contas pedidas giraram.
+    for (const c of c2) {
+      const u = await db.usuario.findUniqueOrThrow({ where: { email: c.email! }, select: { senhaHash: true } });
+      expect(await bcrypt.compare(c.senha!, u.senhaHash)).toBe(true);
+    }
+  }, 180_000);
 
   it('sem as variáveis: sai com 2 e não toca no banco', () => {
     const r = rodarScript(undefined);
