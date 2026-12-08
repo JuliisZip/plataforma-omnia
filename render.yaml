@@ -57,7 +57,7 @@ services:
       - key: AUTH_LIMITE_TENTATIVAS
         value: "300"        # dezenas de professores na mesma rede dividem um IP (padrão do sistema: 20)
       - key: AUTH_LIMITE_RENOVACOES
-        value: "600"        # cada recarga de página renova a sessão (padrão do sistema: 120)
+        value: "2000"       # cada recarga de página de cada professor renova a sessão e todos podem sair do mesmo IP (padrão do sistema: 120)
       - key: ASSISTENTE_ATIVO
         value: "false"
       - key: VITE_API_URL
