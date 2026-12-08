@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { z } from './validation.js';
 import { logger } from './logger.js';
 import { ErroDeConfiguracaoDoAssistente } from './assistente-config.js';
+import { ErroDeConfiguracaoDeAnexos } from './anexos-config.js';
 import { sqlstateDe, traduzirErroBanco, type TraducaoErroBanco } from './erros-banco.js';
 
 // Erros esperados do domínio carregam status e código públicos controlados.
@@ -35,6 +36,10 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   // Configuração do assistente inválida: falha interna (500 genérico para o cliente). O log traz só os NOMES das variáveis a corrigir.
   } else if (error instanceof ErroDeConfiguracaoDoAssistente) {
     logger.error({ variaveis: error.variaveis }, 'Configuração do assistente de pesquisa inválida (variáveis ASSISTENTE_*)');
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
+  // Configuração de anexos inválida: o mesmo tratamento (500 genérico). O nome da variável vai para o log, nunca para a resposta.
+  } else if (error instanceof ErroDeConfiguracaoDeAnexos) {
+    logger.error({ variaveis: error.variaveis }, 'Configuração de anexos inválida (variáveis ANEXOS_*)');
     res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erro interno.' });
   } else {
     logger.error('Falha interna na requisição');

@@ -103,10 +103,32 @@ export function lerConfiguracaoAnexos(ambiente: NodeJS.ProcessEnv = process.env,
   };
 }
 
+// Configuração de anexos inválida no uso (rota ou worker): erro PRÓPRIO, não um ZodError. O tratador de erros da API responde ZodError com 400
+// "entrada inválida" e `details` com o caminho do campo; para uma configuração do SERVIDOR isso entregaria ao cliente o NOME da variável de
+// ambiente. Aqui a resposta da API é um 500 genérico (errors.ts); os nomes ficam só em `variaveis` e na mensagem, que vão para o log do servidor
+// e para a saída do worker (que é do operador), nunca para o cliente. Nunca carrega o valor das variáveis.
+export class ErroDeConfiguracaoDeAnexos extends Error {
+  constructor(public readonly variaveis: readonly string[] = []) {
+    super(`Configuração de anexos inválida (variáveis: ${variaveis.join(', ') || 'não identificadas'}).`);
+    this.name = 'ErroDeConfiguracaoDeAnexos';
+  }
+}
+const NOME_DE_VARIAVEL = /^ANEXOS_[A-Z_]+$/;
+export function nomesDeVariaveisDeAnexosInvalidas(erro: unknown): string[] {
+  if (!(erro instanceof z.ZodError)) return [];
+  return [...new Set(erro.issues.map((i) => String(i.path[0] ?? '')).filter((n) => NOME_DE_VARIAVEL.test(n)))];
+}
+
 let cache: ConfiguracaoAnexos | undefined;
 // Leitura única do ambiente do processo (falha ao primeiro uso se a configuração for inválida).
 export function configuracaoAnexos(): ConfiguracaoAnexos {
-  return (cache ??= lerConfiguracaoAnexos());
+  if (cache) return cache;
+  try {
+    return (cache = lerConfiguracaoAnexos());
+  } catch (erro) {
+    if (erro instanceof z.ZodError) throw new ErroDeConfiguracaoDeAnexos(nomesDeVariaveisDeAnexosInvalidas(erro));
+    throw erro;
+  }
 }
 // Somente para testes: troca (ou, com undefined, limpa) a configuração em cache, para exercitar cota e limites sem mexer no ambiente.
 export function substituirConfiguracaoParaTeste(nova: Partial<ConfiguracaoAnexos> | undefined): void {
