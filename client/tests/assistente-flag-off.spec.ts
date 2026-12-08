@@ -36,3 +36,21 @@ test('com a interface desligada: /biblioteca/assistente não existe e /recomenda
   }
   expect(erros).toEqual([]);
 });
+
+test('com a interface desligada: o menu do professor é o de sempre, sem "Assistente de pesquisa", e o do aluno não muda', async ({ page }) => {
+  const erros = monitorarConsole(page);
+  const principal = page.getByRole('navigation', { name: 'Navegação principal', exact: true });
+  await entrar(page, f.professor.email);
+  await page.goto('/biblioteca');
+  await expect(principal.getByRole('link')).toHaveText(['Painel', 'Atividades', 'Turmas', 'Conversas', 'Biblioteca']);
+  await expect(page.getByRole('link', { name: 'Assistente de pesquisa' })).toHaveCount(0);
+  // "Biblioteca" continua casando a própria rota e as que começam com ela (comportamento de sempre).
+  await expect(principal.getByRole('link', { name: 'Biblioteca', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  await entrar(page, f.aluno.email);
+  await page.goto('/biblioteca'); // sem instituição, o cabeçalho só existe em /biblioteca
+  await expect(principal.getByRole('link')).toHaveText(['Painel', 'Recomendações', 'Biblioteca']);
+  await expect(page.getByRole('link', { name: 'Assistente de pesquisa' })).toHaveCount(0);
+  expect(erros).toEqual([]);
+});

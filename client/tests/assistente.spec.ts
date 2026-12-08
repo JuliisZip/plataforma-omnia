@@ -99,11 +99,37 @@ test('acesso: /recomendacoes leva professor e aluno ao assistente; psicólogo e 
     await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toBeVisible();
     await page.goto('/biblioteca/assistente');
     await expect(page).toHaveURL(/\/biblioteca\/assistente$/);
+    // Menu (sem login a mais: o limite de tentativas por IP é compartilhado e este spec já usa quase todo ele). O professor ganha "Assistente de
+    // pesquisa" depois de "Biblioteca"; o aluno segue com "Recomendações". Usuários sem instituição só têm cabeçalho em /biblioteca (e subrotas).
+    const principal = page.getByRole('navigation', { name: 'Navegação principal', exact: true });
+    const assistente = principal.getByRole('link', { name: 'Assistente de pesquisa', exact: true });
+    const biblioteca = principal.getByRole('link', { name: 'Biblioteca', exact: true });
+    if (email === f.professor.email) {
+      await expect(principal.getByRole('link')).toHaveText(['Painel', 'Atividades', 'Turmas', 'Conversas', 'Biblioteca', 'Assistente de pesquisa']);
+      await expect(assistente).toHaveAttribute('aria-current', 'page'); // só ele é a página atual, nada marcado em dobro
+      await expect(biblioteca).not.toHaveAttribute('aria-current', 'page');
+      await biblioteca.click();
+      await expect(page).toHaveURL(/\/biblioteca$/);
+      await expect(biblioteca).toHaveAttribute('aria-current', 'page');
+      await expect(assistente).not.toHaveAttribute('aria-current', 'page');
+      await assistente.focus(); // alcançável pelo teclado
+      await expect(assistente).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/\/biblioteca\/assistente$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 800 }); // navegação móvel com o mesmo item
+      await expect(page.getByRole('navigation', { name: 'Navegação principal móvel', exact: true }).getByRole('link')).toHaveText(['Painel', 'Atividades', 'Turmas', 'Conversas', 'Biblioteca', 'Assistente de pesquisa']);
+      await page.setViewportSize({ width: 1280, height: 720 });
+    } else {
+      await expect(principal.getByRole('link')).toHaveText(['Painel', 'Recomendações', 'Biblioteca']);
+    }
     await page.getByRole('button', { name: 'Sair', exact: true }).click();
     await expect(page).toHaveURL('/login');
   }
   for (const [email, painel] of [[f.psicologo.email, /\/psicologo\//], [f.admin.email, /\/administracao/]] as const) {
     await entrar(page, email);
+    await expect(page.getByRole('navigation', { name: 'Navegação principal', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Assistente de pesquisa' })).toHaveCount(0); // psicólogo e administrador não ganham o item
     await page.goto('/biblioteca/assistente');
     await expect(page).toHaveURL(painel); // redirecionado ao próprio painel
     await expect(page.getByRole('heading', { level: 1, name: 'Assistente de pesquisa' })).toHaveCount(0);

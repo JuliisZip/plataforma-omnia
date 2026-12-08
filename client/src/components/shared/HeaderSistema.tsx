@@ -34,10 +34,13 @@ import {
 } from "./ConfiguracoesAcessibilidadeModal";
 
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
+import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from "../../config/assistenteUi";
 
 interface ItemNavegacao {
   rotulo: string;
   rota: string;
+  // Casa só a rota exata (sem subrotas): usado em "Biblioteca" quando existe o item "Assistente de pesquisa" logo depois dela.
+  exato?: boolean;
 }
 
 /*
@@ -178,7 +181,14 @@ export function HeaderSistema() {
   const itensNavegacao =
     useMemo(
       () =>
-        getItensNavegacao(perfilAtual).concat(['professor','aluno'].includes(perfilAtual)?[{rotulo:'Biblioteca',rota:'/biblioteca'}]:[]),
+        // Professor com o assistente ligado no cliente (VITE_ASSISTENTE_UI=true): "Assistente de pesquisa" depois de "Biblioteca". Desligado, o menu é o de sempre.
+        getItensNavegacao(perfilAtual).concat(
+          perfilAtual === 'professor' && assistenteUiHabilitada()
+            ? [{ rotulo: 'Biblioteca', rota: '/biblioteca', exato: true }, { rotulo: 'Assistente de pesquisa', rota: ROTA_DO_ASSISTENTE }]
+            : ['professor', 'aluno'].includes(perfilAtual)
+              ? [{ rotulo: 'Biblioteca', rota: '/biblioteca' }]
+              : [],
+        ),
       [
         perfilAtual,
       ],
@@ -314,6 +324,7 @@ export function HeaderSistema() {
                 to={
                   item.rota
                 }
+                end={item.exato}
                 className={({
                   isActive,
                 }) =>
@@ -410,6 +421,7 @@ export function HeaderSistema() {
                 to={
                   item.rota
                 }
+                end={item.exato}
                 className={({
                   isActive,
                 }) =>
