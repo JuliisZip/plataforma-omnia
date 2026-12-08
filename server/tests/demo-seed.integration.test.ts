@@ -119,15 +119,15 @@ describe('seed da demonstração', () => {
     }
     // Arquivo só do dono (nos sistemas que respeitam o modo).
     if (process.platform !== 'win32') expect(statSync(arquivo).mode & 0o077).toBe(0);
-    // Estrutura: 1 instituição, 4 vínculos confirmados, 1 turma com 1 aluno e 1 professor, 3 atividades validadas e aprovadas, 3 materiais.
+    // Estrutura: 1 instituição, 4 vínculos confirmados, 1 turma com 1 aluno e 1 professor, 9 atividades validadas e aprovadas (uma por material), 9 materiais.
     expect(await contagem('instituicoes')).toBe(1);
     expect(await contagem('vinculos_institucionais')).toBe(4);
     expect(await contagem('turmas')).toBe(1);
     expect(await contagem('periodos_matricula')).toBe(1);
     expect(await contagem('responsabilidades_docentes')).toBe(1);
-    expect(await contagem('atividades')).toBe(3);
-    expect(await contagem('curadorias')).toBe(3);
-    expect(await contagem('biblioteca_publicacoes')).toBe(3);
+    expect(await contagem('atividades')).toBe(9);
+    expect(await contagem('curadorias')).toBe(9);
+    expect(await contagem('biblioteca_publicacoes')).toBe(9);
     expect(Number((await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM vinculos_institucionais WHERE confirmado_em IS NOT NULL`)[0]!.n)).toBe(4);
     // Conteúdo sem dado pessoal: nenhum e-mail, telefone nem identificador nos textos dos materiais.
     const textos = await db.$queryRaw<{ t: string }[]>`SELECT concat_ws(' ', titulo, descricao, credito, origem_publica, array_to_string(objetivos,' '), array_to_string(instrucoes,' ')) AS t FROM biblioteca_publicacoes`;
@@ -149,7 +149,7 @@ describe('seed da demonstração', () => {
     }
     expect(await contagem('usuarios')).toBe(4);
     expect(await contagem('instituicoes')).toBe(1);
-    expect(await contagem('biblioteca_publicacoes')).toBe(3);
+    expect(await contagem('biblioteca_publicacoes')).toBe(9);
     // Arquivo existente nunca é sobrescrito.
     const mesmo = rodarScript(arquivo);
     expect(mesmo.status).toBe(2);
@@ -182,17 +182,17 @@ describe('seed da demonstração', () => {
       expect(await bcrypt.compare(c.senha!, u.senhaHash)).toBe(true);
       for (const outra of lidas.filter((o) => o !== c)) expect(await bcrypt.compare(outra.senha!, u.senhaHash)).toBe(false);
     }
-    // Estrutura coerente: 1 instituição; 8 vínculos confirmados; 1 turma, 1 responsabilidade e 3 atividades validadas e aprovadas POR professor;
-    // 1 aluno matriculado (só na turma do professor01); 3 materiais na biblioteca (publicados pelo professor01).
+    // Estrutura coerente: 1 instituição; 8 vínculos confirmados; 1 turma, 1 responsabilidade e 9 atividades validadas e aprovadas POR professor;
+    // 1 aluno matriculado (só na turma do professor01); 9 materiais na biblioteca (publicados pelo professor01).
     const n = (tabela: string) => contagemEm(db5, tabela);
     expect(await n('instituicoes')).toBe(1);
     expect(await n('vinculos_institucionais')).toBe(8);
     expect(await n('turmas')).toBe(5);
     expect(await n('responsabilidades_docentes')).toBe(5);
     expect(await n('periodos_matricula')).toBe(1);
-    expect(await n('atividades')).toBe(15);
-    expect(await n('curadorias')).toBe(15);
-    expect(await n('biblioteca_publicacoes')).toBe(3);
+    expect(await n('atividades')).toBe(45);
+    expect(await n('curadorias')).toBe(45);
+    expect(await n('biblioteca_publicacoes')).toBe(9);
     const porProfessor = await db5.$queryRaw<{ email: string; turmas: bigint; atividades: bigint; validadas: bigint }[]>`
       SELECT u.email,
         (SELECT count(*) FROM turmas t WHERE t.professor_id = u.id) AS turmas,
@@ -200,13 +200,33 @@ describe('seed da demonstração', () => {
         (SELECT count(*) FROM atividades a JOIN atividade_versoes v ON v.atividade_id = a.id WHERE a.autor_id = u.id AND v.status = 'validada') AS validadas
       FROM usuarios u WHERE u.perfil = 'professor' ORDER BY u.email`;
     expect(porProfessor).toHaveLength(5);
-    for (const p of porProfessor) expect([Number(p.turmas), Number(p.atividades), Number(p.validadas)]).toEqual([1, 3, 3]);
+    for (const p of porProfessor) expect([Number(p.turmas), Number(p.atividades), Number(p.validadas)]).toEqual([1, 9, 9]);
     const matricula = await db5.$queryRaw<{ email: string }[]>`
       SELECT u.email FROM periodos_matricula pm JOIN turmas t ON t.id = pm.turma_id JOIN usuarios u ON u.id = t.professor_id`;
     expect(matricula.map((m) => m.email)).toEqual(['professor01@demo.omnia.example']);
     const publicadores = await db5.$queryRaw<{ email: string; n: bigint }[]>`
       SELECT u.email, count(*) AS n FROM biblioteca_publicacoes b JOIN vinculos_institucionais vi ON vi.id = b.vinculo_publicador JOIN usuarios u ON u.id = vi.usuario_id GROUP BY u.email`;
-    expect(publicadores.map((p) => [p.email, Number(p.n)])).toEqual([['professor01@demo.omnia.example', 3]]);
+    expect(publicadores.map((p) => [p.email, Number(p.n)])).toEqual([['professor01@demo.omnia.example', 9]]);
+    // Cobertura da biblioteca: 9 materiais em 4 níveis (4º ao 7º ano) e 6 disciplinas, no formato de nível já usado ("Nº ano"), sem título repetido.
+    expect(semear.MATERIAIS_DEMO).toHaveLength(9);
+    const cobertura = await db5.$queryRaw<{ disciplina: string; nivel: string; n: bigint }[]>`
+      SELECT disciplina, nivel, count(*) AS n FROM biblioteca_publicacoes WHERE retirada_em IS NULL GROUP BY disciplina, nivel`;
+    expect(cobertura.map((c) => `${c.disciplina} | ${c.nivel} | ${c.n}`).sort((a, b) => a.localeCompare(b, 'pt'))).toEqual(
+      [
+        'Ciências | 4º ano | 1',
+        'Ciências | 5º ano | 1',
+        'Estratégias de estudo | 6º ano | 1',
+        'Geografia | 6º ano | 1',
+        'História | 7º ano | 1',
+        'Língua Portuguesa | 7º ano | 1',
+        'Matemática | 4º ano | 1',
+        'Matemática | 5º ano | 1',
+        'Matemática | 6º ano | 1',
+      ].sort((a, b) => a.localeCompare(b, 'pt')),
+    );
+    expect(new Set(semear.MATERIAIS_DEMO.map((m) => m.titulo)).size).toBe(9);
+    const titulos = await db5.$queryRaw<{ n: bigint }[]>`SELECT count(DISTINCT titulo) AS n FROM biblioteca_publicacoes`;
+    expect(Number(titulos[0]!.n)).toBe(9);
   }, 180_000);
 
   it('número de professores inválido (0, 61, 1,5, texto, negativo): recusado com código 2, nada criado e nenhum arquivo', async () => {
@@ -247,10 +267,10 @@ describe('seed da demonstração', () => {
     expect(r3.stdout).toContain('2 professor(es) com turma');
     expect(await contagem('usuarios')).toBe(6);
     expect(await contagem('turmas')).toBe(3);
-    expect(await contagem('atividades')).toBe(9);
-    expect(await contagem('curadorias')).toBe(9);
+    expect(await contagem('atividades')).toBe(27);
+    expect(await contagem('curadorias')).toBe(27);
     expect(await contagem('periodos_matricula')).toBe(1);
-    expect(await contagem('biblioteca_publicacoes')).toBe(3);
+    expect(await contagem('biblioteca_publicacoes')).toBe(9);
     expect(await contagem('vinculos_institucionais')).toBe(6);
     const c3 = contas(readFileSync(f3, 'utf8'));
     for (const c of c3) {

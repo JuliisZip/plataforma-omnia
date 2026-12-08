@@ -3,7 +3,7 @@
 // Cria as contas de N professores (professor01@..., professor02@...; padrão 1, máximo 60) e as de aluno, psicólogo e administrador, cada uma
 // com senha forte e ÚNICA, geradas AGORA, e as grava SÓ em um arquivo fora do repositório (OMNIA_DEMO_CREDENCIAIS, caminho absoluto). As
 // senhas nunca são impressas, nunca vão para o banco em texto e não ficam em variável de ambiente. Cria também uma instituição fictícia,
-// uma turma e três atividades já validadas POR PROFESSOR (cada um vê as suas), uma matrícula do aluno na turma do professor01 e três materiais
+// uma turma e nove atividades já validadas POR PROFESSOR (cada um vê as suas), uma matrícula do aluno na turma do professor01 e nove materiais
 // na biblioteca (publicados uma vez só, pelo professor01, para a busca não mostrar títulos repetidos).
 // Diferente de prisma/seed.ts, funciona com NODE_ENV=production (é para o banco de uma demonstração publicada), mas só em banco que
 // não tenha nenhuma conta fora do domínio @demo.omnia.example: assim não roda por engano em um banco com usuários reais.
@@ -83,7 +83,63 @@ const MATERIAIS = [
     instrucoes: ['Escolha três itens da lista', 'Revise o texto item por item', 'Marque o que já foi conferido'],
     copia: false,
   },
+  {
+    titulo: 'Dividindo pizzas de papel em frações iguais',
+    disciplina: 'Matemática',
+    nivel: '5º ano',
+    descricao: 'Recortar círculos de papel em partes iguais e escrever a fração que cada parte representa.',
+    objetivos: ['Representar frações de um inteiro', 'Comparar partes iguais de um mesmo círculo'],
+    instrucoes: ['Recorte dois círculos do mesmo tamanho', 'Divida um em quatro partes e o outro em oito', 'Escreva a fração de cada parte'],
+    copia: true,
+  },
+  {
+    titulo: 'Tabuada com jogo de cartas',
+    disciplina: 'Matemática',
+    nivel: '4º ano',
+    descricao: 'Treinar a tabuada do dois ao cinco com cartas que formam pares de multiplicações e resultados.',
+    objetivos: ['Memorizar multiplicações simples', 'Relacionar a multiplicação à soma de parcelas iguais'],
+    instrucoes: ['Embaralhe as cartas de multiplicação e as de resultado', 'Vire duas cartas por vez', 'Fique com o par quando o resultado combinar'],
+    copia: true,
+  },
+  {
+    titulo: 'O ciclo da água em um copo',
+    disciplina: 'Ciências',
+    nivel: '4º ano',
+    descricao: 'Observar, em um copo coberto com plástico, como a água evapora, condensa e volta a pingar.',
+    objetivos: ['Reconhecer a evaporação e a condensação', 'Registrar uma observação em desenho'],
+    instrucoes: ['Coloque um pouco de água morna no copo', 'Cubra com plástico e deixe perto da janela', 'Desenhe o que aparece no plástico depois de alguns minutos'],
+    copia: false,
+  },
+  {
+    titulo: 'Plantas e luz: o experimento do feijão',
+    disciplina: 'Ciências',
+    nivel: '5º ano',
+    descricao: 'Comparar o crescimento de dois feijões, um perto da luz e outro em um lugar escuro, e anotar o que muda.',
+    objetivos: ['Levantar uma hipótese sobre o crescimento das plantas', 'Registrar observações em uma tabela simples'],
+    instrucoes: ['Plante um feijão em cada copo com algodão úmido', 'Deixe um perto da janela e outro dentro de uma caixa', 'Anote a altura de cada um a cada dia'],
+    copia: true,
+  },
+  {
+    titulo: 'Rosa dos ventos e pontos cardeais na sala de aula',
+    disciplina: 'Geografia',
+    nivel: '6º ano',
+    descricao: 'Desenhar a planta da sala e marcar os pontos cardeais para descrever onde cada objeto está.',
+    objetivos: ['Usar os pontos cardeais para se orientar', 'Representar um espaço conhecido em uma planta'],
+    instrucoes: ['Desenhe o contorno da sala em uma folha', 'Marque o norte e a rosa dos ventos', 'Descreva a posição de três objetos usando os pontos cardeais'],
+    copia: true,
+  },
+  {
+    titulo: 'Linha do tempo de uma cidade imaginária',
+    disciplina: 'História',
+    nivel: '7º ano',
+    descricao: 'Organizar em ordem cronológica acontecimentos inventados de uma cidade imaginária e explicar o que mudou entre eles.',
+    objetivos: ['Ordenar acontecimentos no tempo', 'Explicar uma mudança entre dois momentos'],
+    instrucoes: ['Leia os cartões com os acontecimentos', 'Cole os cartões em ordem em uma tira de papel', 'Escreva uma frase sobre o que mudou entre dois cartões'],
+    copia: false,
+  },
 ] as const;
+// Materiais da demonstração (9): cada professor recebe uma atividade validada por material, e o professor01 os publica na biblioteca.
+export const MATERIAIS_DEMO = MATERIAIS;
 
 // 24 caracteres base64url (144 bits de aleatoriedade): forte, sem símbolos que atrapalhem a digitação em uma demonstração ao vivo.
 export const gerarSenha = () => randomBytes(18).toString('base64url');
@@ -174,7 +230,7 @@ export async function semearDemonstracao({ db, arquivo, professores = 1, custoBc
       if (escolaNova)
         await tx.eventos_gestao.create({ data: { instituicao_id, ator_usuario_id: admin, operacao: 'bootstrap', entidade: 'instituicao', chave_recurso: instituicao_id, motivo: 'Seed da demonstração (dados fictícios)' } });
 
-      // Estrutura de cada professor que ainda não tem turma: 1 turma, 1 responsabilidade e 3 atividades validadas e aprovadas.
+      // Estrutura de cada professor que ainda não tem turma: 1 turma, 1 responsabilidade e uma atividade validada e aprovada por material (9).
       const comTurma = new Set((await tx.turma.findMany({ where: { instituicao_id, professorId: { in: docentes.map((d) => usuarios.get(d.chave)!) } }, select: { professorId: true } })).map((x) => x.professorId));
       const novos = docentes.filter((d) => !comTurma.has(usuarios.get(d.chave)!));
       const turmas: Prisma.TurmaCreateManyInput[] = [];
@@ -226,7 +282,7 @@ export async function semearDemonstracao({ db, arquivo, professores = 1, custoBc
         await tx.designacoes_curadoria.createMany({ data: designacoes });
         await tx.curadoria.createMany({ data: curadorias });
       }
-      // O aluno é matriculado na turma do professor01 (uma matrícula ativa por aluno na instituição), e os três materiais são publicados na
+      // O aluno é matriculado na turma do professor01 (uma matrícula ativa por aluno na instituição), e os nove materiais são publicados na
       // biblioteca uma vez só, pelo professor01. Ambos só na criação da estrutura dele.
       if (turmaDoPrimeiro) {
         const jaMatriculado = await tx.periodos_matricula.count({ where: { instituicao_id, aluno_id: aluno } });
@@ -280,7 +336,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.log(
         `Demonstração pronta: ${r.contas} contas fictícias (${r.professores} de professor; senhas únicas), ${
           r.estruturaCriada
-            ? `${r.professoresNovos} professor(es) com turma e 3 atividades cada${r.materiais ? ` e ${r.materiais} materiais na biblioteca` : ''}`
+            ? `${r.professoresNovos} professor(es) com turma e ${MATERIAIS.length} atividades cada${r.materiais ? ` e ${r.materiais} materiais na biblioteca` : ''}`
             : 'estrutura já existia (preservada)'
         }.`,
       );
