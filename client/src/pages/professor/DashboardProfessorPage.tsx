@@ -590,7 +590,7 @@ export function DashboardProfessorPage() {
         </section>
 
         {/* Área apresenta atividades recentes e pendências da Curadoria. */}
-        <div className="mt-8 grid gap-6 xl:grid-cols-2">
+        <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
 
           {/* Lista resumida das atividades mais recentes. */}
           <section
