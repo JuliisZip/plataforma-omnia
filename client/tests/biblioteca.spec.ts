@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test } from '@playwright/test';
 import { prepararVersaoBiblioteca } from '../../server/scripts/biblioteca-e2e.mjs';
 import { auditarAxe } from './auditarAxe';
@@ -9,7 +10,8 @@ test('biblioteca global: autorização, estudo e cópia entre escolas pelo naveg
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(email);
     await page.getByLabel('Senha', { exact: true }).fill(senha);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).not.toHaveURL(/login$/);
   }
   const sair = async () => {
@@ -37,7 +39,7 @@ test('biblioteca global: autorização, estudo e cópia entre escolas pelo naveg
   await fav.focus();
   await page.keyboard.press('Enter');
   await expect(fav).toHaveAttribute('aria-pressed', 'true');
-  for (const tema of [/^Escuro/, /^Alto contraste/, /^Claro/]) {
+  for (const tema of [/^Escuro/, /^Modo daltônico/, /^Claro/]) {
     await page.getByRole('button', { name: 'Abrir configurações de acessibilidade' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: tema }).click();

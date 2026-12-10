@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test } from '@playwright/test';
 
 // Defeito D1 (relatório 544): no painel do professor, a 390 px, um título comprido em "Atividades recentes" empurrava o cartão para fora da
@@ -30,7 +31,8 @@ for (const largura of [390, 320]) {
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill('professor@omnia.example');
     await page.getByLabel('Senha', { exact: true }).fill(senha);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).toHaveURL(/\/professor\/painel$/);
     // Garante que a resposta substituída chegou à tela: sem isto o teste passaria sem exercitar o defeito.
     const titulos = page.getByRole('heading', { level: 3, name: new RegExp(`^${TITULO_LONGO}`) });

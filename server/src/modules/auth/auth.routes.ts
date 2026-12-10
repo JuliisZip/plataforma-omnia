@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from '../../shared/validation.js';
 import * as service from './auth.service.js';
+import * as publico from './publico.service.js';
 import { requireAuth } from './auth.middleware.js';
 import { env } from '../../config.js';
 import { AppError } from '../../shared/errors.js';
@@ -38,6 +39,21 @@ const limiter = rateLimit({
 // Express 5 encaminha rejeições dos handlers async ao middleware de erros.
 authRouter.post('/register', limiter, async (req, res) => {
   res.status(201).json({ success: true, data: await service.cadastrar(cadastro.parse(req.body)) });
+});
+authRouter.post('/solicitacoes-acesso', limiter, async (req, res) => {
+  const input = z.object({nome: z.string().trim().min(2).max(160), email, senha, perfil: z.enum(['professor','psicologo']), instituicao: z.string().trim().min(1).max(160)}).strict().parse(req.body);
+  await publico.solicitarAcesso(input);
+  res.status(201).json({success: true, data: null});
+});
+authRouter.post('/forgot-password', limiter, async (req, res) => {
+  const input = z.object({email}).strict().parse(req.body);
+  await publico.solicitarRecuperacao(input.email);
+  res.status(202).json({success: true, data: null});
+});
+authRouter.post('/reset-password', limiter, async (req, res) => {
+  const input = z.object({token: z.string().regex(/^[a-f0-9]{64}$/), senha}).strict().parse(req.body);
+  await publico.redefinirSenha(input.token, input.senha);
+  res.status(204).end();
 });
 authRouter.post('/login', limiter, async (req, res) => {
   const input = credenciais.parse(req.body);

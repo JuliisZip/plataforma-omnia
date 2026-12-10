@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { prepararAssistente } from '../../server/scripts/assistente-e2e.mjs';
@@ -13,7 +14,8 @@ async function entrar(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(f.senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).not.toHaveURL(/login$/);
 }
 

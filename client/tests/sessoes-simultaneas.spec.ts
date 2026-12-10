@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { test, expect, type Page } from '@playwright/test';
 
 // Demonstração pública: vários professores usam a MESMA conta ao mesmo tempo, cada um no seu navegador. Dois contextos do Playwright são dois
@@ -12,7 +13,8 @@ async function entrar(page: Page) {
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill('professor@omnia.example');
   await page.getByLabel('Senha', { exact: true }).fill(senha!);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+  await concluirOnboarding(page);
   await expect(page).toHaveURL(/\/professor\/painel$/);
   await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
 }

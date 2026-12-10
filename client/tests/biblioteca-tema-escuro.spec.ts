@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
@@ -9,7 +10,8 @@ for (const conta of ['professor@omnia.example', 'aluno@omnia.example']) {
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(conta);
     await page.getByLabel('Senha', { exact: true }).fill(process.env.SEED_PASSWORD!);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).not.toHaveURL(/login$/);
 
     await page.getByRole('button', { name: 'Abrir configurações de acessibilidade' }).click();

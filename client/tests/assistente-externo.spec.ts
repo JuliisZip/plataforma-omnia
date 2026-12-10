@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
@@ -46,7 +47,8 @@ async function entrar(page: Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(f.senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+  await concluirOnboarding(page);
   await expect(page).not.toHaveURL(/login$/);
 }
 async function irParaAssistente(page: Page, email: string) {

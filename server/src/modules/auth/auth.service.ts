@@ -36,9 +36,13 @@ export async function login(email: string, senha: string) {
   const correta = await bcrypt.compare(senha, usuario?.senhaHash ?? dummyHash);
   if (!usuario || !correta || !usuario.ativo) throw unauthorized();
   const refreshToken = randomBytes(48).toString('hex');
-  const sessao = await db.sessao.create({ data: {
-    usuarioId: usuario.id, tokenHash: hash(refreshToken), expiraEm: new Date(Date.now() + 7 * 86400_000),
-  } });
+  const sessao = await db.$transaction(async tx => {
+    const rows = await tx.$queryRaw<{ativo: boolean; senha_hash: string}[]>`SELECT ativo, senha_hash FROM usuarios WHERE id=${usuario.id}::uuid FOR UPDATE`;
+    if (!rows[0]?.ativo || rows[0].senha_hash !== usuario.senhaHash) throw unauthorized();
+    return tx.sessao.create({ data: {
+      usuarioId: usuario.id, tokenHash: hash(refreshToken), expiraEm: new Date(Date.now() + 7 * 86400_000),
+    } });
+  });
   return { token: tokenAcesso(usuario.id, sessao.id), refreshToken, expiresIn: 900, usuario: usuarioSeguro(usuario) };
 }
 
@@ -47,6 +51,9 @@ export async function login(email: string, senha: string) {
 export async function renovar(refreshToken: string) {
   const novoToken = randomBytes(48).toString('hex');
   const sessao = await db.$transaction(async tx => {
+    const candidata = await tx.sessao.findUnique({ where: { tokenHash: hash(refreshToken) }, select: {usuarioId: true} });
+    if (!candidata) throw unauthorized();
+    await tx.$queryRaw`SELECT id FROM usuarios WHERE id=${candidata.usuarioId}::uuid FOR UPDATE`;
     const atual = await tx.sessao.findUnique({ where: { tokenHash: hash(refreshToken) }, include: { usuario: true } });
     if (!atual || atual.revogadaEm || atual.expiraEm <= new Date() || !atual.usuario.ativo) throw unauthorized();
     // Consumo condicional impede duas renovações simultâneas do mesmo token.

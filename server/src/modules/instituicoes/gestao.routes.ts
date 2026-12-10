@@ -32,6 +32,27 @@ async function alvo(id: string, papel: 'professor' | 'psicologo') {
   if (!v) throw ausente();
   return v;
 }
+// Apenas administradores confirmados da instituição selecionada podem decidir.
+gestaoRouter.get('/solicitacoes-acesso', escolar(async (_req, res) => {
+  const {tx, escola} = contexto();
+  const rows = await tx.solicitacaoAcesso.findMany({where: {instituicaoId: escola, situacao: 'pendente'}, select: {usuarioId: true, criadaEm: true, usuario: {select: {nome: true, email: true, perfil: true}}}, orderBy: {criadaEm: 'asc'}});
+  res.json({success: true, data: rows});
+}));
+gestaoRouter.patch('/solicitacoes-acesso/:id', escolar(async (req, res) => {
+  const {tx, escola, ator} = contexto();
+  const id = uuid.parse(req.params.id);
+  const {decisao, motivo: razao} = z.object({decisao: z.enum(['aprovar','recusar']), motivo}).strict().parse(req.body);
+  const pedido = await tx.solicitacaoAcesso.findFirst({where: {usuarioId: id, instituicaoId: escola, situacao: 'pendente'}, include: {usuario: true}});
+  if (!pedido || pedido.usuario.ativo || !['professor','psicologo'].includes(pedido.usuario.perfil)) throw ausente();
+  const agora = new Date();
+  if (decisao === 'aprovar') {
+    await tx.vinculos_institucionais.create({data: {instituicao_id: escola, usuario_id: id, papel: pedido.usuario.perfil, referencia_fonte: 'Solicitação pública de acesso', inicio_em: agora, confirmado_em: agora, confirmado_por: ator}});
+    await tx.usuario.update({where: {id}, data: {ativo: true}});
+  }
+  await tx.solicitacaoAcesso.update({where: {usuarioId: id}, data: {situacao: decisao === 'aprovar' ? 'aprovada' : 'recusada', decididaEm: agora, decididaPor: ator, motivo: razao}});
+  await evento(decisao, 'solicitacao_acesso', id, razao);
+  res.status(204).end();
+}));
 gestaoRouter.get(
   '/vinculos',
   escolar(async (_req, res) => {

@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { expect, test } from '@playwright/test';
 import { prepararVersaoBiblioteca } from '../../server/scripts/biblioteca-e2e.mjs';
 
@@ -15,7 +16,8 @@ test('detalhes da versão validada exibem um único bloco de compartilhamento', 
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(f.email);
   await page.getByLabel('Senha', { exact: true }).fill(f.senha);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
   await expect(page).not.toHaveURL(/login$/);
   await page.goto('/professor/atividades/' + f.atividade);
   await expect(page.getByRole('heading', { name: f.titulo, exact: true })).toBeVisible();

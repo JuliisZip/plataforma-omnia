@@ -55,6 +55,7 @@ describe('Contrato HTTP e autenticação (banco simulado)', () => {
   it('login retorna tokens sem expor senha e armazena só hash do refresh', async () => {
     vi.mocked(db.usuario.findUnique).mockResolvedValue(user);
     vi.mocked(db.sessao.create).mockResolvedValue(session);
+    vi.mocked(db.$transaction).mockImplementation(async (fn: any) => fn({ $queryRaw: vi.fn().mockResolvedValue([{ativo: true, senha_hash: user.senhaHash}]), sessao: db.sessao }));
     const res = await request(createApp()).post('/api/auth/login').send({ email: user.email, senha: 'senha-segura-123' });
     expect(res.status).toBe(200);
     expect(res.body.data.usuario).not.toHaveProperty('senhaHash');
@@ -96,7 +97,7 @@ describe('Contrato HTTP e autenticação (banco simulado)', () => {
     expect((await request(app).get('/restrito').auth(token(), { type: 'bearer' })).status).toBe(200);
   });
   it('rejeita refresh já consumido durante concorrência', async () => {
-    const tx = { sessao: { findUnique: vi.fn().mockResolvedValue(session), updateMany: vi.fn().mockResolvedValue({ count: 0 }), create: vi.fn() } };
+    const tx = { $queryRaw: vi.fn().mockResolvedValue([{id: user.id}]), sessao: { findUnique: vi.fn().mockResolvedValue(session), updateMany: vi.fn().mockResolvedValue({ count: 0 }), create: vi.fn() } };
     vi.mocked(db.$transaction).mockImplementation(async (fn: any) => fn(tx));
     await expect(renovar('a'.repeat(96))).rejects.toMatchObject({ status: 401 });
     expect(tx.sessao.create).not.toHaveBeenCalled();

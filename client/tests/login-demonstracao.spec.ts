@@ -13,7 +13,7 @@ test.describe('aviso de demonstração no login', () => {
   test('sem a variável: o aviso não existe e o login é o de sempre', async ({ page }) => {
     test.skip(ligado, 'ambiente com VITE_AVISO_DEMONSTRACAO=true');
     await page.goto('/login');
-    await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Entre na sua conta' })).toBeVisible();
     await expect(page.getByText(TEXTO)).toHaveCount(0);
     await expect(page.getByTestId('aviso-demonstracao')).toHaveCount(0);
   });

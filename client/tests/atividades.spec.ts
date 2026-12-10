@@ -1,3 +1,4 @@
+import { concluirOnboarding } from './concluirOnboarding';
 import { auditarAxe } from './auditarAxe';
 import { test, expect } from '@playwright/test';
 import { createHash, randomUUID } from 'node:crypto';
@@ -35,7 +36,8 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await page.goto('/login');
     await page.getByLabel('E-mail', { exact: true }).fill(`${perfil}@omnia.example`);
     await page.getByLabel('Senha', { exact: true }).fill(senha!);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Entrar na plataforma', exact: true }).click();
+    await concluirOnboarding(page);
     await expect(page).toHaveURL(perfil==='admin' ? /\/administracao$/ : new RegExp(`/${perfil}/`));
   }
   async function sair() {
@@ -90,7 +92,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await ficha.getByLabel('Motivo da designação').fill('Revisão do ensaio');
     const tamanho=page.viewportSize()!;
     await page.setViewportSize({width:320,height:800});
-    for(const tema of [/^Escuro/,/^Alto contraste/,/^Claro/]){
+    for(const tema of [/^Escuro/,/^Modo daltônico/,/^Claro/]){
       await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
       const dialog=page.getByRole('dialog');
       await dialog.getByRole('button',{name:tema}).click();
@@ -251,7 +253,7 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await expect(page.getByText(/Etapa registrada: 2 de 2/)).toBeVisible();
     await expect(page.getByText('50%',{exact:true})).toBeVisible();
     const finalizar = page.getByRole('button', { name: /Finalizar Atividade/ });
-    for (const nome of [/^Escuro/, /^Alto contraste/, /^Claro/]) {
+    for (const nome of [/^Escuro/, /^Modo daltônico/, /^Claro/]) {
       await page.getByRole('button',{name:'Abrir configurações de acessibilidade'}).click();
       await page.getByRole('dialog').getByRole('button',{name:nome}).click();
       await page.keyboard.press('Escape');
