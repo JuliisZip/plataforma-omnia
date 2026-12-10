@@ -133,6 +133,8 @@ export function mapearObras(json: unknown): { referencias: ReferenciaCientifica[
     const tipo = (TIPOS_ACEITOS as readonly string[]).includes(o.type ?? '') ? (o.type as TipoDeObra) : null;
     const titulo = limparTexto(o.title, 300);
     const doi = doiDe(o.doi);
+    // Só links https (decisão da etapa 554): link http nunca é exibido nem "promovido" a https (poderia não existir). Sem link https
+    // nem DOI, a obra é descartada (no piloto 553, cerca de 18 de 200 obras brutas provavelmente caíram aqui; causa não confirmada).
     const link = linkHttps(o.primary_location?.landing_page_url) ?? (doi ? `https://doi.org/${doi}` : null);
     if (!tipo || !titulo || !link) {
       omitidas.invalidas++;

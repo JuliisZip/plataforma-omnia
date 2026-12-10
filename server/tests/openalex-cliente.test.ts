@@ -116,6 +116,24 @@ describe('limpeza e mapeamento dos campos', () => {
     const { referencias } = mapearObras({ results: [obra({ primary_location: { landing_page_url: 'http://x.exemplo' } })] });
     expect(referencias[0]!.link).toBe('https://doi.org/10.1234/abc.2024.1');
   });
+  // Regra "só links https" (decidida na etapa 554, após o piloto 553): link http NUNCA é exibido nem convertido para https.
+  // Sem DOI, a obra com link http é descartada; com DOI, o link exibido é o https do DOI; o link de acesso aberto http vira null.
+  it('só links https: http sem DOI é descartado, http com DOI usa o DOI, acesso aberto http some, nenhum http na saída', () => {
+    const { referencias, omitidas } = mapearObras({
+      results: [
+        obra({ title: 'Http sem DOI', doi: null, primary_location: { landing_page_url: 'http://revista.exemplo/a/1' } }),
+        obra({ title: 'Http com DOI', primary_location: { landing_page_url: 'http://revista.exemplo/a/2' },
+          open_access: { is_oa: true, oa_status: 'green', oa_url: 'http://repositorio.exemplo/a/2.pdf' } }),
+        obra({ title: 'Http maiúsculo sem DOI', doi: null, primary_location: { landing_page_url: 'HTTP://REVISTA.EXEMPLO/A/3' } }),
+        obra({ title: 'Https', doi: null }),
+      ],
+    });
+    expect(referencias.map((r) => r.titulo)).toEqual(['Http com DOI', 'Https']);
+    expect(referencias[0]).toMatchObject({ link: 'https://doi.org/10.1234/abc.2024.1', linkAcessoAberto: null, acessoAberto: true });
+    expect(referencias[1]!.link).toBe('https://periodico.exemplo/artigo/1');
+    expect(omitidas.invalidas).toBe(2);
+    expect(JSON.stringify(referencias)).not.toMatch(/http:\/\//i);
+  });
   it('limita a 5 referências, 5 autores e 3 instituições', () => {
     const muitos = Array.from({ length: 8 }, (_, i) => ({ author: { display_name: `Autor ${i}` }, institutions: [{ display_name: `Inst ${i}` }] }));
     const { referencias } = mapearObras({ results: Array.from({ length: 9 }, (_, i) => obra({ title: `Obra ${i}`, authorships: muitos })) });
