@@ -205,7 +205,7 @@ it('(viii) o catálogo externo mantém o aviso, a fonte e o link https com no-re
   // consulta sem acento e no plural também chega ao catálogo
   expect((await pesquisar('porcentagens')).estado).toBe('externo');
   const pagina = readFileSync('../client/src/pages/comum/BibliotecaPage.tsx', 'utf8');
-  expect(pagina).toContain('Sem aprovação pela curadoria do Omnia');
+  expect(pagina).toContain('Referência externa, sem validação pela curadoria do Omnia');
   expect(pagina).toContain('referrerPolicy="no-referrer"');
 });
 

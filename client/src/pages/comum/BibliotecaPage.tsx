@@ -314,7 +314,7 @@ export function BibliotecaPage() {
       {externos.map(f => <article key={f.url} className="grid gap-2 rounded border p-4">
         <h2 className="text-xl font-semibold">{f.titulo}</h2>
         <p>Referência externa · {f.fonte} · {f.autor}</p><p>{f.descricao}</p>
-        <p>Sem aprovação pela curadoria do Omnia. {f.condicoes}</p>
+        <p>Referência externa, sem validação pela curadoria do Omnia. {f.condicoes}</p>
         <a href={f.url} referrerPolicy="no-referrer" rel="noreferrer" className="underline">Consultar na fonte: {f.url}</a>
       </article>)}
       {lista.map((f) => (

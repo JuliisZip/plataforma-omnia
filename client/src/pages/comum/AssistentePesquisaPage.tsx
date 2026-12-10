@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { BuscaFonteCientifica } from '../../components/assistente/BuscaFonteCientifica';
 import { ComoEntendiSuaBusca } from '../../components/assistente/ComoEntendiSuaBusca';
 import { ResultadosDoAssistente } from '../../components/assistente/ResultadosDoAssistente';
 import { useTituloPagina } from '../../hooks/useTituloPagina';
@@ -11,7 +12,8 @@ import {
 
 // Tela do assistente de pesquisa (fase 5, fatia 1, E9): /biblioteca/assistente, para professor e aluno. Só aparece com VITE_ASSISTENTE_UI=true.
 // O texto da busca vive APENAS no estado desta página (memória): não vai para localStorage, sessionStorage nem para a URL, e é apagado do
-// campo quando a busca é recusada por dado pessoal. Sem modelo de linguagem e sem rede além da API do próprio Omnia.
+// campo quando a busca é recusada por dado pessoal. Sem modelo de linguagem e sem rede além da API do próprio Omnia (o navegador nunca fala com a
+// fonte externa: a fatia 2 passa pelo servidor, e o painel de fontes científicas só aparece para o professor, por clique).
 const botao = 'min-h-11 rounded border-2 border-gray-500 bg-white px-4 py-2 font-semibold text-gray-900 aria-disabled:cursor-not-allowed aria-disabled:opacity-70';
 // "Pesquisar" bloqueado (pesquisando ou esperando o limite): o estilo vem de index.css (.omnia-botao-pesquisar[aria-disabled]), com cor de fundo, cor do
 // texto e borda tracejada nos três temas, e NÃO depende de opacidade. As regras de tema do app usam !important nas classes base, então uma variante
@@ -46,6 +48,7 @@ export function AssistentePesquisaPage() {
   const [bloqueado, setBloqueado] = useState(false);
   const [avisoDoCampo, setAvisoDoCampo] = useState(false);
   const [pedidoDeFoco, setPedidoDeFoco] = useState<Foco | null>(null);
+  const [serie, setSerie] = useState(0); // muda a cada busca nova (página 1): o painel de fontes científicas recomeça do zero
   const h1 = useRef<HTMLHeadingElement>(null);
   const campo = useRef<HTMLInputElement>(null);
   const mensagem = useRef<HTMLDivElement>(null);
@@ -102,6 +105,7 @@ export function AssistentePesquisaPage() {
         setPedidoDeFoco('mensagem');
       } else {
         setTela({ fase: 'ok', dados: r.dados, pagina: pedido.pagina });
+        if (pedido.pagina === 1) setSerie((n) => n + 1);
         setPedidoDeFoco(foco);
       }
     } else if (r.tipo === 'limite') {
@@ -234,6 +238,7 @@ export function AssistentePesquisaPage() {
         <div aria-busy={carregando || undefined} className="grid min-w-0 gap-4">
           <ComoEntendiSuaBusca assistente={dados.assistente} ocupado={carregando} aoRemoverFiltro={removerFiltro} tituloRef={resumo} />
           {comResultados && <ResultadosDoAssistente internos={dados.internos} externos={dados.externos} primeiroTituloRef={grupo} />}
+          {dados.fonteExterna && <BuscaFonteCientifica key={serie} previa={dados.fonteExterna} obterBusca={() => ultimo.current?.busca ?? ''} />}
           {temOutrasPaginas(dados.internos.length, dados.externos.length, pagina) && (
             <nav aria-label="Páginas de resultados" className="flex flex-wrap gap-2">
               <button type="button" className={botao} disabled={pagina === 1} aria-disabled={carregando || undefined} onClick={() => !carregando && irParaPagina(pagina - 1)}>

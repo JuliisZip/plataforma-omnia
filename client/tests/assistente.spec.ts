@@ -225,7 +225,7 @@ test('resultado externo: grupo próprio, aviso de que não passou pela curadoria
   await expect(page.getByRole('status')).toHaveText('1 referência externa.');
   await expect(page.getByRole('heading', { level: 2, name: 'Referências externas do catálogo local' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Materiais validados do Omnia' })).toHaveCount(0);
-  await expect(page.getByText('Sem aprovação pela curadoria do Omnia.')).toBeVisible();
+  await expect(page.getByText('Referência externa, sem validação pela curadoria do Omnia.')).toBeVisible();
   // O nome acessível do link inclui "abre em nova aba" (o texto também é visível); o link abre em outra aba sem referrer e sem window.opener.
   const link = page.getByRole('link', { name: /^Consultar na fonte: .*\(abre em nova aba\)$/ });
   await expect(link).toHaveCount(1);
@@ -244,9 +244,10 @@ test('resultado externo: grupo próprio, aviso de que não passou pela curadoria
 test('sem resultado e reformular: mensagens, termos não encontrados e nenhum grupo de resultados', async ({ page }) => {
   const erros = monitorarConsole(page);
   await irParaAssistente(page);
-  await pesquisar(page, 'equações quadráticas');
+  // tema fora do catálogo externo (ampliado para 30 fichas na etapa 552; 'equações' passou a casar com fichas reais) e fora das fixtures
+  await pesquisar(page, 'logaritmos e trigonometria');
   await expect(page.getByRole('status')).toHaveText('Nenhum material encontrado.');
-  await expect(page.getByText(/^Estas palavras não apareceram em nenhum material: .*equações.*Tente reformular a busca\.$/)).toBeVisible();
+  await expect(page.getByText(/^Estas palavras não apareceram em nenhum material: .*logaritmos.*Tente reformular a busca\.$/)).toBeVisible();
   await expect(page.locator('article')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ir para os resultados' })).toHaveCount(0);
   let violacoes = await emTresTemas(page, 'vazio', { largura320: true });

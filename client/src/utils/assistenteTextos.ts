@@ -9,7 +9,7 @@ export const TEXTO_ERRO = 'Não foi possível pesquisar agora. Tente de novo.';
 export const TEXTO_REFORMULAR = 'Informe um tema educacional mais específico.';
 export const TEXTO_CAMPO_VAZIO = 'Digite o tema da atividade antes de pesquisar.';
 export const AVISO_NOME_PROVAVEL = 'Sua busca pode conter um nome; não é necessário.';
-export const AVISO_REFERENCIA_EXTERNA = 'Sem aprovação pela curadoria do Omnia.';
+export const AVISO_REFERENCIA_EXTERNA = 'Referência externa, sem validação pela curadoria do Omnia.';
 
 // Faz parte do nome acessível do link externo (visível também na tela): o link abre em outra aba.
 export const TEXTO_NOVA_ABA = 'abre em nova aba';
@@ -73,4 +73,50 @@ export function textoDeBuscasRestantes(minuto: number, dia: number): string {
 export function segundosDeEspera(valor: unknown): number {
   const n = typeof valor === 'string' ? Number(valor) : typeof valor === 'number' ? valor : Number.NaN;
   return Number.isFinite(n) && n >= 1 ? Math.min(86400, Math.ceil(n)) : 60;
+}
+
+// ---- Fatia 2: busca em fontes científicas (OpenAlex), só professor ----
+export const TITULO_FONTE_CIENTIFICA = 'Fontes científicas (OpenAlex)';
+export const ROTULO_BUSCAR_CIENTIFICA = 'Buscar em fontes científicas';
+export const AVISO_REFERENCIA_CIENTIFICA = 'Referência externa (OpenAlex), sem validação pela curadoria do Omnia.';
+export const AVISO_QUALIDADE_CIENTIFICA = 'Ter DOI ou estar indexado não prova qualidade científica. Leia e avalie a fonte antes de usar.';
+export const TEXTO_BUSCANDO_CIENTIFICA = 'Buscando em fontes científicas…';
+export const TEXTO_SEM_RESULTADO_CIENTIFICO = 'Nenhuma referência científica encontrada para essas palavras.';
+export const TEXTO_FONTE_INDISPONIVEL = 'A fonte externa está indisponível agora. Os materiais do Omnia continuam disponíveis. Tente de novo mais tarde.';
+export const TEXTO_LIMITE_EXTERNO = 'O limite de buscas em fontes externas de hoje foi atingido. Os materiais do Omnia continuam disponíveis.';
+export const TEXTO_ERRO_EXTERNO = 'Não foi possível consultar a fonte externa agora. Os materiais do Omnia continuam disponíveis.';
+
+const BLOQUEIOS: Record<string, string> = {
+  contexto_pessoal: 'Sua busca parece falar de uma pessoa, turma ou escola. Por isso nada será enviado à fonte externa.',
+  nome_provavel: 'Sua busca pode conter um nome. Por isso nada será enviado à fonte externa.',
+  termos_insuficientes: 'Não há palavras de tema que possam ser enviadas à fonte externa. Use palavras como disciplina, conteúdo ou metodologia.',
+};
+export const textoDeBloqueio = (bloqueio: string | null): string => (bloqueio && BLOQUEIOS[bloqueio]) || 'Nada será enviado à fonte externa.';
+
+// "Serão enviadas à OpenAlex, uma fonte externa, somente estas palavras do tema: fração, porcentagem. O texto que você digitou não é enviado."
+export function textoDosTermosEnviados(termos: readonly string[]): string {
+  return `Ao buscar, serão enviadas à OpenAlex, uma fonte externa, somente estas palavras do tema: ${termos.join(', ')}. O texto que você digitou não é enviado.`;
+}
+export function textoDeNaoEnviados(n: number): string {
+  return n === 1 ? '1 palavra da sua busca não será enviada.' : `${n} palavras da sua busca não serão enviadas.`;
+}
+export function anuncioDeReferenciasCientificas(n: number): string {
+  return n === 1 ? '1 referência científica encontrada.' : `${n} referências científicas encontradas.`;
+}
+
+const TIPOS: Record<string, string> = {
+  article: 'Artigo', preprint: 'Preprint', book: 'Livro', 'book-chapter': 'Capítulo de livro', dissertation: 'Dissertação ou tese', report: 'Relatório', review: 'Artigo de revisão',
+};
+export const rotuloDoTipoDeObra = (tipo: string): string => TIPOS[tipo] ?? 'Outro tipo';
+export const AVISO_PREPRINT = 'Preprint: ainda sem revisão por pares.';
+
+export function textoDeAutores(autores: readonly string[], mais: number): string {
+  if (autores.length === 0) return 'Autoria não informada';
+  const lista = autores.length === 1 ? autores[0]! : `${autores.slice(0, -1).join(', ')} e ${autores[autores.length - 1]}`;
+  return mais > 0 ? `${lista} e mais ${mais}` : lista;
+}
+export function textoDeAcessoAberto(aberto: boolean | null): string | null {
+  if (aberto === true) return 'Acesso aberto';
+  if (aberto === false) return 'Sem acesso aberto confirmado';
+  return null;
 }
