@@ -225,7 +225,7 @@ export function BibliotecaPage() {
     }
   }
   return (
-    <main className="mx-auto grid min-w-0 max-w-4xl break-words gap-4 p-4">
+    <main className="mx-auto grid min-w-0 max-w-4xl break-words gap-4 p-4 text-gray-900">
       <h1 className="text-2xl font-bold">Biblioteca global</h1>
       <p>Estude gratuitamente. A leitura não registra resposta nem progresso escolar.</p>
       {usuario?.perfil === 'professor' && escolas.length > 1 && (
