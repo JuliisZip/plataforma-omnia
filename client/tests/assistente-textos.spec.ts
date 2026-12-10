@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  anuncioDeResultados, mensagemDeLimite, rotuloDoFiltro, segundosDeEspera, tempoDeEspera, textoDeBuscasRestantes, textoDeNaoEncontrados, textoDeSinonimos,
+  anuncioDeResultados, mensagemDeLimite, rotuloDoTipoDeObra, rotuloDoFiltro, segundosDeEspera, tempoDeEspera, textoDeBuscasRestantes, textoDeNaoEncontrados, textoDeSinonimos,
   AVISO_FIXO, AVISO_NOME_PROVAVEL, TAMANHO_DA_PAGINA, temOutrasPaginas, TEXTO_INDISPONIVEL,
 } from '../src/utils/assistenteTextos';
 
@@ -71,4 +71,10 @@ test('textos fixos: aviso antes do campo, aviso neutro de nome e nenhuma declara
   expect(TEXTO_INDISPONIVEL).toBe('O assistente de pesquisa ainda não está disponível.');
   const todos = [AVISO_FIXO, AVISO_NOME_PROVAVEL, TEXTO_INDISPONIVEL, mensagemDeLimite('dia', 10), textoDeNaoEncontrados(['a'])].join(' ');
   expect(todos).not.toMatch(/LGPD|conforme|em conformidade|anonimiz/i);
+});
+
+test('rótulo do tipo de obra: trabalho em evento (etapa 553) e tipo desconhecido', () => {
+  expect(rotuloDoTipoDeObra('conference-paper')).toBe('Trabalho em evento');
+  expect(rotuloDoTipoDeObra('book-chapter')).toBe('Capítulo de livro');
+  expect(rotuloDoTipoDeObra('other')).toBe('Outro tipo');
 });

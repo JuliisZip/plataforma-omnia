@@ -105,7 +105,7 @@ export function anuncioDeReferenciasCientificas(n: number): string {
 }
 
 const TIPOS: Record<string, string> = {
-  article: 'Artigo', preprint: 'Preprint', book: 'Livro', 'book-chapter': 'Capítulo de livro', dissertation: 'Dissertação ou tese', report: 'Relatório', review: 'Artigo de revisão',
+  article: 'Artigo', preprint: 'Preprint', book: 'Livro', 'book-chapter': 'Capítulo de livro', 'conference-paper': 'Trabalho em evento', dissertation: 'Dissertação ou tese', report: 'Relatório', review: 'Artigo de revisão',
 };
 export const rotuloDoTipoDeObra = (tipo: string): string => TIPOS[tipo] ?? 'Outro tipo';
 export const AVISO_PREPRINT = 'Preprint: ainda sem revisão por pares.';

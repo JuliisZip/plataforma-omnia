@@ -71,7 +71,7 @@ export type ResultadoDoServicoDoAssistente =
   | { tipo: 'erro' };
 
 // Fatia 2: POST /api/biblioteca/assistente/externa (só professor). Todos os campos das referências vêm direto da OpenAlex.
-export type TipoDeObra = 'article' | 'preprint' | 'book' | 'book-chapter' | 'dissertation' | 'report' | 'review';
+export type TipoDeObra = 'article' | 'preprint' | 'book' | 'book-chapter' | 'conference-paper' | 'dissertation' | 'report' | 'review';
 export interface ReferenciaCientifica {
   titulo: string;
   autores: string[];

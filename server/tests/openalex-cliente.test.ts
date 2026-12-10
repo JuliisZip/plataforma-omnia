@@ -104,6 +104,14 @@ describe('limpeza e mapeamento dos campos', () => {
     expect(referencias[0]).toMatchObject({ titulo: 'Preprint', tipo: 'preprint', preprint: true });
     expect(omitidas.invalidas).toBe(4);
   });
+  it('aceita trabalho em evento (conference-paper, visto no piloto 553) e continua descartando "other"', () => {
+    const { referencias, omitidas } = mapearObras({
+      results: [obra({ type: 'conference-paper', title: 'Trabalho em evento' }), obra({ type: 'other', title: 'Outro' })],
+    });
+    expect(referencias).toHaveLength(1);
+    expect(referencias[0]).toMatchObject({ titulo: 'Trabalho em evento', tipo: 'conference-paper', preprint: false });
+    expect(omitidas.invalidas).toBe(1);
+  });
   it('sem página original, usa o link do DOI; só https', () => {
     const { referencias } = mapearObras({ results: [obra({ primary_location: { landing_page_url: 'http://x.exemplo' } })] });
     expect(referencias[0]!.link).toBe('https://doi.org/10.1234/abc.2024.1');

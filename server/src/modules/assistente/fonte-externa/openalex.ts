@@ -25,9 +25,11 @@ const FALHAS_PARA_ABRIR = 3;
 const ESPERA_PADRAO_S = 60;
 const ESPERA_MAXIMA_S = 600;
 
-// Tipos de obra aceitos (valor `type` da OpenAlex). Os demais (paratext, erratum, peer-review, dataset...) são descartados.
-// O vocabulário completo da OpenAlex não foi lido na etapa 551: o piloto (etapa 552, bloco E) registra os tipos que de fato aparecem.
-export const TIPOS_ACEITOS = ['article', 'preprint', 'book', 'book-chapter', 'dissertation', 'report', 'review'] as const;
+// Tipos de obra aceitos (valor `type` da OpenAlex; vocabulário oficial em https://help.openalex.org/data/work-types/, 25 valores, lido na
+// etapa 553). Os demais (other, paratext, erratum, peer-review, dataset, editorial, letter...) são descartados.
+// 'conference-paper' entrou na etapa 553: no piloto (20 consultas em português) vieram 9 trabalhos completos em evento, 8 com DOI, que eram
+// descartados. 'other' (3 no piloto) continua fora: não diz o que a obra é.
+export const TIPOS_ACEITOS = ['article', 'preprint', 'book', 'book-chapter', 'conference-paper', 'dissertation', 'report', 'review'] as const;
 export type TipoDeObra = (typeof TIPOS_ACEITOS)[number];
 
 export interface ReferenciaCientifica {
