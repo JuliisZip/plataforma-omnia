@@ -6,6 +6,7 @@ import { AppError } from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import { z } from '../../shared/validation.js';
 import { analisarDadosPessoais, avisoNomeProvavel } from './filtro-dados-pessoais.js';
+import { preverFonteExterna, type PreviaDaFonteExterna } from './fonte-externa/previa.js';
 import { registrarUso, type EstadoDaJanela, type JanelaLimite } from './limite.js';
 import { pesquisarPorUnidades, termosNaoEncontrados } from './pesquisa-unidades.js';
 import { inferirDisciplinaNivel, type FiltroInferivel } from './regras-disciplina-nivel.js';
@@ -65,6 +66,9 @@ export interface RespostaDoAssistente {
   estado: 'interno' | 'externo' | 'vazio' | 'reformular' | 'recusada';
   internos: unknown[];
   externos: unknown[];
+  // Fatia 2: SÓ para professor e SÓ com ASSISTENTE_EXTERNO_ATIVO ligada (senão o campo não existe e a resposta é idêntica à da fatia 1).
+  // Mostra quais termos filtrados seriam enviados à fonte externa se o professor clicar em buscar; nenhuma chamada de rede acontece aqui.
+  fonteExterna?: PreviaDaFonteExterna;
   assistente: {
     textoUsado: string;
     filtrosInferidos: { disciplina: string | null; nivel: string | null };
@@ -177,8 +181,10 @@ export async function pesquisarComAssistente(
       palavrasDoAviso(p.busca), // o aviso sai cedo ao achar um nome: pede-se a forma dobrada de todas as palavras de uma vez
     );
     const filtrosInferidos = inferido.filtrosInferidos;
+    const previaExterna = config.externoAtivo && entrada.papel === 'professor' ? preverFonteExterna(p.busca) : undefined;
     const montar = (r: Omit<RespostaDoAssistente, 'assistente'> & { assistente: Pick<RespostaDoAssistente['assistente'], 'termosNaoEncontrados' | 'sinonimos'> & { filtrosRelaxados?: boolean } }): RespostaDoAssistente => ({
       estado: r.estado, internos: r.internos, externos: r.externos,
+      ...(previaExterna ? { fonteExterna: previaExterna } : {}),
       assistente: {
         textoUsado: inferido.texto, filtrosInferidos, filtrosRelaxados: r.assistente.filtrosRelaxados ?? false, termosNaoEncontrados: r.assistente.termosNaoEncontrados,
         dadosPessoais: { recusa: null, avisoNomeProvavel: aviso }, sinonimos: r.assistente.sinonimos, limite,

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from '../src/shared/validation.js';
 import {
   assistenteAtivo,
+  assistenteExternoAtivo,
   configuracaoAssistente,
   ErroDeConfiguracaoDoAssistente,
   lerConfiguracaoAssistente,
@@ -24,6 +25,9 @@ describe('configuração do assistente: padrões provisórios', () => {
       consultaMaxCaracteres: 200,
       sinonimosMaxPorGrupo: 8,
       expansaoMaxTermos: 12,
+      externoAtivo: false,
+      externoTimeoutMs: 4000,
+      externoTetoDiario: 80,
     });
     expect(PADROES_ASSISTENTE.limitePorDia).toBe(300);
   });
@@ -49,7 +53,10 @@ describe('configuração do assistente: padrões provisórios', () => {
       ASSISTENTE_SINONIMOS_MAX_POR_GRUPO: '4',
       ASSISTENTE_EXPANSAO_MAX_TERMOS: '6',
     });
-    expect(c).toEqual({ ativo: true, limitePorMinuto: 5, limitePorDia: 50, consultaMaxCaracteres: 120, sinonimosMaxPorGrupo: 4, expansaoMaxTermos: 6 });
+    expect(c).toEqual({
+      ativo: true, limitePorMinuto: 5, limitePorDia: 50, consultaMaxCaracteres: 120, sinonimosMaxPorGrupo: 4, expansaoMaxTermos: 6,
+      externoAtivo: false, externoTimeoutMs: 4000, externoTetoDiario: 80,
+    });
   });
 
   it('ignora variáveis que não são do assistente', () => {
@@ -271,5 +278,39 @@ describe('assistenteAtivo(): lê só a flag', () => {
     expect(ativo({ ASSISTENTE_ATIVO: 'false' })).toBe(true);
     substituirConfiguracaoAssistenteParaTeste({ ativo: false });
     expect(ativo({ ASSISTENTE_ATIVO: 'true' })).toBe(false);
+  });
+});
+
+describe('configuração da fatia 2 (busca externa na OpenAlex)', () => {
+  it('padrão: desligada, timeout de 4 s e teto diário de 80 sem chave', () => {
+    const c = lerConfiguracaoAssistente({});
+    expect(c).toMatchObject({ externoAtivo: false, externoTimeoutMs: 4000, externoTetoDiario: 80 });
+  });
+  it('com OPENALEX_API_KEY presente (o valor nunca entra na configuração), o teto padrão sobe para 600', () => {
+    const c = lerConfiguracaoAssistente({ OPENALEX_API_KEY: 'chave-ficticia' });
+    expect(c.externoTetoDiario).toBe(600);
+    expect(JSON.stringify(c)).not.toContain('chave-ficticia');
+    expect(lerConfiguracaoAssistente({ OPENALEX_API_KEY: '   ' }).externoTetoDiario).toBe(80);
+  });
+  it('aceita valores explícitos e as faixas', () => {
+    expect(lerConfiguracaoAssistente({ ASSISTENTE_EXTERNO_ATIVO: 'true', ASSISTENTE_EXTERNO_TETO_DIARIO: '25', ASSISTENTE_EXTERNO_TIMEOUT_MS: '2500' })).toMatchObject({
+      externoAtivo: true, externoTetoDiario: 25, externoTimeoutMs: 2500,
+    });
+    for (const [nome, valor] of [['ASSISTENTE_EXTERNO_TETO_DIARIO', '0'], ['ASSISTENTE_EXTERNO_TETO_DIARIO', '5001'], ['ASSISTENTE_EXTERNO_TIMEOUT_MS', '100'], ['ASSISTENTE_EXTERNO_TIMEOUT_MS', '20000'], ['ASSISTENTE_EXTERNO_ATIVO', 'sim']] as const)
+      expect(() => lerConfiguracaoAssistente({ [nome]: valor }), nome + valor).toThrow();
+  });
+  it('assistenteExternoAtivo() lê só a flag: outra variável inválida não atrapalha; flag inválida aponta só o nome', () => {
+    expect(assistenteExternoAtivo({ ASSISTENTE_EXTERNO_TETO_DIARIO: 'lixo' })).toBe(false);
+    expect(assistenteExternoAtivo({ ASSISTENTE_EXTERNO_ATIVO: 'true' })).toBe(true);
+    let erro: unknown;
+    try { assistenteExternoAtivo({ ASSISTENTE_EXTERNO_ATIVO: 'sim' }); } catch (e) { erro = e; }
+    expect(erro).toBeInstanceOf(ErroDeConfiguracaoDoAssistente);
+    expect((erro as ErroDeConfiguracaoDoAssistente).variaveis).toEqual(['ASSISTENTE_EXTERNO_ATIVO']);
+    expect(JSON.stringify(erro)).not.toContain('sim');
+  });
+  it('com a configuração em cache (testes), devolve a flag do cache', () => {
+    substituirConfiguracaoAssistenteParaTeste({ externoAtivo: true });
+    expect(assistenteExternoAtivo({})).toBe(true);
+    expect(configuracaoAssistente().externoAtivo).toBe(true);
   });
 });

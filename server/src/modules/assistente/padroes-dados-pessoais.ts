@@ -17,10 +17,17 @@
 // segundo maior ou igual ao primeiro, separados por espaço ou hífen) NÃO contam como telefone ("12 2023-2024"). RISCO RESIDUAL: um
 // telefone fixo sem parênteses cuja forma coincida com um intervalo de anos (por exemplo "11 2023-2024") não é detectado.
 // Ficam FORA da recusa: telefone sem DDD, telefone só com dígitos sem "+55" (11912345678, salvo se for um CPF válido), CEP, endereço,
-// RG, data de nascimento e matrícula. Nada aqui reconhece nome de pessoa: isso é só um aviso (filtro-dados-pessoais.ts). Termos de
-// saúde ficam para a fatia 2.
+// RG, data de nascimento e matrícula. Nada aqui reconhece nome de pessoa: isso é só um aviso (filtro-dados-pessoais.ts).
+//
+// SAÚDE (fatia 2): a categoria 'saude' recusa a consulta quando ela traz informação de saúde de UMA PESSOA, por sinais fortes:
+//  - documento ou registro clínico: laudo, prontuário, CID (CID-10, CID F84), "diagnosticado/a", receita ou atestado médico, "medicado/a";
+//  - nome de medicamento de uso psiquiátrico ou neurológico (lista curta abaixo);
+//  - referência individual (possessivo + aluno/filho: "meu aluno", "minha filha"; "o aluno que tem...") JUNTO com o nome de uma condição.
+// NÃO recusa o tema de estudo: "estratégias inclusivas para TDAH", "matemática para estudantes autistas", "avaliação diagnóstica" e
+// "tratamento de água" seguem normalmente (a lista de condições sozinha nunca recusa). É redução de risco, não detecção completa: descrições
+// indiretas de saúde ("meu aluno que toma remédio para a cabeça") e condições fora da lista não são pegas.
 
-export type CategoriaDadoPessoal = 'email' | 'uuid' | 'cpf' | 'telefone';
+export type CategoriaDadoPessoal = 'email' | 'uuid' | 'cpf' | 'telefone' | 'saude';
 
 export const PADRAO_EMAIL = /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
 export const PADRAO_UUID = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i;
@@ -80,12 +87,33 @@ export function temTelefone(texto: string): boolean {
   return false;
 }
 
+// Saúde de uma pessoa (fatia 2). O texto é comparado sem acento e em minúsculas, só aqui dentro; nada disso sai da função.
+const sinal = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+const MEDICAMENTOS = /\b(?:ritalina|concerta|venvanse|metilfenidato|lisdexanfetamina|atomoxetina|risperidona|aripiprazol|haloperidol|fluoxetina|sertralina|clonazepam|rivotril|carbamazepina|fenobarbital|fenitoina|valproato)\b/;
+const SINAIS_CLINICOS = /\b(?:laudos?|prontuario|diagnosticad[oa]s?|medicad[oa]s?|cid[- ]?(?:10|11)|cid[- ]?[a-z]\d{1,2}(?:\.\d)?|(?:receita|atestado)\s+medic[oa])\b/;
+const CONDICAO = /\b(?:tdah|tda|tea|autis\w*|asperger|dislexi\w*|discalculi\w*|disgrafi\w*|down|paralisia|epilepsi\w*|esquizofreni\w*|depress\w*|ansiedade|bipolar|transtorn\w*|deficienc\w*|surdez|surd[oa]|cegueira|cego|cega|hiperativ\w*|diabet\w*|cancer|hiv|aids|anorexi\w*|bulimi\w*|autolesao|suicid\w*|tourette|toc)\b/;
+const PESSOA = '(?:aluno|aluna|alunos|alunas|filho|filha|filhos|filhas|estudante|estudantes|crianca|criancas|menino|menina|sobrinho|sobrinha|neto|neta|colega)';
+const REFERENCIA_INDIVIDUAL = new RegExp(
+  [
+    String.raw`\b(?:meu|minha|meus|minhas|nosso|nossa|nossos|nossas)\s+(?:\w+\s+){0,2}?${PESSOA}\b`,
+    String.raw`\b${PESSOA}\s+(?:meu|minha|dele|dela)\b`,
+    String.raw`\b(?:o|a|um|uma)\s+${PESSOA}\s+(?:que\s+)?(?:tem|possui|apresenta|e portador|e portadora)\b`,
+    String.raw`\b(?:ele|ela)\s+(?:tem|possui|apresenta)\b`,
+  ].join('|'),
+);
+export function temSaudeDeUmaPessoa(textoNormalizado: string): boolean {
+  const t = sinal(textoNormalizado);
+  if (MEDICAMENTOS.test(t) || SINAIS_CLINICOS.test(t)) return true;
+  return REFERENCIA_INDIVIDUAL.test(t) && CONDICAO.test(t);
+}
+
 // Ordem de verificação: se mais de uma categoria aparece, vale a primeira desta lista.
 export const PADROES_RECUSA: ReadonlyArray<{ categoria: CategoriaDadoPessoal; rotulo: string; detectar: (texto: string) => boolean }> = [
   { categoria: 'email', rotulo: 'um e-mail', detectar: (t) => PADRAO_EMAIL.test(t) },
   { categoria: 'uuid', rotulo: 'um identificador (UUID)', detectar: (t) => PADRAO_UUID.test(t) },
   { categoria: 'cpf', rotulo: 'um CPF', detectar: (t) => PADRAO_CPF_PONTUADO.test(t) || temCpfComSeparadores(t) },
   { categoria: 'telefone', rotulo: 'um telefone', detectar: temTelefone },
+  { categoria: 'saude', rotulo: 'informação de saúde de uma pessoa', detectar: temSaudeDeUmaPessoa },
 ];
 
 // Orientação mostrada ao usuário: cita só a categoria, nunca o trecho.

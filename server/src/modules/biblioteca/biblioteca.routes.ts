@@ -1,5 +1,6 @@
 import { pesquisar } from './pesquisa.js';
-import { assistenteAtivo } from '../../shared/assistente-config.js';
+import { assistenteAtivo, assistenteExternoAtivo } from '../../shared/assistente-config.js';
+import { pesquisarNaFonteExterna, validarCorpoDaBuscaExterna } from '../assistente/fonte-externa/externo.service.js';
 import { logger } from '../../shared/logger.js';
 import {
   ErroDeLimiteDoAssistente, FalhaDoAssistente, pesquisarComAssistente, registrarAuditoria, validarCorpoDoAssistente, type DadosDeAuditoria, type PapelDoAssistente,
@@ -73,6 +74,31 @@ bibliotecaRouter.post('/assistente/pesquisa', async (req, res, next) => {
       // Só o NOME e o CÓDIGO do erro: nunca a mensagem (pode trazer trecho do SQL ou da consulta) nem os parâmetros.
       const causa = erro.causa as { name?: unknown; code?: unknown } | null;
       logger.error({ erro: typeof causa?.name === 'string' ? causa.name : 'desconhecido', codigo: typeof causa?.code === 'string' ? causa.code : null }, 'Falha no assistente de pesquisa');
+      depoisDeResponder(res, erro.auditoria);
+    }
+    throw erro;
+  }
+});
+// Busca externa do assistente (fase 5, fatia 2). SÓ professor (aluno: 403), SÓ com ASSISTENTE_ATIVO e ASSISTENTE_EXTERNO_ATIVO (senão 404,
+// sem corpo próprio). O corpo é só { busca }: os termos enviados à fonte são SEMPRE recalculados aqui no servidor. Limite de uso, 429 e
+// auditoria seguem o mesmo caminho da busca interna.
+bibliotecaRouter.post('/assistente/externa', async (req, res, next) => {
+  if (!assistenteAtivo() || !assistenteExternoAtivo()) return next();
+  const usuario = res.locals.auth.usuario;
+  if (usuario.perfil !== 'professor') throw new AppError(403, 'FORBIDDEN', 'Perfil sem permissão.');
+  res.set('Cache-Control', 'no-store');
+  const corpo = validarCorpoDaBuscaExterna(req.body); // 400 sem auditoria
+  try {
+    const { resposta, auditoria } = await pesquisarNaFonteExterna({ usuarioId: usuario.id, papel: 'professor', busca: corpo.busca });
+    res.json(resposta);
+    void registrarAuditoria(auditoria);
+  } catch (erro) {
+    if (erro instanceof ErroDeLimiteDoAssistente) {
+      res.set('Retry-After', String(erro.retryAfter));
+      depoisDeResponder(res, erro.auditoria);
+    } else if (erro instanceof FalhaDoAssistente) {
+      const causa = erro.causa as { name?: unknown; code?: unknown } | null;
+      logger.error({ erro: typeof causa?.name === 'string' ? causa.name : 'desconhecido', codigo: typeof causa?.code === 'string' ? causa.code : null }, 'Falha na busca externa do assistente');
       depoisDeResponder(res, erro.auditoria);
     }
     throw erro;

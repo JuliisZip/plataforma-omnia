@@ -8,6 +8,12 @@ import { z } from './validation.js';
 //  - o limite por minuto não pode passar do limite por dia;
 //  - a consulta aceita no máximo 200 caracteres, o mesmo teto de POST /api/biblioteca/pesquisa;
 //  - os tetos de sinônimos (termos por grupo e termos acrescentados por consulta) controlam o custo da expansão.
+//
+// Fatia 2 (busca externa na OpenAlex, SÓ professor, por clique): ASSISTENTE_EXTERNO_ATIVO (padrão false; só vale com ASSISTENTE_ATIVO),
+// ASSISTENTE_EXTERNO_TETO_DIARIO (teto GLOBAL de chamadas de saída por dia UTC; contador em memória, zera quando o serviço reinicia: no plano
+// gratuito do Render isso acontece a cada suspensão) e ASSISTENTE_EXTERNO_TIMEOUT_MS. A chave OPENALEX_API_KEY NÃO passa por aqui: é lida só
+// na hora da chamada (fonte-externa/openalex.ts) e nunca é registrada. Sem chave o orçamento diário da OpenAlex é cerca de 10 vezes menor
+// (docs da etapa 551): por isso o teto padrão é 80 sem chave e 600 com chave.
 export const PADROES_ASSISTENTE = {
   ativo: false,
   limitePorMinuto: 20,
@@ -15,6 +21,10 @@ export const PADROES_ASSISTENTE = {
   consultaMaxCaracteres: 200,
   sinonimosMaxPorGrupo: 8,
   expansaoMaxTermos: 12,
+  externoAtivo: false,
+  externoTimeoutMs: 4000,
+  externoTetoDiarioSemChave: 80,
+  externoTetoDiarioComChave: 600,
 } as const;
 
 // Variável vazia (como no .env.example) equivale a ausente.
@@ -37,6 +47,10 @@ const esquema = z
     ASSISTENTE_CONSULTA_MAX_CARACTERES: inteiro(10, 200, PADROES_ASSISTENTE.consultaMaxCaracteres),
     ASSISTENTE_SINONIMOS_MAX_POR_GRUPO: inteiro(2, 20, PADROES_ASSISTENTE.sinonimosMaxPorGrupo),
     ASSISTENTE_EXPANSAO_MAX_TERMOS: inteiro(1, 50, PADROES_ASSISTENTE.expansaoMaxTermos),
+    ASSISTENTE_EXTERNO_ATIVO: booleano(PADROES_ASSISTENTE.externoAtivo),
+    ASSISTENTE_EXTERNO_TIMEOUT_MS: inteiro(500, 15_000, PADROES_ASSISTENTE.externoTimeoutMs),
+    // Sem padrão fixo: depende da chave (ver acima).
+    ASSISTENTE_EXTERNO_TETO_DIARIO: opcional(z.coerce.number().int().min(1).max(5000).optional()),
   })
   .superRefine((v, ctx) => {
     if (v.ASSISTENTE_LIMITE_POR_MINUTO > v.ASSISTENTE_LIMITE_POR_DIA)
@@ -50,6 +64,9 @@ export interface ConfiguracaoAssistente {
   consultaMaxCaracteres: number;
   sinonimosMaxPorGrupo: number;
   expansaoMaxTermos: number;
+  externoAtivo: boolean;
+  externoTimeoutMs: number;
+  externoTetoDiario: number;
 }
 
 export function lerConfiguracaoAssistente(ambiente: NodeJS.ProcessEnv = process.env): ConfiguracaoAssistente {
@@ -61,6 +78,13 @@ export function lerConfiguracaoAssistente(ambiente: NodeJS.ProcessEnv = process.
     consultaMaxCaracteres: v.ASSISTENTE_CONSULTA_MAX_CARACTERES,
     sinonimosMaxPorGrupo: v.ASSISTENTE_SINONIMOS_MAX_POR_GRUPO,
     expansaoMaxTermos: v.ASSISTENTE_EXPANSAO_MAX_TERMOS,
+    externoAtivo: v.ASSISTENTE_EXTERNO_ATIVO,
+    externoTimeoutMs: v.ASSISTENTE_EXTERNO_TIMEOUT_MS,
+    externoTetoDiario:
+      v.ASSISTENTE_EXTERNO_TETO_DIARIO ??
+      (typeof ambiente.OPENALEX_API_KEY === 'string' && ambiente.OPENALEX_API_KEY.trim() !== ''
+        ? PADROES_ASSISTENTE.externoTetoDiarioComChave
+        : PADROES_ASSISTENTE.externoTetoDiarioSemChave),
   };
 }
 
@@ -89,6 +113,17 @@ export function assistenteAtivo(ambiente: NodeJS.ProcessEnv = process.env): bool
   if (cache) return cache.ativo;
   try {
     return esquemaDaFlag.parse(ambiente).ASSISTENTE_ATIVO;
+  } catch (erro) {
+    throw new ErroDeConfiguracaoDoAssistente(nomesDeVariaveisInvalidas(erro));
+  }
+}
+// Idem para a flag da fonte externa: lida sozinha, também sem montar a configuração completa. A busca externa exige as DUAS flags ligadas
+// (quem chama confere assistenteAtivo() antes).
+const esquemaDaFlagExterna = z.object({ ASSISTENTE_EXTERNO_ATIVO: booleano(PADROES_ASSISTENTE.externoAtivo) });
+export function assistenteExternoAtivo(ambiente: NodeJS.ProcessEnv = process.env): boolean {
+  if (cache) return cache.externoAtivo;
+  try {
+    return esquemaDaFlagExterna.parse(ambiente).ASSISTENTE_EXTERNO_ATIVO;
   } catch (erro) {
     throw new ErroDeConfiguracaoDoAssistente(nomesDeVariaveisInvalidas(erro));
   }

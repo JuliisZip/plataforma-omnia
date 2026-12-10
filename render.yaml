@@ -5,8 +5,11 @@
 # o seed roda na sua máquina e grava um arquivo local (docs/implantacao-demo.md, passo 6).
 #
 # Um serviço web só entrega a API E as telas (mesma origem: o cookie de renovação SameSite=Strict funciona e há uma URL só, a do QR code).
-# Fica DESLIGADO de propósito: assistente de pesquisa (ASSISTENTE_ATIVO e VITE_ASSISTENTE_UI), anexos (VITE_ANEXOS_UI=false; não há
-# ANEXOS_RAIZ_PRIVADA nem worker) e qualquer flag nova. Não adicione variáveis ANEXOS_* nem ASSISTENTE_* aqui.
+# Fica DESLIGADO de propósito: assistente de pesquisa (ASSISTENTE_ATIVO e VITE_ASSISTENTE_UI), busca externa do assistente
+# (ASSISTENTE_EXTERNO_ATIVO, fatia 2), anexos (VITE_ANEXOS_UI=false; não há ANEXOS_RAIZ_PRIVADA nem worker) e qualquer flag nova.
+# Não adicione variáveis ANEXOS_* aqui. As únicas variáveis ASSISTENTE_* permitidas são as abaixo, todas desligadas.
+# Ligar o assistente e a busca externa é decisão sua, DEPOIS da certificação: mude os valores no painel do Render ou aqui (VITE_ASSISTENTE_UI
+# vale na COMPILAÇÃO do cliente: exige novo build e Manual Deploy).
 #
 # NÃO VERIFICADO neste repositório: o Render não foi acessado. Os nomes de campos abaixo seguem a referência pública de Blueprint e devem ser
 # conferidos pelo painel na criação (a validação do Render é a prova).
@@ -60,6 +63,12 @@ services:
         value: "2000"       # cada recarga de página de cada professor renova a sessão e todos podem sair do mesmo IP (padrão do sistema: 120)
       - key: ASSISTENTE_ATIVO
         value: "false"
+      - key: ASSISTENTE_EXTERNO_ATIVO
+        value: "false"      # fatia 2: busca externa na OpenAlex (só professor). Só vale com ASSISTENTE_ATIVO=true
+      - key: ASSISTENTE_EXTERNO_TETO_DIARIO
+        value: "80"         # chamadas de saída por dia UTC, no total, contadas em memória (zeram quando o serviço reinicia). 80 sem chave; use 600 com chave
+      - key: OPENALEX_API_KEY
+        sync: false         # SEGREDO: preencha À MÃO no painel do Render. Chave gratuita da OpenAlex; nunca coloque o valor neste arquivo
       - key: VITE_API_URL
         value: /api
       - key: VITE_ANEXOS_UI
