@@ -49,5 +49,470 @@
     "condicoes": "Consulta gratuita no repositório. A ficha menciona Creative Commons; a modalidade específica precisa de confirmação antes de qualquer reúso.",
     "verificadoEm": "2026-12-01",
     "estado": "disponivel"
+  },
+  {
+    "titulo": "Material Teórico - Módulo de Frações, O Primeiro Contato / Frações e Suas Operações - Parte 1",
+    "descricao": "Texto teórico que introduz as noções básicas de frações e as operações com frações.",
+    "autor": "Bruno Holanda e Ulisses Parente (revisor: Antonio Caminha)",
+    "fonte": "Portal da Matemática OBMEP (IMPA)",
+    "url": "https://cdnportaldaobmep.impa.br/portaldaobmep/uploads/material_teorico/3y0j4wybcp44k.pdf",
+    "disciplina": "Matemática",
+    "nivel": "6º ano do ensino fundamental",
+    "palavrasChave": [
+      "frações",
+      "operações com frações",
+      "frações equivalentes"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Material Teórico - Módulo de Porcentagem e Juros / Introdução à Porcentagem",
+    "descricao": "Texto teórico que introduz o conceito de porcentagem a partir de situações do dia a dia.",
+    "autor": "Francisco Bruno Holanda (revisor: Antonio Caminha M. Neto)",
+    "fonte": "Portal da Matemática OBMEP (IMPA)",
+    "url": "https://cdnportaldaobmep.impa.br/portaldaobmep/uploads/material_teorico/5h3krwas7mo0o.pdf",
+    "disciplina": "Matemática",
+    "nivel": "7º ano do ensino fundamental",
+    "palavrasChave": [
+      "porcentagem",
+      "juros",
+      "porcentual"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Módulo Equações e Inequações do Primeiro Grau / Exercícios sobre Equações",
+    "descricao": "Lista de exercícios sobre equações do primeiro grau.",
+    "autor": "Cleber Assis e Tiago Miranda",
+    "fonte": "Portal da Matemática OBMEP (IMPA)",
+    "url": "https://cdnportaldaobmep.impa.br/portaldaobmep/uploads/material/5w5bq28clkkc8.pdf",
+    "disciplina": "Matemática",
+    "nivel": "7º ano do ensino fundamental",
+    "palavrasChave": [
+      "equações do primeiro grau",
+      "exercícios",
+      "problemas"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Material Teórico - Módulo Áreas de Figuras Planas / Áreas de Figuras Planas: Exercícios da OBMEP",
+    "descricao": "Problemas de áreas de figuras planas de provas da OBMEP.",
+    "autor": "Ulisses Lima Parente (revisor: Antonio Caminha M. Neto)",
+    "fonte": "Portal da Matemática OBMEP (IMPA)",
+    "url": "https://cdnportaldaobmep.impa.br/portaldaobmep/uploads/material_teorico/dgt9nrm5r4g8s.pdf",
+    "disciplina": "Matemática",
+    "nivel": "9º ano do ensino fundamental",
+    "palavrasChave": [
+      "geometria plana",
+      "áreas",
+      "figuras planas"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Encontros de Geometria - Parte 1",
+    "descricao": "Apostila de geometria do IMPA com 156 páginas, no estilo OBMEP.",
+    "autor": "Luciana Cadar e Francisco Dutenhefner",
+    "fonte": "IMPA · OBMEP",
+    "url": "https://www.obmep.org.br/docs/Geometria.pdf",
+    "disciplina": "Matemática",
+    "nivel": "Ensino fundamental (Nível 1 da OBMEP)",
+    "palavrasChave": [
+      "geometria plana",
+      "geometria",
+      "OBMEP"
+    ],
+    "condicoes": "Consulta gratuita na origem. Direitos reservados (Copyright 2015, IMPA): sem licença aberta.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Frações no Ensino Fundamental - Volume 1 (Livro Aberto de Matemática)",
+    "descricao": "Proposta didática para sala de aula sobre frações, em lições, do projeto Livro Aberto de Matemática.",
+    "autor": "Cydara Cavedon Ripoll, Fabio Simas, Humberto Bortolossi, Lúcia Rangel, Victor Giraldo, Wanderley Rezende e Wellerson Quintaneiro",
+    "fonte": "IMPA · Livro Aberto de Matemática (cópia na Biblioteca Comum da UEL)",
+    "url": "https://projetos.uel.br/bibliotecacomum/bc-texto/obras/2021pack1136.pdf",
+    "disciplina": "Matemática",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "frações",
+      "livro aberto",
+      "sequência didática"
+    ],
+    "condicoes": "Consulta gratuita. O PDF informa licença CC-by-sa a partir de 1º de setembro de 2026; algumas figuras podem ter outra licença.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Equajogo do 1º grau: guia para os professores: equações do 1º grau com uma incógnita: aventuras em um jogo de tabuleiro",
+    "descricao": "Produto educacional com guia para professores e jogo de tabuleiro sobre equações do 1º grau.",
+    "autor": "Hérica Aparecida Soares Pereira de Faria e Edite Resende Vieira",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/870332",
+    "disciplina": "Matemática",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "equações do primeiro grau",
+      "jogo de tabuleiro",
+      "álgebra"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Aprendizagem significativa de sistemas de equações de 1o grau: uma sequência didática para alunos do ensino fundamental",
+    "descricao": "Produto educacional com sequência didática sobre sistemas de equações do 1º grau.",
+    "autor": "Rodrigo Júnior Rodrigues e Odaléa Aparecida Viana",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/721397",
+    "disciplina": "Matemática",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "sistemas de equações",
+      "equações do primeiro grau",
+      "sequência didática"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Turma da Mônica em HQ X Capacitismo: proposta de leitura e interpretação para o ensino fundamental",
+    "descricao": "Livro digital com proposta de leitura e interpretação de histórias em quadrinhos, na perspectiva da inclusão.",
+    "autor": "Fernanda Marques de Oliveira",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/870106",
+    "disciplina": "Língua Portuguesa",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "interpretação de textos",
+      "história em quadrinhos",
+      "inclusão"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Gêneros discursivos na escola: propostas de atividades interdisciplinares/integradas nos anos finais do ensino fundamental II - É tudo junto e misturado",
+    "descricao": "Livro digital com propostas de atividades integradas de produção textual e gêneros textuais.",
+    "autor": "Shirlei Cristiane Araújo de Freitas e Edna dos Reis",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/705003",
+    "disciplina": "Língua Portuguesa",
+    "nivel": "Anos finais do ensino fundamental",
+    "palavrasChave": [
+      "produção textual",
+      "gêneros textuais",
+      "interdisciplinaridade"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Leitura e Produção de Textos Orais e Escritos na Alfabetização",
+    "descricao": "E-book sobre leitura e produção de textos na alfabetização e no letramento.",
+    "autor": "Ana Cristina Santos Farias e Fátima Aparecida de Souza",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/553648",
+    "disciplina": "Língua Portuguesa",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "alfabetização",
+      "letramento",
+      "leitura",
+      "escrita"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Manual ilustrado: atividades de compreensão de leitura para escolares com deficiência intelectual",
+    "descricao": "Manual ilustrado de atividades de compreensão de leitura para escolares com deficiência intelectual.",
+    "autor": "Bruna Beatriz Cavalline Silva, Roberta Negrão de Araújo e Marília Bazan Blanco",
+    "fonte": "eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/734319",
+    "disciplina": "Língua Portuguesa",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "compreensão de leitura",
+      "deficiência intelectual",
+      "leitura"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC0 1.0 Universal.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "A Sociedade colonial no território América Portuguesa - Documentos Históricos",
+    "descricao": "Slides de aula sobre a sociedade colonial da América portuguesa, a partir de documentos históricos.",
+    "autor": "Secretaria da Educação do Estado de São Paulo (material digital; autoria individual não indicada)",
+    "fonte": "Acervo digital da Secretaria da Educação do Estado de São Paulo",
+    "url": "https://acervocmsp.educacao.sp.gov.br/97367/523574.pdf",
+    "disciplina": "História",
+    "nivel": "7º ano do ensino fundamental",
+    "palavrasChave": [
+      "Brasil colônia",
+      "sociedade colonial",
+      "documentos históricos"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Hidrosfera - ciclo, tipos de água e sua distribuição no planeta",
+    "descricao": "Slides de aula sobre a distribuição da água no planeta e o ciclo da água.",
+    "autor": "Secretaria da Educação do Estado de São Paulo (material digital; autoria individual não indicada)",
+    "fonte": "Acervo digital da Secretaria da Educação do Estado de São Paulo",
+    "url": "https://acervocmsp.educacao.sp.gov.br/102970/582912.pdf",
+    "disciplina": "Ciências",
+    "nivel": "6º ano do ensino fundamental",
+    "palavrasChave": [
+      "ciclo da água",
+      "hidrosfera",
+      "água"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Unidades político-administrativas do Brasil",
+    "descricao": "Slides de aula sobre estados, capitais e as regiões do Brasil no mapa político.",
+    "autor": "Secretaria da Educação do Estado de São Paulo (material digital; autoria individual não indicada)",
+    "fonte": "Acervo digital da Secretaria da Educação do Estado de São Paulo",
+    "url": "https://acervocmsp.educacao.sp.gov.br/96168/513683.pdf",
+    "disciplina": "Geografia",
+    "nivel": "4º ano do ensino fundamental",
+    "palavrasChave": [
+      "regiões do Brasil",
+      "estados e capitais",
+      "mapa político"
+    ],
+    "condicoes": "Consulta gratuita na origem. Licença de redistribuição não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Fotossíntese à luz da contextualização",
+    "descricao": "Cartilha educativa para professores sobre fotossíntese, ligada à BNCC.",
+    "autor": "Chaiane Frizzo (orientadora: Maria da Graça Moraes Braga Martin)",
+    "fonte": "UDESC · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/705397",
+    "disciplina": "Ciências",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "fotossíntese",
+      "fisiologia vegetal",
+      "cartilha educativa"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Sequência didática sobre tópicos de Astronomia para o ensino fundamental",
+    "descricao": "Sequência didática de astronomia, com um encontro dedicado ao Sistema Solar.",
+    "autor": "Barbara Locatelli da Silva e Cleci Teresinha Werner da Rosa",
+    "fonte": "Universidade de Passo Fundo · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/431744",
+    "disciplina": "Ciências",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "sistema solar",
+      "astronomia",
+      "sequência didática"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC0 1.0 Universal.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "H2O - O Ciclo da Vida",
+    "descricao": "E-book sobre o ciclo da água, a hidrografia brasileira e o uso sustentável da água.",
+    "autor": "Gabriel Gerber Hornink, André Henrique e Erica Nicacio Hornink",
+    "fonte": "UNIFAL-MG · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/206074",
+    "disciplina": "Ciências",
+    "nivel": "Ensino fundamental II e médio",
+    "palavrasChave": [
+      "ciclo da água",
+      "educação ambiental",
+      "uso sustentável"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Temas Geológicos para Educação Ambiental",
+    "descricao": "Cadernos do SGBeduca que usam a água para tratar erosão, enchentes e deslizamentos, com versões para estudantes e professores.",
+    "autor": "Serviço Geológico do Brasil (SGB)",
+    "fonte": "Serviço Geológico do Brasil · SGBeduca",
+    "url": "https://www.sgb.gov.br/temas-geologicos-para-educacao-ambiental",
+    "disciplina": "Ciências",
+    "nivel": "6º e 7º anos do ensino fundamental",
+    "palavrasChave": [
+      "educação ambiental",
+      "erosão",
+      "enchentes",
+      "água"
+    ],
+    "condicoes": "Consulta gratuita na origem. Direitos reservados (© SGB): sem licença aberta.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Cadernos Pedagógicos",
+    "descricao": "Coletânea de cadernos do MEC sobre práticas pedagógicas inclusivas, tecnologia assistiva, estudantes autistas e alfabetização inclusiva.",
+    "autor": "Ministério da Educação (MEC)",
+    "fonte": "MEC · Política Nacional de Educação Especial Inclusiva",
+    "url": "https://www.gov.br/mec/pt-br/pneei/cadernos-pedagogicos",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "educação inclusiva",
+      "práticas pedagógicas inclusivas",
+      "tecnologia assistiva",
+      "autismo"
+    ],
+    "condicoes": "Consulta gratuita na origem. O site informa a licença Creative Commons Atribuição-SemDerivações 3.0 Não Adaptada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Livro Desenho Universal para a Aprendizagem (DUA)",
+    "descricao": "Livro sobre o Desenho Universal para a Aprendizagem, com links para download em PDF e EPUB.",
+    "autor": "Anne Meyer e David H. Rose (Instituto Rodrigo Mendes · Diversa)",
+    "fonte": "Diversa · Instituto Rodrigo Mendes",
+    "url": "https://diversa.org.br/noticias/livro-desenho-universal-para-aprendizagem/",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "desenho universal para a aprendizagem",
+      "planejamento pedagógico",
+      "educação inclusiva"
+    ],
+    "condicoes": "Consulta gratuita na origem. Direitos reservados ao Instituto Rodrigo Mendes: sem licença aberta.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "5 práticas para tornar a avaliação mais inclusiva",
+    "descricao": "Matéria com cinco práticas de avaliação inclusiva e exemplos de professores.",
+    "autor": "Luan Brito (Diversa · Instituto Rodrigo Mendes)",
+    "fonte": "Diversa · Instituto Rodrigo Mendes",
+    "url": "https://diversa.org.br/noticias/praticas-avaliacao-inclusiva/",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "avaliação inclusiva",
+      "avaliação formativa",
+      "prática docente"
+    ],
+    "condicoes": "Consulta gratuita na origem. Direitos reservados ao Instituto Rodrigo Mendes: sem licença aberta.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Acessibilidade escolar: o que é e quais são suas 7 dimensões",
+    "descricao": "Matéria que explica as sete dimensões da acessibilidade escolar.",
+    "autor": "Adriana Nogueira (Diversa · Instituto Rodrigo Mendes)",
+    "fonte": "Diversa · Instituto Rodrigo Mendes",
+    "url": "https://diversa.org.br/noticias/acessibilidade-escolar-o-que-e-e-quais-sao-suas-7-dimensoes/",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "acessibilidade escolar",
+      "escola inclusiva",
+      "barreiras"
+    ],
+    "condicoes": "Consulta gratuita na origem. Direitos reservados ao Instituto Rodrigo Mendes: sem licença aberta.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Transtorno do Déficit de Atenção e Hiperatividade (TDAH) em foco: conhecimentos e estratégias para docentes inclusivos",
+    "descricao": "Livro digital para professores sobre TDAH e inclusão escolar.",
+    "autor": "Maria Helena Mendes de Abreu e Franciela Félix de Carvalho Monte",
+    "fonte": "Universidade de Pernambuco · PROFEI · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/973116",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "TDAH",
+      "inclusão escolar",
+      "estratégias inclusivas",
+      "professores"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Manual de atividades para a alfabetização de alunos com Transtorno do Déficit de Atenção com Hiperatividade",
+    "descricao": "Manual de atividades de alfabetização e letramento para professores que trabalham com alunos com TDAH.",
+    "autor": "Vanessa Severino Bardini e João Coelho Neto",
+    "fonte": "UENP · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/972164",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "TDAH",
+      "alfabetização",
+      "letramento",
+      "manual de atividades"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Manual de atividades para alunos com dificuldades e transtorno de leitura",
+    "descricao": "Produto educacional com atividades para alunos com dificuldades de leitura e dislexia, na alfabetização.",
+    "autor": "Lorena Carnelossi Araujo e Marília Bazan Blanco",
+    "fonte": "UENP · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/701120",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Ensino fundamental",
+    "palavrasChave": [
+      "dislexia",
+      "dificuldades de leitura",
+      "alfabetização"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro não identificada.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
+  },
+  {
+    "titulo": "Ajustes curriculares na prática da Educação Inclusiva com o trabalho colaborativo: um estudo de caso em uma Escola Municipal de Barueri/SP",
+    "descricao": "Produto educacional de mestrado profissional sobre ajustes curriculares e trabalho colaborativo com o atendimento educacional especializado.",
+    "autor": "Aline Montoia Santos Duarte, Marcio Hollosi, Leandro Key Higuchi Yanaze e Daniel Novaes Gomes Pereira",
+    "fonte": "UNIFESP · PROFEI · eduCAPES",
+    "url": "https://educapes.capes.gov.br/handle/capes/972749",
+    "disciplina": "Educação inclusiva",
+    "nivel": "Nível não indicado na fonte",
+    "palavrasChave": [
+      "adaptação curricular",
+      "ajustes curriculares",
+      "educação inclusiva",
+      "atendimento educacional especializado"
+    ],
+    "condicoes": "Consulta gratuita no eduCAPES (o download pede aceite de termos de uso, sem login). Licença do registro: CC BY-NC-SA 3.0 Brasil.",
+    "verificadoEm": "2026-12-09",
+    "estado": "disponivel"
   }
 ]
