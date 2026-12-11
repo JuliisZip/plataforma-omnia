@@ -33,10 +33,13 @@ import { IconeInterface } from "./IconeInterface";
 import { useAtualizacaoNotificacoes } from "../../hooks/useAtualizacaoNotificacoes";
 import { LogoOmnia } from "./LogoOmnia";
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
+import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from "../../config/assistenteUi";
 
 interface ItemNavegacao {
   rotulo: string;
   rota: string;
+  // Casa só a rota exata (sem subrotas): usado em "Biblioteca" quando existe o item "Assistente de pesquisa" logo depois dela.
+  exato?: boolean;
 }
 
 /*
@@ -176,7 +179,14 @@ function Cabecalho() {
   const itensNavegacao =
     useMemo(
       () =>
-        getItensNavegacao(perfilAtual).concat(['professor','aluno'].includes(perfilAtual)?[{rotulo:'Biblioteca',rota:'/biblioteca'}]:[]),
+        // Professor com o assistente ligado no cliente (VITE_ASSISTENTE_UI=true): "Assistente de pesquisa" depois de "Biblioteca". Desligado, o menu é o de sempre.
+        getItensNavegacao(perfilAtual).concat(
+          perfilAtual === 'professor' && assistenteUiHabilitada()
+            ? [{ rotulo: 'Biblioteca', rota: '/biblioteca', exato: true }, { rotulo: 'Assistente de pesquisa', rota: ROTA_DO_ASSISTENTE }]
+            : ['professor', 'aluno'].includes(perfilAtual)
+              ? [{ rotulo: 'Biblioteca', rota: '/biblioteca' }]
+              : [],
+        ),
       [
         perfilAtual,
       ],
@@ -218,6 +228,7 @@ function Cabecalho() {
                 to={
                   item.rota
                 }
+                end={item.exato}
                 className={({
                   isActive,
                 }) =>
@@ -243,7 +254,7 @@ function Cabecalho() {
             aria-label="Abrir configurações de acessibilidade"
             title="Acessibilidade"
           >
-            <IconeInterface tipo="acessibilidade" />
+            <span className="text-xl" aria-hidden="true">⚙</span>
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
@@ -310,6 +321,7 @@ function Cabecalho() {
                 to={
                   item.rota
                 }
+                end={item.exato}
                 className={({
                   isActive,
                 }) =>
