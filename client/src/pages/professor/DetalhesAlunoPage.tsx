@@ -38,6 +38,8 @@ import type {
   AlunoComTurma,
 } from "../../services/turmaService";
 
+import { ResumoAtividadesAluno } from "../../components/professor/ResumoAtividadesAluno";
+
 export function DetalhesAlunoPage() {
   useTituloPagina(
     "Detalhes do Aluno",
@@ -429,59 +431,7 @@ export function DetalhesAlunoPage() {
             </div>
           </section>
 
-          <section
-            className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
-            aria-labelledby="titulo-atividades-aluno"
-          >
-            <h2
-              id="titulo-atividades-aluno"
-              className="text-xl font-bold text-gray-900"
-            >
-              Atividades
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-gray-600">
-              As atividades aplicadas a este aluno serão apresentadas aqui.
-            </p>
-
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p className="text-sm font-semibold text-gray-600">
-                  Recebidas
-                </p>
-
-                <p className="mt-2 text-2xl font-bold text-gray-900">
-                  —
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p className="text-sm font-semibold text-gray-600">
-                  Em andamento
-                </p>
-
-                <p className="mt-2 text-2xl font-bold text-gray-900">
-                  —
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p className="text-sm font-semibold text-gray-600">
-                  Concluídas
-                </p>
-
-                <p className="mt-2 text-2xl font-bold text-gray-900">
-                  —
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 rounded-lg border border-dashed border-gray-300 p-5">
-              <p className="text-sm text-gray-600">
-                O histórico será preenchido a partir das aplicações registradas pelo professor.
-              </p>
-            </div>
-          </section>
+          <ResumoAtividadesAluno turmaId={turma.id} alunoId={aluno.id} />
         </div>
       </section>
     </main>

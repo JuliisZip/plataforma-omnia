@@ -12,19 +12,15 @@
  */
 
 import {
-  useCallback,
-  useEffect,
   useMemo,
   useState,
 } from "react";
 
 import {
   NavLink,
-  useLocation,
 } from "react-router-dom";
 
 import {
-  EVENTO_NOTIFICACOES_ATUALIZADAS,
   getQuantidadeNotificacoesNaoLidas,
 } from "../../services/notificacaoService";
 
@@ -33,6 +29,8 @@ import {
   ConfiguracoesAcessibilidadeModal,
 } from "./ConfiguracoesAcessibilidadeModal";
 
+import { IconeInterface } from "./IconeInterface";
+import { useAtualizacaoNotificacoes } from "../../hooks/useAtualizacaoNotificacoes";
 import { LogoOmnia } from "./LogoOmnia";
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
 
@@ -146,22 +144,21 @@ function getItensNavegacao(
 }
 
 export function HeaderSistema() {
-  const location =
-    useLocation();
+  const { usuario, escola } = useAuth();
+  if (!usuario) return null;
+  return <Cabecalho key={`${usuario.id}:${escola ?? ''}`} />;
+}
 
-  const [
-    quantidadeNaoLidas,
-    setQuantidadeNaoLidas,
-  ] =
-    useState(0);
-
+function Cabecalho() {
   const [
     configuracoesAbertas,
     setConfiguracoesAbertas,
   ] = useState(false);
 
   // Identidade e navegação vêm exclusivamente da sessão autenticada.
-  const { usuario, sair } = useAuth();
+  const { usuario, sair, escola } = useAuth();
+  const { dados: quantidade, erro: erroNotificacoes } = useAtualizacaoNotificacoes(getQuantidadeNotificacoesNaoLidas, Boolean(escola));
+  const quantidadeNaoLidas = quantidade ?? 0;
   const perfilAtual = usuario!.perfil;
   const [saindo, setSaindo] = useState(false);
   const [erroSaida, setErroSaida] = useState('');
@@ -189,86 +186,6 @@ export function HeaderSistema() {
    * Define para onde o logo deve direcionar.
    */
   const rotaPainel = painelPorPerfil[perfilAtual];
-
-  /*
-   * Busca a quantidade de notificações não lidas do perfil atual.
-   */
-  const carregarQuantidadeNaoLidas =
-    useCallback(
-      async () => {
-        try {
-          const quantidade =
-            await getQuantidadeNotificacoesNaoLidas();
-
-          setQuantidadeNaoLidas(
-            quantidade,
-          );
-        } catch {
-          setQuantidadeNaoLidas(
-            0,
-          );
-        }
-      },
-      [],
-    );
-
-  useEffect(() => {
-    void carregarQuantidadeNaoLidas();
-  }, [
-    carregarQuantidadeNaoLidas,
-    location.pathname,
-    location.search,
-  ]);
-
-  useEffect(() => {
-    /*
-     * Atualiza o contador quando alguma
-     * notificação muda de estado.
-     */
-    function handleAtualizacaoNotificacoes() {
-      void carregarQuantidadeNaoLidas();
-    }
-
-    window.addEventListener(
-      EVENTO_NOTIFICACOES_ATUALIZADAS,
-      handleAtualizacaoNotificacoes,
-    );
-
-    /*
-     * Também acompanha alterações no localStorage
-     * realizadas por outra aba do navegador.
-     */
-    function handleStorage(
-      event:
-        StorageEvent,
-    ) {
-      if (
-        event.key ===
-        "omnia:notificacoes"
-      ) {
-        void carregarQuantidadeNaoLidas();
-      }
-    }
-
-    window.addEventListener(
-      "storage",
-      handleStorage,
-    );
-
-    return () => {
-      window.removeEventListener(
-        EVENTO_NOTIFICACOES_ATUALIZADAS,
-        handleAtualizacaoNotificacoes,
-      );
-
-      window.removeEventListener(
-        "storage",
-        handleStorage,
-      );
-    };
-  }, [
-    carregarQuantidadeNaoLidas,
-  ]);
 
   const iniciais = usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase();
   return (
@@ -324,28 +241,24 @@ export function HeaderSistema() {
             onClick={() => setConfiguracoesAbertas(true)}
             className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
             aria-label="Abrir configurações de acessibilidade"
-            title="Configurações"
+            title="Acessibilidade"
           >
-            <span className="text-xl" aria-hidden="true">⚙</span>
+            <IconeInterface tipo="acessibilidade" />
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
-          {<NavLink
+          {escola && <NavLink
             to="/notificacoes"
             className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            title={erroNotificacoes ? "Não foi possível atualizar as notificações" : "Notificações"}
             aria-label={
-              quantidadeNaoLidas >
+              erroNotificacoes && quantidade === null ? "Notificações: contador indisponível" : quantidadeNaoLidas >
               0
-                ? `Notificações: ${quantidadeNaoLidas} não lida${quantidadeNaoLidas !== 1 ? "s" : ""}`
+                ? `Notificações: ${quantidadeNaoLidas} não lida${quantidadeNaoLidas !== 1 ? "s" : ""}${erroNotificacoes ? " (última consulta)" : ""}`
                 : "Notificações"
             }
           >
-            <span
-              className="text-xl"
-              aria-hidden="true"
-            >
-              🔔
-            </span>
+            <IconeInterface tipo="notificacoes" />
 
             {quantidadeNaoLidas >
               0 && (

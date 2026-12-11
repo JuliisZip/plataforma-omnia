@@ -1,11 +1,11 @@
 import api from './api';
 import type { Notificacao } from '../types/notificacao.types';
 export const EVENTO_NOTIFICACOES_ATUALIZADAS = 'omnia:notificacoes-atualizadas';
-export async function getNotificacoes() {
-  return (await api.get<{ data: Notificacao[] }>('/notificacoes')).data.data;
+export async function getNotificacoes(signal?: AbortSignal) {
+  return (await api.get<{ data: Notificacao[] }>('/notificacoes', { signal })).data.data;
 }
-export async function getQuantidadeNotificacoesNaoLidas() {
-  return (await api.get<{ data: { quantidade: number } }>('/notificacoes/nao-lidas/quantidade')).data.data
+export async function getQuantidadeNotificacoesNaoLidas(signal?: AbortSignal) {
+  return (await api.get<{ data: { quantidade: number } }>('/notificacoes/nao-lidas/quantidade', { signal })).data.data
     .quantidade;
 }
 export async function marcarNotificacaoComoLida(id: string) {

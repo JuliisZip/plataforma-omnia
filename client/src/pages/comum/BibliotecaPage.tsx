@@ -1,3 +1,4 @@
+import { useTituloPagina } from '../../hooks/useTituloPagina';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
@@ -145,6 +146,7 @@ export function PublicarMaterial({ atividade }: { atividade: AtividadeDetalhada 
 }
 
 export function BibliotecaPage() {
+  useTituloPagina('Biblioteca global');
   const { usuario, escola, escolas, escolher } = useAuth(),
     navigate = useNavigate();
   const [busca, setBusca] = useState(''),

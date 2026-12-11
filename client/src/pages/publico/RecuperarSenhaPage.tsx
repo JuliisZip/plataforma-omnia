@@ -1,3 +1,4 @@
+import { TrilhaNavegacao } from '../../components/shared/TrilhaNavegacao';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import axios from 'axios';
@@ -73,6 +74,7 @@ export function RecuperarSenhaPage() {
     <main className="min-h-screen bg-gray-50 px-4 pb-10 pt-4 text-gray-900 sm:px-6 sm:pt-6">
       <div className="mx-auto w-full max-w-xl">
         <CabecalhoAcesso />
+        <div className="mb-4"><TrilhaNavegacao itens={[{ rotulo: 'Início', rota: '/' }, { rotulo: 'Entrar', rota: '/login' }, { rotulo: 'Recuperar senha' }]} /></div>
         <section aria-labelledby="titulo-recuperacao" className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b border-gray-200 bg-indigo-50 px-6 py-7 sm:px-9">
             <IconeSeguranca />
@@ -175,6 +177,7 @@ export function RedefinirSenhaPage() {
       <style>{`#nova-senha::-ms-reveal, #confirmar-nova-senha::-ms-reveal { display: none; }`}</style>
       <div className="mx-auto w-full max-w-xl">
         <CabecalhoAcesso />
+        <div className="mb-4"><TrilhaNavegacao itens={[{ rotulo: 'Início', rota: '/' }, { rotulo: 'Entrar', rota: '/login' }, { rotulo: 'Redefinir senha' }]} /></div>
         <section aria-labelledby="titulo-redefinicao" className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b border-gray-200 bg-indigo-50 px-6 py-7 sm:px-9">
             <IconeSeguranca />

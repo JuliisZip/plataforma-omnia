@@ -1,3 +1,4 @@
+import { useTituloPagina } from '../../hooks/useTituloPagina';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -10,6 +11,7 @@ import { MateriaisDaVersao } from '../../components/anexos/MateriaisDaVersao';
 import { leituraDaVersao } from '../../services/anexosService';
 
 export function EditarAtividadePage() {
+  useTituloPagina('Editar atividade');
   const { id } = useParams(); const navigate = useNavigate();
   const [atividade, setAtividade] = useState<AtividadeDetalhada | null>(null);
   const [erro, setErro] = useState(''); const [salvando, setSalvando] = useState(false);

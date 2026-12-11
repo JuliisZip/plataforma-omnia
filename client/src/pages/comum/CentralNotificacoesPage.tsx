@@ -12,8 +12,6 @@
  */
 
 import {
-  useCallback,
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -37,6 +35,8 @@ import type {
   PerfilDestinoNotificacao,
 } from "../../types/notificacao.types";
 
+import { useAtualizacaoNotificacoes } from "../../hooks/useAtualizacaoNotificacoes";
+import { IconeInterface } from "../../components/shared/IconeInterface";
 import { useAuth } from "../../contexts/AuthContext";
 
 type FiltroNotificacao =
@@ -203,6 +203,12 @@ function formatarDataHora(
 }
 
 export function CentralNotificacoesPage() {
+  const { usuario, escola } = useAuth();
+  if (!usuario || !escola) return null;
+  return <Central key={`${usuario.id}:${escola}`} />;
+}
+
+function Central() {
   useTituloPagina(
     "Notificações",
   );
@@ -213,71 +219,9 @@ export function CentralNotificacoesPage() {
   const { usuario } = useAuth();
   const perfilAtual = usuario!.perfil as PerfilDestinoNotificacao;
 
-  const [
-    notificacoes,
-    setNotificacoes,
-  ] =
-    useState<
-      Notificacao[]
-    >([]);
-
-  const [
-    filtro,
-    setFiltro,
-  ] =
-    useState<FiltroNotificacao>(
-      "todas",
-    );
-
-  const [
-    isLoading,
-    setIsLoading,
-  ] =
-    useState(true);
-
-  const [
-    hasError,
-    setHasError,
-  ] =
-    useState(false);
-
-  /* Carrega somente as notificações pertencentes ao perfil atual. */
-  const carregarNotificacoes =
-    useCallback(
-      async () => {
-        try {
-          setIsLoading(
-            true,
-          );
-
-          setHasError(
-            false,
-          );
-
-          const resultado =
-            await getNotificacoes();
-
-          setNotificacoes(
-            resultado,
-          );
-        } catch {
-          setHasError(
-            true,
-          );
-        } finally {
-          setIsLoading(
-            false,
-          );
-        }
-      },
-      [],
-    );
-
-  useEffect(() => {
-    void carregarNotificacoes();
-  }, [
-    carregarNotificacoes,
-  ]);
+  const { dados, setDados, erro: hasError, setErro: setHasError, carregando: isLoading, atualizar: carregarNotificacoes } = useAtualizacaoNotificacoes(getNotificacoes);
+  const notificacoes = useMemo(() => dados ?? [], [dados]);
+  const [filtro, setFiltro] = useState<FiltroNotificacao>("todas");
 
   const quantidadeNaoLidas =
     useMemo(
@@ -329,9 +273,9 @@ export function CentralNotificacoesPage() {
             notificacao.id,
           );
 
-        setNotificacoes(
+        setDados(
           (atuais) =>
-            atuais.map(
+            (atuais ?? []).map(
               (item) =>
                 item.id ===
                 atualizada.id
@@ -375,9 +319,9 @@ export function CentralNotificacoesPage() {
           notificacao.id,
         );
 
-      setNotificacoes(
+      setDados(
         (atuais) =>
-          atuais.map(
+          (atuais ?? []).map(
             (item) =>
               item.id ===
               atualizada.id
@@ -397,17 +341,7 @@ export function CentralNotificacoesPage() {
     try {
       await marcarTodasNotificacoesComoLidas();
 
-      setNotificacoes(
-        (atuais) =>
-          atuais.map(
-            (notificacao) => ({
-              ...notificacao,
-
-              lida:
-                true,
-            }),
-          ),
-      );
+      // O evento emitido pelo serviço recarrega a lista real; não marca novas chegadas por engano.
     } catch {
       setHasError(
         true,
@@ -415,7 +349,7 @@ export function CentralNotificacoesPage() {
     }
   }
 
-  if (isLoading) {
+  if (dados === null && !hasError) {
     return (
       <main className="px-4 py-8 sm:px-8">
         <div
@@ -428,7 +362,7 @@ export function CentralNotificacoesPage() {
     );
   }
 
-  if (hasError) {
+  if (hasError && dados === null) {
     return (
       <main className="px-4 py-8 sm:px-8">
         <section
@@ -460,7 +394,7 @@ export function CentralNotificacoesPage() {
 
   return (
     <main className="px-4 py-8 sm:px-8">
-      <section className="mx-auto max-w-5xl">
+      <section className="omnia-container-amplo mx-auto max-w-5xl">
         <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">
@@ -476,6 +410,8 @@ export function CentralNotificacoesPage() {
             </p>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void carregarNotificacoes()} disabled={isLoading} className="min-h-11 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60">{isLoading ? 'Atualizando…' : 'Atualizar'}</button>
           {quantidadeNaoLidas >
             0 && (
             /* Botão marca todas as notificações do perfil como lidas. */
@@ -489,10 +425,12 @@ export function CentralNotificacoesPage() {
               Marcar todas como lidas
             </button>
           )}
+          </div>
         </header>
+        {hasError && <p role="alert" className="mt-4 rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-700">Não foi possível concluir a última operação de notificações. Exibindo o último resultado disponível; tente novamente.</p>}
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {/* Botão mostra todas as notificações. */}
             <button
               type="button"
@@ -553,11 +491,7 @@ export function CentralNotificacoesPage() {
             {
               notificacoes.length
             }{" "}
-            notificação
-            {notificacoes.length !==
-              1
-              ? "ões"
-              : ""}
+            {notificacoes.length === 1 ? "notificação" : "notificações"}
           </p>
         </div>
 
@@ -565,10 +499,10 @@ export function CentralNotificacoesPage() {
         0 ? (
           <div className="mt-6 rounded-xl border border-gray-200 bg-white p-10 text-center">
             <div
-              className="text-4xl"
+              className="flex justify-center"
               aria-hidden="true"
             >
-              🔔
+              <IconeInterface tipo="notificacoes" />
             </div>
 
             <h2 className="mt-4 font-bold text-gray-900">

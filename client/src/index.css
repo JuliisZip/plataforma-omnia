@@ -619,3 +619,30 @@ html[data-omnia-theme="alto_contraste"] dialog::backdrop { background: rgb(0 0 0
 @media (max-height: 650px) {
   .omnia-header-publico { position: relative; }
 }
+
+/* Trilha de navegação: links reais, página atual sem link e reflow sem corte. */
+.omnia-trilha { min-width: 0; font-size: .875rem; line-height: 1.5; color: #475569; }
+.omnia-trilha-lista { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; margin: 0; padding: .375rem 0; list-style: none; }
+.omnia-trilha-lista > li { display: flex; align-items: center; min-width: 0; max-width: 100%; gap: .375rem; overflow-wrap: anywhere; }
+.omnia-trilha-separador { flex: none; color: #64748b; }
+.omnia-trilha-link, .omnia-trilha-atual { min-width: 0; padding: .375rem .125rem; }
+.omnia-trilha-link { display: inline-flex; align-items: center; min-height: 2rem; color: #4338ca; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; border-radius: .25rem; }
+.omnia-trilha-link:hover { color: #312e81; }
+.omnia-trilha-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.omnia-trilha-atual { color: #1e293b; font-weight: 600; }
+html[data-omnia-theme="escuro"] .omnia-trilha { color: #cbd5e1; }
+html[data-omnia-theme="escuro"] .omnia-trilha-separador { color: #94a3b8; }
+html[data-omnia-theme="escuro"] .omnia-trilha-link { color: #c7d2fe; }
+html[data-omnia-theme="escuro"] .omnia-trilha-link:hover { color: #e0e7ff; }
+html[data-omnia-theme="escuro"] .omnia-trilha-atual { color: #f1f5f9; }
+html[data-omnia-theme="daltonico"] .omnia-trilha-link { color: #004b9b; }
+html[data-omnia-theme="alto_contraste"] :is(.omnia-trilha, .omnia-trilha-separador, .omnia-trilha-atual) { color: #fff; }
+html[data-omnia-theme="alto_contraste"] .omnia-trilha-link { color: #ff0; }
+.omnia-pular-conteudo { position: absolute; top: .5rem; left: .5rem; z-index: 100; transform: translateY(-200%); padding: .75rem 1rem; border-radius: .5rem; background: #4338ca; color: #fff; font-weight: 600; }
+.omnia-pular-conteudo:focus { transform: none; outline: 2px solid currentColor; outline-offset: 2px; }
+html[data-omnia-theme="alto_contraste"] .omnia-pular-conteudo { background: #000; color: #ff0; border: 2px solid #ff0; }
+.omnia-conteudo-interno:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+.omnia-conteudo-interno { scroll-margin-top: 10rem; }
+@media (max-width: 639px), (max-height: 650px) {
+  .omnia-conteudo-interno { scroll-margin-top: .5rem; }
+}

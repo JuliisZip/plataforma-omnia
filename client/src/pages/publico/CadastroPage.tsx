@@ -1,3 +1,4 @@
+import { TrilhaNavegacao } from '../../components/shared/TrilhaNavegacao';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import axios from 'axios';
@@ -130,6 +131,7 @@ export function CadastroPage() {
             Voltar ao login
           </Link>
         </nav>
+        <div className="mb-4"><TrilhaNavegacao itens={[{ rotulo: 'Início', rota: '/' }, { rotulo: 'Cadastro' }]} /></div>
 
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby="titulo-cadastro">
           <div className="border-b border-gray-200 bg-indigo-50 px-6 py-7 sm:px-10 sm:py-8">

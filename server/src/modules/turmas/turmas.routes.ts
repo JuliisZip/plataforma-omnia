@@ -113,6 +113,19 @@ turmasRouter.delete(
     res.status(204).end();
   }),
 );
+turmasRouter.get(
+  '/:id/alunos/:alunoId/atividades',
+  escolar(async (req, res) => {
+    res.json({
+      success: true,
+      data: await service.atividadesDoAluno(
+        res.locals.auth.usuario.id,
+        id.parse(req.params.id),
+        id.parse(req.params.alunoId),
+      ),
+    });
+  }),
+);
 turmasRouter.patch(
   '/:id/alunos/:alunoId/acompanhamento',
   escolar(async (req, res) => {

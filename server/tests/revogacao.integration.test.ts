@@ -115,6 +115,33 @@ async function historico(aplicacaoId: string) {
 }
 
 describe('Revogação da distribuição individual', () => {
+  it('mostra ao professor o progresso real por aluno e turma, respeitando revogação e perfil', async () => {
+    const url = (id: string) => `/api/turmas/${turmaId}/alunos/${id}/atividades`;
+    const consultar = (id = aluno) => como(professor, request(app).get(url(id)));
+    expect((await consultar().expect(200)).body.data).toEqual({
+      recebidas: 0, emAndamento: 0, concluidas: 0, atividades: [],
+    });
+    const primeira = (await distribuir([aluno, colega]).expect(201)).body.data.id;
+    const segunda = (await distribuir([aluno]).expect(201)).body.data.id;
+    await distribuir([colega]).expect(201);
+    await como(aluno, request(app).post(rota(primeira) + '/iniciar')).expect(200);
+    const emAndamento = (await consultar().expect(200)).body.data;
+    expect(emAndamento).toMatchObject({ recebidas: 2, emAndamento: 1, concluidas: 0 });
+    expect(emAndamento.atividades).toEqual(expect.arrayContaining([
+      expect.objectContaining({ aplicacaoId: primeira, status: 'em_andamento', titulo: 'Comparação' }),
+      expect.objectContaining({ aplicacaoId: segunda, status: 'pendente' }),
+    ]));
+    await como(aluno, request(app).patch(rota(primeira) + '/concluir')).send({ texto: 'Concluída' }).expect(200);
+    expect((await consultar().expect(200)).body.data).toMatchObject({ recebidas: 2, emAndamento: 0, concluidas: 1 });
+    expect((await consultar(colega).expect(200)).body.data).toMatchObject({ recebidas: 2, emAndamento: 0, concluidas: 0 });
+    await como(aluno, request(app).get(url(aluno))).expect(403);
+    await consultar(randomUUID()).expect(404);
+    await remover().expect(204);
+    await consultar().expect(404);
+    await como(professor, request(app).post('/api/turmas/' + turmaId + '/alunos')).send({ alunoId: aluno }).expect(200);
+    expect((await consultar().expect(200)).body.data).toMatchObject({ recebidas: 0, emAndamento: 0, concluidas: 0 });
+  });
+
   it('encerra operações com sessão aberta e preserva o trabalho e o acesso do colega', async () => {
     const dist = await distribuir().expect(201);
     const base = rota(dist.body.data.id);

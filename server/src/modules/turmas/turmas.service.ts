@@ -97,6 +97,67 @@ export async function criar(professorId: string, data: DadosTurma) {
   });
   return obter(professorId, turma.id);
 }
+// Consulta somente leitura: o professor vê apenas as próprias aplicações na turma,
+// para o aluno com matrícula e vínculo vigentes na instituição selecionada.
+export async function atividadesDoAluno(professorId: string, turmaId: string, alunoId: string) {
+  await propria(professorId, turmaId);
+  const { tx, escola, vinculo } = contexto();
+  const agora = new Date();
+  const matricula = {
+    instituicao_id: escola,
+    turma_id: turmaId,
+    aluno_id: alunoId,
+    ...vigente(agora),
+    vinculos_institucionais: { ...confirmado(), papel: 'aluno' as const },
+  };
+  if (!(await tx.periodos_matricula.count({ where: matricula }))) throw notFound();
+  const rows = await tx.aplicacaoAluno.findMany({
+    where: {
+      instituicao_id: escola,
+      turma_id: turmaId,
+      alunoId,
+      revogadoEm: null,
+      periodos_matricula: matricula,
+      aplicacao: {
+        instituicao_id: escola,
+        turmaId,
+        professorId,
+        responsabilidades_docentes: { vinculo_docente_id: vinculo, ...vigente(agora) },
+        turma: { matriculas: { some: { alunoId, ativa: true } } },
+      },
+    },
+    select: {
+      aplicacaoId: true,
+      aplicacao: {
+        select: {
+          aplicadaEm: true,
+          dataInicio: true,
+          dataEncerramento: true,
+          versao: { select: { titulo: true, disciplina: true } },
+        },
+      },
+      progresso_atividades: { select: { status: true, concluidaEm: true } },
+    },
+    orderBy: [{ aplicacao: { aplicadaEm: 'desc' } }, { aplicacaoId: 'asc' }],
+  });
+  const atividades = rows.map(({ aplicacaoId, aplicacao, progresso_atividades: progresso }) => ({
+    aplicacaoId,
+    titulo: aplicacao.versao.titulo,
+    disciplina: aplicacao.versao.disciplina,
+    aplicadaEm: aplicacao.aplicadaEm.toISOString(),
+    dataInicio: aplicacao.dataInicio.toISOString(),
+    dataEncerramento: aplicacao.dataEncerramento.toISOString(),
+    status: progresso?.status ?? 'pendente',
+    concluidaEm: progresso?.concluidaEm?.toISOString() ?? null,
+  }));
+  return {
+    recebidas: atividades.length,
+    emAndamento: atividades.filter((a) => a.status === 'em_andamento').length,
+    concluidas: atividades.filter((a) => a.status === 'concluida').length,
+    atividades,
+  };
+}
+
 export async function editar(professorId: string, id: string, data: Partial<DadosTurma>) {
   const result = await contexto().tx.turma.updateMany({ where: { id, ...escopo(professorId) }, data });
   if (!result.count) throw notFound();

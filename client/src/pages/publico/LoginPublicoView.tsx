@@ -1,3 +1,4 @@
+import { TrilhaNavegacao } from '../../components/shared/TrilhaNavegacao';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { LogoOmnia } from '../../components/shared/LogoOmnia';
@@ -95,6 +96,7 @@ export function LoginPublicoView({
 
         <section aria-labelledby="titulo-login" className="flex flex-col justify-center p-7 sm:p-10 lg:p-12">
           {mensagemPreview && <p role="status" className="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">{mensagemPreview}</p>}
+          {linkPaginaInicial && <div className="mb-4"><TrilhaNavegacao itens={[{ rotulo: 'Início', rota: linkPaginaInicial }, { rotulo: 'Entrar' }]} /></div>}
           <p className="text-sm font-semibold text-indigo-700">Bem-vindo à Omnia</p>
           <h2 id="titulo-login" className="mt-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Entre na sua conta</h2>
           <p className="mt-2 text-sm leading-relaxed text-gray-600">Informe suas credenciais para acessar a plataforma.</p>
