@@ -39,6 +39,9 @@ function textoErro(error: unknown) {
     if (error.response?.status === 404 || error.response?.status === 501) {
       return 'Não foi possível solicitar a recuperação neste momento. Tente novamente mais tarde.';
     }
+    if (error.response?.status === 503) {
+      return 'O serviço de e-mail está indisponível no momento. Tente novamente mais tarde.';
+    }
     if (error.response?.status === 429) {
       return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
     }

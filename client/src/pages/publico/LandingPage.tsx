@@ -197,7 +197,6 @@ export function LandingPage() {
           <a
             href="#inicio"
             onClick={() => setSecaoAtiva('#inicio')}
-            aria-label="Omnia — voltar ao início"
             className={`flex shrink-0 items-center gap-3 rounded-lg ${CLASSES_FOCO}`}
           >
             <LogoOmnia compacta className="h-10 w-10 object-contain" />

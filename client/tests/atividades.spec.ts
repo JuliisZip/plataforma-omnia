@@ -122,7 +122,8 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
     await seletor.selectOption({label:'Demo psicologo'});
     await ficha.getByLabel('Motivo da designação').fill('Substituição confirmada após releitura');
     await ficha.getByRole('button',{name:'Confirmar designação'}).click();
-    await expect(page.getByRole('status')).toContainText('Designação confirmada');
+    // Status da fila de designações (o painel também tem o status das solicitações de acesso, vindo da área pública).
+    await expect(page.getByRole('heading', { level: 2, name: 'Designações de curadoria' }).locator('xpath=following-sibling::p[@role="status"][1]')).toContainText('Designação confirmada');
     await expect(ficha.getByText('Revisor atual: Demo psicologo')).toBeVisible();
     let liberar!: () => void;
     const pausa = new Promise<void>(resolve => { liberar = resolve; });
