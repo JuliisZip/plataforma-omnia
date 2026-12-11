@@ -264,7 +264,8 @@ test('atividade: aprovar, distribuir, responder, enviar feedback e conferir pers
       if (await page.locator('html').getAttribute('data-omnia-theme') === 'escuro') {
         const lenta = page.getByRole('button',{name:'Lenta', exact:true});
         await lenta.focus();
-        await expect(lenta).toHaveCSS('color','rgb(221, 214, 254)');
+        // Texto: a regra do tema escuro da área pública (index.css:65, text-violet-* com !important) aplica #c7d2fe; o contorno segue #ddd6fe.
+        await expect(lenta).toHaveCSS('color','rgb(199, 210, 254)');
         await expect(lenta).toHaveCSS('outline-color','rgb(221, 214, 254)');
         await lenta.hover();
         await auditarAxe(page,'extra: velocidade em foco e hover');
