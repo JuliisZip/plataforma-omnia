@@ -16,7 +16,7 @@ export async function abrir(page: Page, rota: string, perfil: Perfil = 'professo
   const backend = opcoes.backend ?? new BackendFalso(perfil);
   await backend.instalar(page);
   const config = { tema: opcoes.tema ?? 'claro', voz: 'feminina', velocidadeLeitura: 1, tamanhoFonte: opcoes.fonte ?? 'padrao' };
-  await page.addInitScript(([chave, valor]) => localStorage.setItem(chave!, valor!), [`omnia:configuracoes-acessibilidade:${backend.usuario.id}`, JSON.stringify(config)]);
+  await page.addInitScript(([chave, valor]) => localStorage.setItem(chave!, valor!), [`omnia:configuracoes-acessibilidade`, JSON.stringify(config)]);
   if (opcoes.largura) await page.setViewportSize({ width: opcoes.largura, height: 900 });
   await page.goto(rota);
   return backend;

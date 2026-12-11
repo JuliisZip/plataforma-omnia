@@ -578,3 +578,44 @@ html[data-omnia-theme="alto_contraste"] .omnia-botao-pesquisar[aria-disabled="tr
   box-shadow: none;
 }
 html[data-omnia-theme="alto_contraste"] dialog::backdrop { background: rgb(0 0 0 / 75%); }
+
+/* Coesão entre os ambientes público e interno: medidas relativas à fonte,
+   navegação que quebra linhas e conteúdo amplo sem esticar formulários curtos. */
+.omnia-layout-interno,
+.omnia-conteudo-interno { width: 100%; min-width: 0; }
+.omnia-conteudo-interno :is(main, section, article, fieldset, .grid > *, .flex > *) { min-width: 0; }
+.omnia-conteudo-interno :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, img, video, canvas, iframe) { max-width: 100%; }
+.omnia-conteudo-interno :is(button, a, label) { overflow-wrap: anywhere; }
+.omnia-header-interno :is(a, button) { overflow-wrap: anywhere; }
+.omnia-modal-acessibilidade { max-inline-size: min(28rem, 100%); overflow-wrap: anywhere; }
+.omnia-modal-acessibilidade :is(button, fieldset, .grid > *) { min-width: 0; overflow-wrap: anywhere; }
+
+@media (min-width: 1536px) {
+  .omnia-container-amplo,
+  .omnia-conteudo-interno :is(.max-w-6xl, .max-w-7xl) {
+    width: 100%;
+    max-width: min(100rem, 94vw);
+  }
+}
+@media (max-width: 639px) {
+  .omnia-header-interno { position: relative; }
+  .omnia-header-interno > div:first-child { justify-content: space-between; }
+  .omnia-header-interno > div:first-child > div { width: 100%; justify-content: flex-start; }
+  .omnia-nav-compacta a { padding-inline: .5rem; }
+  .omnia-conteudo-interno :is(main, section).p-10 { padding: 1.25rem; }
+}
+/* Com fonte ampliada, a navegação em linha precisa de mais espaço. */
+@media (max-width: 1535px) {
+  html:is([data-omnia-font-size="grande"], [data-omnia-font-size="muito_grande"]) .omnia-nav-desktop { display: none; }
+  html:is([data-omnia-font-size="grande"], [data-omnia-font-size="muito_grande"]) .omnia-nav-compacta { display: block; }
+}
+@media (max-height: 650px) {
+  .omnia-header-interno { position: relative; }
+}
+.omnia-header-publico :is(a, button) { overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .omnia-header-publico { position: relative; }
+}
+@media (max-height: 650px) {
+  .omnia-header-publico { position: relative; }
+}

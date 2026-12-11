@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { FooterSistema } from '../../components/shared/FooterSistema';
 import { LogoOmnia } from '../../components/shared/LogoOmnia';
+import { PreferenciasLeitura } from '../../components/shared/PreferenciasLeitura';
 import { painelPorPerfil, useAuth, type Perfil } from '../../contexts/AuthContext';
 import {
   useConfiguracoesAcessibilidade,
@@ -69,7 +70,7 @@ export function OnboardingPage() {
 
       <main className="flex-1 px-4 pb-10 pt-4 sm:px-6 sm:pt-6">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-5 flex items-center justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="omnia-onboarding-logo flex max-w-[60%] items-center px-2 py-1.5 sm:px-3 sm:py-2">
               <LogoOmnia className="h-12 w-auto max-w-full object-contain sm:h-14" />
             </div>
@@ -88,7 +89,7 @@ export function OnboardingPage() {
                   Um espaço que se adapta a você.
                 </h1>
                 <p className="mt-4 max-w-lg text-base leading-relaxed text-gray-600">
-                  Antes de começar, escolha como prefere visualizar e utilizar a plataforma. Você poderá ajustar essas opções novamente nas configurações de acessibilidade.
+                  Confira suas preferências atuais ou ajuste como deseja visualizar e utilizar a plataforma. Você poderá alterá-las a qualquer momento.
                 </p>
 
                 <div className="mt-8 rounded-xl border border-gray-200 bg-white p-5">
@@ -108,10 +109,10 @@ export function OnboardingPage() {
               </p>
             </section>
 
-            <section id="preferencias" className="p-6 sm:p-10 lg:p-12" aria-labelledby="titulo-personalizacao">
+            <section id="preferencias" className="min-w-0 p-4 sm:p-8 xl:p-12" aria-labelledby="titulo-personalizacao">
               <p className="text-sm font-semibold text-indigo-700">Seu conforto é importante</p>
               <h2 id="titulo-personalizacao" className="mt-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Personalize sua experiência</h2>
-              <p className="mt-2 text-sm leading-relaxed text-gray-600">As alterações são aplicadas imediatamente. Você não precisa preencher tudo para continuar.</p>
+              <p className="mt-2 text-sm leading-relaxed text-gray-600">Suas escolhas anteriores já estão selecionadas. Confirme ou altere as opções para continuar.</p>
 
               <div className="mt-8 space-y-8">
                 <fieldset>
@@ -136,7 +137,7 @@ export function OnboardingPage() {
                 <fieldset>
                   <legend className="text-sm font-semibold text-gray-900">Tamanho da fonte</legend>
                   <p className="mt-1 text-xs leading-relaxed text-gray-600">O tamanho escolhido vale para a plataforma inteira.</p>
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
                     {OPCOES_FONTE.map((opcao, indice) => (
                       <button
                         key={opcao.valor}
@@ -150,6 +151,11 @@ export function OnboardingPage() {
                       </button>
                     ))}
                   </div>
+                </fieldset>
+
+                <fieldset>
+                  <legend className="text-sm font-semibold text-gray-900">Leitura em voz alta</legend>
+                  <PreferenciasLeitura />
                 </fieldset>
 
                 <fieldset>

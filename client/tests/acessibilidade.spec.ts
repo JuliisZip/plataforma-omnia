@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 test('diálogo, reflow e preferências nas quatro contas do dispositivo', async ({ page }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 320, height: 800 });
+  let primeiraVisita = true;
   for (const [perfil, destino] of [
     ['professor','/professor/painel'], ['psicologo','/psicologo/curadoria'],
     ['aluno','/aluno/painel'], ['admin','/administracao'], ['professor','/professor/painel'],
@@ -34,10 +35,8 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
     await page.keyboard.press('Tab');
     await expect(primeiro).toBeFocused();
     const grande = modal.getByRole('button',{name:'Muito grande',exact:true});
-    if(perfil !== 'professor') await expect(grande).toHaveAttribute('aria-pressed','false');
-    if(perfil === 'professor' && await page.evaluate(()=>sessionStorage.getItem('prof-visitado'))) {
-      await expect(grande).toHaveAttribute('aria-pressed','true');
-    }
+    await expect(grande).toHaveAttribute('aria-pressed', primeiraVisita ? 'false' : 'true');
+    primeiraVisita = false;
     for (const tamanho of ['Pequena','Padrão','Grande','Muito grande']) {
       const opcao = modal.getByRole('button',{name:tamanho,exact:true});
       await opcao.click();
@@ -59,9 +58,8 @@ test('diálogo, reflow e preferências nas quatro contas do dispositivo', async 
       await auditarAxe(page,'biblioteca: pesquisa a 320 px');
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     }
-    if(perfil==='professor') await page.evaluate(()=>sessionStorage.setItem('prof-visitado','1'));
     await page.getByRole('button',{name:'Sair',exact:true}).click();
     await expect(page).toHaveURL('/login');
-    await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size','padrao');
+    await expect(page.locator('html')).toHaveAttribute('data-omnia-font-size','muito_grande');
   }
 });

@@ -36,11 +36,8 @@ function IconeSeguranca() {
 
 function textoErro(error: unknown) {
   if (axios.isAxiosError(error)) {
-    if (error.response?.status === 404 || error.response?.status === 501) {
-      return 'Não foi possível solicitar a recuperação neste momento. Tente novamente mais tarde.';
-    }
-    if (error.response?.status === 503) {
-      return 'O serviço de e-mail está indisponível no momento. Tente novamente mais tarde.';
+    if (error.response?.status === 404 || error.response?.status === 501 || error.response?.status === 503) {
+      return 'A recuperação de senha está temporariamente indisponível. Tente novamente mais tarde ou procure o responsável pela sua instituição.';
     }
     if (error.response?.status === 429) {
       return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
@@ -93,7 +90,7 @@ export function RecuperarSenhaPage() {
           {enviado ? (
             <div className="space-y-5 px-6 py-8 sm:px-9" role="status">
               <p className="text-sm leading-relaxed text-gray-700">
-                Verifique sua caixa de entrada e a pasta de spam. O link de recuperação, quando enviado, terá prazo de validade definido pelo servidor.
+                Verifique sua caixa de entrada e a pasta de spam. O link, quando enviado, é válido por 30 minutos. Se não receber as instruções, tente novamente mais tarde ou procure o responsável pela sua instituição.
               </p>
               <p className="break-all rounded-lg bg-gray-50 px-4 py-3 text-sm font-medium text-gray-800">{email.trim().toLowerCase()}</p>
               {erro && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{erro}</p>}

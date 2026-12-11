@@ -1,4 +1,5 @@
 import { DialogoModal } from "./DialogoModal";
+import { PreferenciasLeitura } from "./PreferenciasLeitura";
 import {
   useConfiguracoesAcessibilidade,
   type TamanhoFonte,
@@ -29,16 +30,12 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
     configuracoes,
     atualizarConfiguracoes,
     restaurarPadrao,
-    lerPagina,
-    pararLeitura,
-    lendo,
-    vozesDisponiveis,
   } = useConfiguracoesAcessibilidade();
 
   if (!aberto) return null;
 
   return (
-    <DialogoModal titulo="titulo-configuracoes" fechar={onFechar} classe="ml-auto mr-0 my-0 h-dvh max-h-dvh w-full max-w-md overflow-y-auto bg-white p-6 shadow-2xl">
+    <DialogoModal titulo="titulo-configuracoes" fechar={onFechar} classe="omnia-modal-acessibilidade ml-auto mr-0 my-0 h-dvh max-h-dvh w-full max-w-md overflow-y-auto bg-white p-4 shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Acessibilidade</p>
@@ -47,7 +44,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
               Estas preferências alteram o Omnia inteiro e ficam salvas neste navegador.
             </p>
           </div>
-          <button type="button" onClick={onFechar} className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-xl text-gray-600 hover:bg-gray-100" aria-label="Fechar configurações">×</button>
+          <button type="button" onClick={onFechar} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-xl text-gray-600 hover:bg-gray-100" aria-label="Fechar configurações">×</button>
         </div>
 
         <section className="mt-8 border-t border-gray-200 pt-6">
@@ -70,42 +67,7 @@ export function ConfiguracoesAcessibilidadeModal({ aberto, onFechar }: Props) {
 
         <section className="mt-7 border-t border-gray-200 pt-6">
           <h3 className="font-bold text-gray-900">Leitura em voz alta</h3>
-          <p className="mt-2 text-sm text-gray-600">A voz disponível depende das vozes instaladas no navegador ou sistema operacional.</p>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {(["feminina", "masculina"] as const).map((voz) => (
-              <button
-                key={voz}
-                type="button"
-                onClick={() => atualizarConfiguracoes({ voz })}
-                className={`min-h-11 rounded-lg border px-4 py-2 font-semibold capitalize ${configuracoes.voz === voz ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white text-gray-700"}`}
-                aria-pressed={configuracoes.voz === voz}
-              >
-                Voz {voz}
-              </button>
-            ))}
-          </div>
-
-          <label className="mt-5 block font-semibold text-gray-900" htmlFor="velocidade-leitura">Velocidade: {configuracoes.velocidadeLeitura.toFixed(1)}×</label>
-          <input
-            id="velocidade-leitura"
-            type="range"
-            min="0.6"
-            max="1.8"
-            step="0.1"
-            value={configuracoes.velocidadeLeitura}
-            onChange={(event) => atualizarConfiguracoes({ velocidadeLeitura: Number(event.target.value) })}
-            className="mt-3 w-full accent-indigo-600"
-          />
-          <div className="mt-1 flex justify-between text-xs text-gray-500"><span>Mais lenta</span><span>Mais rápida</span></div>
-
-          <button
-            type="button"
-            onClick={lendo ? pararLeitura : lerPagina}
-            disabled={!vozesDisponiveis}
-            className="mt-5 min-h-11 w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-300"
-          >
-            {lendo ? "■ Parar leitura" : "▶ Ler esta página"}
-          </button>
+          <PreferenciasLeitura />
         </section>
 
         <section className="mt-7 border-t border-gray-200 pt-6">

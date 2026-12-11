@@ -84,7 +84,7 @@ const CLASSES_BOTAO_PRIMARIO =
   `inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 ${CLASSES_FOCO}`;
 const CLASSES_BOTAO_SECUNDARIO =
   `inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:border-indigo-300 hover:bg-indigo-50 ${CLASSES_FOCO}`;
-const CLASSES_CONTAINER = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8';
+const CLASSES_CONTAINER = 'omnia-container-amplo mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8';
 
 function IconeDestaque({ tipo }: { tipo: TipoIcone }) {
   const propriedades = {
@@ -192,15 +192,16 @@ export function LandingPage() {
       </a>
 
       {/* Cabeçalho público: replica a aparência, sem usar a autenticação do HeaderSistema. */}
-      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white shadow-sm">
-        <div className={`${CLASSES_CONTAINER} flex min-h-20 items-center justify-between gap-4`}>
+      <header className="omnia-header-publico sticky top-0 z-40 border-b border-gray-200 bg-white shadow-sm">
+        <div className={`${CLASSES_CONTAINER} flex min-h-20 items-center justify-between gap-2 sm:gap-4`}>
           <a
             href="#inicio"
             onClick={() => setSecaoAtiva('#inicio')}
-            className={`flex shrink-0 items-center gap-3 rounded-lg ${CLASSES_FOCO}`}
+            aria-label="Omnia — voltar ao início"
+            className={`flex min-w-0 items-center gap-3 rounded-lg ${CLASSES_FOCO}`}
           >
-            <LogoOmnia compacta className="h-10 w-10 object-contain" />
-            <span className="flex flex-col">
+            <LogoOmnia compacta className="h-10 w-10 shrink-0 object-contain" />
+            <span className="flex min-w-0 flex-col">
               <span className="text-lg font-bold leading-tight text-gray-900">Omnia</span>
               <span className="text-xs text-gray-500">Educação inclusiva</span>
             </span>
@@ -241,7 +242,7 @@ export function LandingPage() {
             aria-controls="menu-publico-movel"
             aria-expanded={menuAberto}
             onClick={() => setMenuAberto((aberto) => !aberto)}
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-100 lg:hidden ${CLASSES_FOCO}`}
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-100 lg:hidden ${CLASSES_FOCO}`}
           >
             <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               {menuAberto ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}

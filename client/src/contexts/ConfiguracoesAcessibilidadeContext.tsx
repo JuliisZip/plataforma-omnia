@@ -1,9 +1,9 @@
-import { useAuth } from "./AuthContext";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -48,7 +48,7 @@ const ConfiguracoesContext = createContext<ContextoConfiguracoes | null>(null);
 
 function carregarConfiguracoes(chave: string): ConfiguracoesAcessibilidade {
   try {
-    const salvo = window.localStorage.getItem(chave);
+    const salvo = window.localStorage.getItem(chave) ?? window.localStorage.getItem(STORAGE_KEY + ":anonimo");
     if (!salvo) return CONFIGURACOES_PADRAO;
     const v = JSON.parse(salvo);
     return {
@@ -91,27 +91,32 @@ export function ConfiguracoesAcessibilidadeProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { usuario } = useAuth();
-  const chave = STORAGE_KEY + ":" + (usuario?.id ?? "anonimo");
-  return <Preferencias key={chave} chave={chave}>{children}</Preferencias>;
-}
-function Preferencias({ chave, children }: { chave: string; children: React.ReactNode }) {
-  const [configuracoes, setConfiguracoes] = useState(() => carregarConfiguracoes(chave));
+  // Preferências são do navegador, não da sessão autenticada.
+  const [configuracoes, setConfiguracoes] = useState(() => carregarConfiguracoes(STORAGE_KEY));
   const [erroArmazenamento, setErroArmazenamento] = useState(false);
   const [lendo, setLendo] = useState(false);
   const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.omniaTheme = configuracoes.tema;
     document.documentElement.dataset.omniaFontSize = configuracoes.tamanhoFonte;
     document.documentElement.dataset.omniaEspacamento = configuracoes.espacamento;
     document.documentElement.dataset.omniaReduzirAnimacoes = configuracoes.reduzirAnimacoes ? "sim" : "nao";
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
-      window.localStorage.setItem(chave, JSON.stringify(configuracoes));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(configuracoes));
       setErroArmazenamento(false);
     } catch { setErroArmazenamento(true); }
-  }, [configuracoes, chave]);
+  }, [configuracoes]);
+
+  useEffect(() => {
+    function sincronizar(evento: StorageEvent) {
+      if (evento.key === STORAGE_KEY && evento.newValue) {
+        setConfiguracoes(carregarConfiguracoes(STORAGE_KEY));
+      }
+    }
+    window.addEventListener("storage", sincronizar);
+    return () => window.removeEventListener("storage", sincronizar);
+  }, []);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;

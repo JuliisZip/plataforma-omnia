@@ -33,14 +33,12 @@ import {
   ConfiguracoesAcessibilidadeModal,
 } from "./ConfiguracoesAcessibilidadeModal";
 
+import { LogoOmnia } from "./LogoOmnia";
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
-import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from "../../config/assistenteUi";
 
 interface ItemNavegacao {
   rotulo: string;
   rota: string;
-  // Casa só a rota exata (sem subrotas): usado em "Biblioteca" quando existe o item "Assistente de pesquisa" logo depois dela.
-  exato?: boolean;
 }
 
 /*
@@ -181,14 +179,7 @@ export function HeaderSistema() {
   const itensNavegacao =
     useMemo(
       () =>
-        // Professor com o assistente ligado no cliente (VITE_ASSISTENTE_UI=true): "Assistente de pesquisa" depois de "Biblioteca". Desligado, o menu é o de sempre.
-        getItensNavegacao(perfilAtual).concat(
-          perfilAtual === 'professor' && assistenteUiHabilitada()
-            ? [{ rotulo: 'Biblioteca', rota: '/biblioteca', exato: true }, { rotulo: 'Assistente de pesquisa', rota: ROTA_DO_ASSISTENTE }]
-            : ['professor', 'aluno'].includes(perfilAtual)
-              ? [{ rotulo: 'Biblioteca', rota: '/biblioteca' }]
-              : [],
-        ),
+        getItensNavegacao(perfilAtual).concat(['professor','aluno'].includes(perfilAtual)?[{rotulo:'Biblioteca',rota:'/biblioteca'}]:[]),
       [
         perfilAtual,
       ],
@@ -281,36 +272,22 @@ export function HeaderSistema() {
 
   const iniciais = usuario!.nome.split(/\s+/).slice(0, 2).map(parte => parte[0]).join("").toUpperCase();
   return (
-    <header className="sticky top-0 z-50 border-b border-gray-200 bg-white">
-      <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-1 px-2 sm:gap-6 sm:px-4 sm:px-6 lg:px-8">
+    <header className="omnia-header-interno sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
+      <div className="omnia-container-amplo mx-auto flex min-h-20 w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:px-6 lg:px-8">
         {/* Logo volta para o painel correspondente ao perfil atual. */}
         <NavLink
           to={
             rotaPainel
           }
-          className="flex shrink-0 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+          aria-label="Omnia Educação inclusiva — ir para o painel"
+          className="flex min-w-0 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         >
-          <img
-            src="/branding/monograma-omnia.png"
-            alt=""
-            className="h-10 w-10 object-contain"
-          />
-
-          <div className="sr-only sm:not-sr-only">
-            <span className="block text-lg font-bold leading-tight text-gray-900">
-              Omnia
-            </span>{" "}
-
-            <span className="block text-xs text-gray-500">
-              Educação inclusiva
-            </span>{" "}
-            <span className="sr-only">— ir para o painel</span>
-          </div>
+          <LogoOmnia className="h-12 w-auto max-w-full object-contain sm:h-14" />
         </NavLink>
 
         {/* Navegação principal muda conforme o perfil atual. */}
         <nav
-          className="hidden flex-1 items-center justify-center gap-4 md:flex"
+          className="omnia-nav-desktop hidden min-w-0 flex-1 flex-wrap items-center justify-center gap-2 xl:flex"
           aria-label="Navegação principal"
         >
           {itensNavegacao.map(
@@ -324,7 +301,6 @@ export function HeaderSistema() {
                 to={
                   item.rota
                 }
-                end={item.exato}
                 className={({
                   isActive,
                 }) =>
@@ -341,7 +317,7 @@ export function HeaderSistema() {
           )}
         </nav>
 
-        <div className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 sm:gap-2">
           {/* Configurações globais de visualização e leitura do site. */}
           <button
             type="button"
@@ -350,7 +326,7 @@ export function HeaderSistema() {
             aria-label="Abrir configurações de acessibilidade"
             title="Configurações"
           >
-            <span className="text-xl" aria-hidden="true">⚙️</span>
+            <span className="text-xl" aria-hidden="true">⚙</span>
           </button>
 
           {/* Botão abre a Central de Notificações do perfil atual. */}
@@ -373,7 +349,7 @@ export function HeaderSistema() {
 
             {quantidadeNaoLidas >
               0 && (
-              <span className="absolute right-0 top-0 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
+              <span className="absolute right-0 top-0 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white">
                 {quantidadeNaoLidas >
                 99
                   ? "99+"
@@ -394,7 +370,7 @@ export function HeaderSistema() {
               {iniciais}
             </div>{" "}
 
-            <span className="sr-only text-sm font-semibold lg:not-sr-only">
+            <span className="sr-only max-w-40 truncate text-sm font-semibold 2xl:not-sr-only">
               {usuario!.nome}
             </span>{" "}
             <span className="sr-only">— abrir perfil e conta</span>
@@ -406,10 +382,10 @@ export function HeaderSistema() {
 
       {/* Navegação compacta exibida em telas menores. */}
       <nav
-        className="overflow-x-auto border-t border-gray-100 px-4 md:hidden"
+        className="omnia-nav-compacta border-t border-gray-100 px-4 xl:hidden"
         aria-label="Navegação principal móvel"
       >
-        <div className="flex flex-wrap gap-3">
+        <div className="omnia-container-amplo mx-auto flex max-w-7xl flex-wrap gap-x-3 gap-y-0">
           {itensNavegacao.map(
             (
               item,
@@ -421,7 +397,6 @@ export function HeaderSistema() {
                 to={
                   item.rota
                 }
-                end={item.exato}
                 className={({
                   isActive,
                 }) =>

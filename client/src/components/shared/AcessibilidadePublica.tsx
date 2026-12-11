@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ConfiguracoesAcessibilidadeModal } from './ConfiguracoesAcessibilidadeModal';
 
-const ROTAS_PUBLICAS = new Set(['/', '/login', '/cadastro', '/recuperar-senha', '/redefinir-senha', '/onboarding']);
+const ROTAS_PUBLICAS = new Set(['/', '/login', '/cadastro', '/recuperar-senha', '/redefinir-senha']);
 
 /** Acesso às mesmas preferências globais nas páginas sem login. */
 export function AcessibilidadePublica() {
   const { pathname } = useLocation();
-  const [aberto, setAberto] = useState(false);
   if (!ROTAS_PUBLICAS.has(pathname)) return null;
+  return <ControlePublico key={pathname} />;
+}
+
+function ControlePublico() {
+  const [aberto, setAberto] = useState(false);
 
   return (
     <>
