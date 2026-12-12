@@ -228,6 +228,34 @@ describe('Atividades versionadas e curadoria com PostgreSQL real', () => {
       (await auth(request(app).get(`/api/curadoria/historico?atividadeId=${a.id}`))).body.data,
     ).toHaveLength(2);
   });
+  it('notifica somente o professor autor sobre cada decisão da curadoria', async () => {
+    for (const [rota, count, tipo] of [
+      ['aprovar', 5, 'atividade_aprovada'],
+      ['recusar', 0, 'atividade_recusada'],
+      ['solicitar-ajustes', 4, 'ajustes_solicitados'],
+    ] as const) {
+      const a = await create();
+      await submit(a);
+      const antes = await auth(request(app).get('/api/notificacoes/nao-lidas/quantidade'));
+      expect(antes.status).toBe(200);
+      const decidir = () => auth(request(app).post(`/api/curadoria/${a.id}/${rota}`), 2).send(review(a.versaoId, count));
+      expect((await decidir()).status).toBe(200);
+      expect((await decidir()).status).toBe(409);
+      const lista = await auth(request(app).get('/api/notificacoes'));
+      expect(lista.status).toBe(200);
+      const avisos = lista.body.data.filter((n: { atividadeId?: string }) => n.atividadeId === a.id);
+      expect(avisos).toHaveLength(1);
+      expect(avisos[0]).toMatchObject({ tipo, atividadeId: a.id, lida: false, perfilDestino: 'professor' });
+      const depois = await auth(request(app).get('/api/notificacoes/nao-lidas/quantidade'));
+      expect(depois.body.data.quantidade).toBe(antes.body.data.quantidade + 1);
+      for (const actor of [1, 2, 3]) {
+        const outra = await auth(request(app).get('/api/notificacoes'), actor);
+        expect(outra.status).toBe(200);
+        expect(outra.body.data.filter((n: { atividadeId?: string }) => n.atividadeId === a.id)).toEqual([]);
+      }
+      expect((await auth(request(app).patch(`/api/notificacoes/${avisos[0].id}/lida`))).status).toBe(200);
+    }
+  });
   it('recusa com cinco critérios não atendidos e permite nova proposta', async () => {
     const a = await create();
     await submit(a);

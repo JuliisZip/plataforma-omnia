@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { obterTrilhaInterna } from '../src/routes/trilhaNavegacao';
+import { obterTrilhaInterna, obterSecaoAtiva } from '../src/routes/trilhaNavegacao';
 import { concluirOnboarding } from './concluirOnboarding';
 
 test('hierarquia de atividades e turmas preserva os identificadores somente nos links', () => {
@@ -16,7 +16,7 @@ test('hierarquia de atividades e turmas preserva os identificadores somente nos 
   expect(obterTrilhaInterna('/psicologo/curadoria/abc/ajustes', 'psicologo', false).map(i => i.rotulo)).toEqual(['Curadoria', 'Revisar atividade', 'Solicitar ajustes']);
   expect(obterTrilhaInterna('/aluno/aplicacoes/abc/feedback', 'aluno', false)).toEqual([{ rotulo: 'Painel do aluno', rota: '/aluno/painel' }, { rotulo: 'Feedback da atividade' }]);
   expect(obterTrilhaInterna('/biblioteca/assistente', 'aluno', false).at(-1)?.rotulo).toBe('Página não encontrada');
-  expect(obterTrilhaInterna('/biblioteca/assistente', 'aluno', true).at(-1)?.rotulo).toBe('Assistente de pesquisa');
+  expect(obterTrilhaInterna('/biblioteca/assistente', 'aluno', true).at(-1)?.rotulo).toBe('Recomendações');
   expect(obterTrilhaInterna('/administracao', 'admin', false)).toEqual([{ rotulo: 'Administração' }]);
 });
 
@@ -59,3 +59,34 @@ for (const [perfil, painel, rotulo] of [
     await expect(page).toHaveURL(painel);
   });
 }
+
+test('seção ativa é exclusiva e respeita as rotas de todos os perfis', () => {
+  const casos = [
+    ['aluno', '/aluno/painel', true, '/aluno/painel'],
+    ['aluno', '/aluno/aplicacoes/a/executar', true, '/aluno/painel'],
+    ['aluno', '/aluno/atividades/a/feedback', true, '/aluno/painel'],
+    ['aluno', '/biblioteca/assistente', true, '/biblioteca/assistente'],
+    ['aluno', '/recomendacoes', false, '/recomendacoes'],
+    ['aluno', '/biblioteca', true, '/biblioteca'],
+    ['professor', '/professor/painel', true, '/professor/painel'],
+    ['professor', '/professor/atividades/a/editar', true, '/professor/atividades'],
+    ['professor', '/professor/atividades/a/aplicar/sucesso', true, '/professor/atividades'],
+    ['professor', '/professor/turmas/a/alunos/b', true, '/professor/turmas'],
+    ['professor', '/professor/acompanhamento', true, '/professor/turmas'],
+    ['professor', '/conversas', true, '/conversas'],
+    ['professor', '/biblioteca/assistente', true, '/biblioteca/assistente'],
+    ['professor', '/biblioteca', true, '/biblioteca'],
+    ['psicologo', '/psicologo/curadoria/a/ajustes', true, '/psicologo/curadoria'],
+    ['psicologo', '/psicologo/historico', true, '/psicologo/historico'],
+    ['admin', '/administracao', true, '/administracao'],
+    ['admin', '/biblioteca/assistente', true, null],
+    ['aluno', '/biblioteca/assistente', false, null],
+    ['aluno', '/professor/turmas/a', true, null],
+    ['professor', '/inexistente', true, null],
+  ] as const;
+  for (const [perfil, rota, flag, esperado] of casos) expect(obterSecaoAtiva(rota, perfil, flag)).toBe(esperado);
+  for (const perfil of ['aluno', 'professor', 'psicologo', 'admin'] as const) {
+    expect(obterSecaoAtiva('/notificacoes', perfil, true)).toBe('/notificacoes');
+    expect(obterSecaoAtiva('/perfil', perfil, true)).toBe('/perfil');
+  }
+});

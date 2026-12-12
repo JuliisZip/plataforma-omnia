@@ -13,6 +13,8 @@ export type PerfilDestinoNotificacao =
   | "aluno" | "admin";
 
 export type TipoNotificacao =
+  | "curadoria_pendente"
+  | "curadoria_designada"
   | "atividade_reenviada"
   | "ajustes_solicitados"
   | "atividade_aprovada"

@@ -98,11 +98,13 @@ function getRotaNotificacao(
   notificacao:
     Notificacao,
 ): string | null {
-  if (
-    notificacao.perfilDestino === "admin" || (!notificacao.atividadeId && !notificacao.aplicacaoId)
-  ) {
-    return null;
+  if (notificacao.perfilDestino === "admin") {
+    return notificacao.tipo === "curadoria_pendente" ? "/administracao" : null;
   }
+  if (notificacao.perfilDestino === "psicologo" && notificacao.tipo === "curadoria_designada") {
+    return "/psicologo/curadoria";
+  }
+  if (!notificacao.atividadeId && !notificacao.aplicacaoId) return null;
 
   if (
     notificacao.tipo ===
@@ -142,6 +144,8 @@ function getRotuloAcao(
   notificacao:
     Notificacao,
 ): string {
+  if (notificacao.tipo === "curadoria_pendente") return "Ver designações de curadoria";
+  if (notificacao.tipo === "curadoria_designada") return "Ver fila de curadoria";
   if (
     notificacao.tipo ===
     "atividade_reenviada"

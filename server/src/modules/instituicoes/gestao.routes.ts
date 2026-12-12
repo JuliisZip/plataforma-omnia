@@ -193,12 +193,11 @@ gestaoRouter.put(
     const novo = await alvo(vinculoId, 'psicologo');
     const elegivel = await tx.$queryRaw<{id:string}[]>`SELECT id FROM usuarios WHERE id=${novo.usuario_id}::uuid AND ativo AND perfil='psicologo' FOR SHARE`;
     if (!elegivel.length) throw ausente();
-    if (
-      !(await tx.atividadeVersao.count({
-        where: { id: versao_id, instituicao_id: escola, status: 'em_analise' },
-      }))
-    )
-      throw ausente();
+    const versao = await tx.atividadeVersao.findFirst({
+      where: { id: versao_id, instituicao_id: escola, status: 'em_analise' },
+      select: { atividadeId: true },
+    });
+    if (!versao) throw ausente();
     const anterior = await tx.designacoes_curadoria.findFirst({
       where:{instituicao_id:escola,versao_id}, orderBy:[...ordemDesignacao], select:{id:true,fim_em:true,inicio_em:true},
     });
@@ -219,6 +218,12 @@ gestaoRouter.put(
         designado_por_vinculo_id: vinculo,
       },
     });
+    // Aviso para o revisor efetivamente designado; a fila continua validando o vínculo vigente.
+    await tx.notificacao.create({ data: {
+      instituicao_id: escola, usuarioId: novo.usuario_id, atividadeId: versao.atividadeId,
+      tipo: 'curadoria_designada', titulo: 'Atividade designada para revisão',
+      mensagem: 'Você recebeu uma atividade para revisar. Consulte sua fila de curadoria.',
+    } });
     await evento('designar', 'versao', versao_id, razao);
     res.status(204).end();
   }),

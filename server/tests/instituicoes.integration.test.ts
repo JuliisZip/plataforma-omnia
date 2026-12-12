@@ -185,8 +185,19 @@ it('limita elegibilidade, funções administrativas e acesso a dados pedagógico
   await como(Q, request(app).get('/api/gestao/vinculos')).expect(403);
 });
 it('oculta o objeto de revisor externo ou substituído antes de avaliar o estado', async () => {
+  for (const u of [DA, outroAdmin]) {
+    const lista = (await como(u, request(app).get('/api/notificacoes')).expect(200)).body.data;
+    expect(lista.filter((n: { atividadeId?: string; tipo: string }) => n.atividadeId === atividade && n.tipo === 'curadoria_pendente')).toHaveLength(1);
+  }
+  expect((await como(DB, request(app).get('/api/notificacoes'), B).expect(200)).body.data).toEqual([]);
   expect((await designar(Q)).status).toBe(204);
   expect((await designar(Q2)).status).toBe(204);
+  for (const u of [Q, Q2]) {
+    const lista = (await como(u, request(app).get('/api/notificacoes')).expect(200)).body.data;
+    expect(lista.filter((n: { atividadeId?: string; tipo: string }) => n.atividadeId === atividade && n.tipo === 'curadoria_designada')).toHaveLength(1);
+  }
+  expect((await como(Q, request(app).get('/api/notificacoes'), B).expect(200)).body.data).toEqual([]);
+  expect((await como(QB, request(app).get('/api/notificacoes'), B).expect(200)).body.data).toEqual([]);
   const antes = await db.atividadeVersao.findUniqueOrThrow({ where: { id: versao } });
   const ausente = await como(Q, request(app).post('/api/curadoria/' + randomUUID() + '/aprovar')).send(
     parecer(),
@@ -283,6 +294,7 @@ it('minimiza coleções e isola a caixa administrativa', async () => {
     'id', 'versaoId', 'numeroVersao', 'titulo', 'disciplina', 'nivelEnsino',
     'tempoEstimadoMinutos', 'atipicidade', 'status', 'enviadaEm',
   ].sort());
+  const anteriores = (await como(DA, request(app).get('/api/notificacoes/nao-lidas/quantidade')).expect(200)).body.data.quantidade;
   const vistoria = await db.notificacao.create({
     data: {
       instituicao_id: A,
@@ -302,7 +314,7 @@ it('minimiza coleções e isola a caixa administrativa', async () => {
   ).toBe(0);
   expect(
     (await como(DA, request(app).get('/api/notificacoes/nao-lidas/quantidade'))).body.data.quantidade,
-  ).toBe(1);
+  ).toBe(anteriores + 1);
 });
 it('transfere responsabilidade sem alterar a origem e encerra só o vínculo selecionado', async () => {
   const outro = await titular(A, P2);

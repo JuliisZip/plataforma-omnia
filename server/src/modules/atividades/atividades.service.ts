@@ -1,6 +1,6 @@
 import { creditoDaCopia } from '../biblioteca/origem.js';
 import type { Prisma, Perfil, AtividadeVersao, Curadoria } from '@prisma/client';
-import { contexto, vigente } from '../instituicoes/contexto.js';
+import { contexto, vigente, confirmado } from '../instituicoes/contexto.js';
 import { exigirAnexosProntos, herdarAnexos } from '../anexos/anexos.heranca.js';
 import { AppError } from '../../shared/errors.js';
 import { criterios, type Conteudo, type Parecer, type Reenvio } from './atividades.schemas.js';
@@ -192,6 +192,22 @@ export async function editar(actor: Actor, id: string, versaoId: string, data: C
   });
   return obter(actor, id);
 }
+// A nova versão precisa ser designada na instituição atual, sem alterar as regras de acesso à curadoria.
+async function avisarAdministracao(tx: Prisma.TransactionClient, atividadeId: string, reenviada: boolean) {
+  const escola = contexto().escola;
+  const destinatarios = await tx.vinculos_institucionais.findMany({
+    where: { instituicao_id: escola, papel: 'admin', ...confirmado(),
+      usuarios_vinculos_institucionais_usuario_id_papelTousuarios: { ativo: true, perfil: 'admin' } },
+    select: { usuario_id: true },
+  });
+  const usuarios = [...new Set(destinatarios.map(v => v.usuario_id))];
+  if (usuarios.length) await tx.notificacao.createMany({ data: usuarios.map(usuarioId => ({
+    instituicao_id: escola, usuarioId, atividadeId,
+    tipo: 'curadoria_pendente',
+    titulo: reenviada ? 'Atividade reenviada para curadoria' : 'Nova atividade para curadoria',
+    mensagem: 'Há uma versão aguardando designação de revisor. Consulte as designações de curadoria.',
+  })) });
+}
 export async function enviar(actor: Actor, id: string, versaoId: string) {
   await locked(actor, id, versaoId, async (tx, a) => {
     if (atual(a).status !== 'rascunho') throw conflito();
@@ -200,6 +216,7 @@ export async function enviar(actor: Actor, id: string, versaoId: string) {
       where: { id: versaoId },
       data: { status: 'em_analise', enviadaEm: new Date() },
     });
+    await avisarAdministracao(tx, id, false);
   });
   return obter(actor, id);
 }
@@ -252,6 +269,7 @@ export async function reenviar(actor: Actor, id: string, input: Reenvio) {
     await herdarAnexos(tx, contexto().escola, v.id, nova.id);
     await exigirAnexosProntos(tx, contexto().escola, nova.id); // 409 ANEXO_PENDENTE ou 422 antes do G3
     await tx.atividadeVersao.update({ where: { id: nova.id }, data: { status: 'em_analise', enviadaEm: new Date() } });
+    await avisarAdministracao(tx, id, true);
   });
   return obter(actor, id);
 }
@@ -379,6 +397,22 @@ export async function decidir(
     await tx.atividadeVersao.update({
       where: { id: input.versaoId },
       data: { status: decisao === 'aprovada' ? 'validada' : decisao },
+    });
+    // O resultado da curadoria é destinado exclusivamente ao autor da atividade,
+    // na mesma instituição. A decisão e a notificação são gravadas juntas.
+    const aviso = {
+      aprovada: { tipo: 'atividade_aprovada', titulo: 'Atividade aprovada' },
+      recusada: { tipo: 'atividade_recusada', titulo: 'Atividade recusada' },
+      ajustes_solicitados: { tipo: 'ajustes_solicitados', titulo: 'Ajustes solicitados' },
+    }[decisao];
+    await tx.notificacao.create({
+      data: {
+        instituicao_id: contexto().escola,
+        usuarioId: a.autorId,
+        atividadeId: a.id,
+        ...aviso,
+        mensagem: `Consulte o parecer da curadoria para a atividade “${atual(a).titulo}”.`,
+      },
     });
   });
   return (await historico(actor, id))[0];

@@ -17,7 +17,7 @@ import {
 } from "react";
 
 import {
-  NavLink,
+  NavLink, Link, useLocation,
 } from "react-router-dom";
 
 import {
@@ -35,11 +35,11 @@ import { LogoOmnia } from "./LogoOmnia";
 import { painelPorPerfil, useAuth, type Perfil } from "../../contexts/AuthContext";
 import { assistenteUiHabilitada, ROTA_DO_ASSISTENTE } from "../../config/assistenteUi";
 
+import { obterSecaoAtiva } from "../../routes/trilhaNavegacao";
+
 interface ItemNavegacao {
   rotulo: string;
   rota: string;
-  // Casa só a rota exata (sem subrotas): usado em "Biblioteca" quando existe o item "Assistente de pesquisa" logo depois dela.
-  exato?: boolean;
 }
 
 /*
@@ -93,7 +93,7 @@ function getItensNavegacao(
         rotulo:
           "Recomendações",
         rota:
-          "/recomendacoes",
+          assistenteUiHabilitada() ? ROTA_DO_ASSISTENTE : "/recomendacoes",
       },
     ];
   }
@@ -163,6 +163,8 @@ function Cabecalho() {
   const { dados: quantidade, erro: erroNotificacoes } = useAtualizacaoNotificacoes(getQuantidadeNotificacoesNaoLidas, Boolean(escola));
   const quantidadeNaoLidas = quantidade ?? 0;
   const perfilAtual = usuario!.perfil;
+  const { pathname } = useLocation();
+  const secaoAtiva = obterSecaoAtiva(pathname, perfilAtual, assistenteUiHabilitada());
   const [saindo, setSaindo] = useState(false);
   const [erroSaida, setErroSaida] = useState('');
   async function encerrarSessao() {
@@ -182,7 +184,7 @@ function Cabecalho() {
         // Professor com o assistente ligado no cliente (VITE_ASSISTENTE_UI=true): "Assistente de pesquisa" depois de "Biblioteca". Desligado, o menu é o de sempre.
         getItensNavegacao(perfilAtual).concat(
           perfilAtual === 'professor' && assistenteUiHabilitada()
-            ? [{ rotulo: 'Biblioteca', rota: '/biblioteca', exato: true }, { rotulo: 'Assistente de pesquisa', rota: ROTA_DO_ASSISTENTE }]
+            ? [{ rotulo: 'Biblioteca', rota: '/biblioteca' }, { rotulo: 'Assistente de pesquisa', rota: ROTA_DO_ASSISTENTE }]
             : ['professor', 'aluno'].includes(perfilAtual)
               ? [{ rotulo: 'Biblioteca', rota: '/biblioteca' }]
               : [],
@@ -221,26 +223,14 @@ function Cabecalho() {
             (
               item,
             ) => (
-              <NavLink
-                key={
-                  item.rota
-                }
-                to={
-                  item.rota
-                }
-                end={item.exato}
-                className={({
-                  isActive,
-                }) =>
-                  getClassesNavegacao(
-                    isActive,
-                  )
-                }
+              <Link
+                key={item.rota}
+                to={item.rota}
+                aria-current={secaoAtiva === item.rota ? "page" : undefined}
+                className={getClassesNavegacao(secaoAtiva === item.rota)}
               >
-                {
-                  item.rotulo
-                }
-              </NavLink>
+                {item.rotulo}
+              </Link>
             ),
           )}
         </nav>
@@ -260,7 +250,7 @@ function Cabecalho() {
           {/* Botão abre a Central de Notificações do perfil atual. */}
           {escola && <NavLink
             to="/notificacoes"
-            className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className={`relative flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${secaoAtiva === "/notificacoes" ? "ring-2 ring-indigo-500" : ""}`}
             title={erroNotificacoes ? "Não foi possível atualizar as notificações" : "Notificações"}
             aria-label={
               erroNotificacoes && quantidade === null ? "Notificações: contador indisponível" : quantidadeNaoLidas >
@@ -285,7 +275,7 @@ function Cabecalho() {
           {/* Botão abre a área de perfil e conta existente no projeto. */}
           <NavLink
             to="/perfil"
-            className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${secaoAtiva === "/perfil" ? "ring-2 ring-indigo-500" : ""}`}
           >
             <div
               className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
@@ -314,26 +304,14 @@ function Cabecalho() {
             (
               item,
             ) => (
-              <NavLink
-                key={
-                  item.rota
-                }
-                to={
-                  item.rota
-                }
-                end={item.exato}
-                className={({
-                  isActive,
-                }) =>
-                  getClassesNavegacao(
-                    isActive,
-                  )
-                }
+              <Link
+                key={item.rota}
+                to={item.rota}
+                aria-current={secaoAtiva === item.rota ? "page" : undefined}
+                className={getClassesNavegacao(secaoAtiva === item.rota)}
               >
-                {
-                  item.rotulo
-                }
-              </NavLink>
+                {item.rotulo}
+              </Link>
             ),
           )}
         </div>
